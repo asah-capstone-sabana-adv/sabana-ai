@@ -7,6 +7,48 @@ dan tidak menulis ke database.
 ## Masalah yang diselesaikan
 (Isi: masalahnya, siapa penggunanya, dan hasil yang diharapkan.)
 
+## Structure plan
+Template diambil dari https://github.com/wahyudesu/Fastapi-AI-Production-Template dan disesuaikan
+```text
+sabana-ai/
+├── app/
+│   ├── __init__.py              [ambil]  kosong
+│   ├── main.py                  [ubah]   cuma create app, pasang auth + router + middleware
+│   ├── config.py                [baru]   baca env (AI_API_KEY, LLM_API_KEY, model, timeout)
+│   ├── security.py              [baru]   cek header X-API-Key
+│   ├── logger.py                [ubah]   loguru ke stdout, tanpa file
+│   ├── middleware.py            [ubah]   sisakan log request (path, method, durasi)
+│   ├── schemas/                 [baru]   model Pydantic request/response
+│   │   ├── __init__.py
+│   │   ├── extract.py
+│   │   └── assistant.py
+│   ├── routers/
+│   │   ├── __init__.py          [ambil]
+│   │   ├── health.py            [baru]   GET /health
+│   │   ├── extract.py           [baru]   pola dari chatbot.py
+│   │   └── assistant.py         [baru]   pola dari chatbot.py
+│   └── services/                [baru]
+│       ├── __init__.py
+│       ├── llm.py               [baru]   client LLM free-tier
+│       └── prompts.py           [baru]
+├── tests/                       [baru]   test_health, test_auth, test_extract
+├── notebooks/                   [baru]   kosong; eksperimen prompt dan perbandingan model (bahan README Asah)
+├── .github/
+│   ├── dependabot.yml           [ambil]
+│   └── workflows/ci.yml         [baru]   lint, test, build, push ke GHCR
+├── .dockerignore                [ubah]   ditulis ulang
+├── .env.example                 [ubah]   cuma variabel punya kita
+├── .gitignore                   [ubah]   tambah app.log, .env, .venv
+├── .pre-commit-config.yaml      [ambil]  buang hook yang nggak perlu
+├── .python-version              [ambil]  3.12
+├── Dockerfile                   [ubah]
+├── LICENSE                      [ambil]  wajib dipertahankan (MIT)
+├── README.md                    [baru]   format Asah + kredit template
+├── pyproject.toml               [ubah]   nama, deps, dihapus yang berat
+├── ruff.toml                    [ambil]  apa adanya
+└── uv.lock                      [baru]   digenerate ulang dengan `uv lock`
+```
+
 ## Cara menjalankan
 
 Dengan Docker:
@@ -54,45 +96,3 @@ Pemeriksaan kesehatan: GET /health
 
 ## Pemilik
 (Isi nama.)
-
-
-## Structure plan
-```text
-sabana-ai/
-├── app/
-│   ├── __init__.py              [ambil]  kosong
-│   ├── main.py                  [ubah]   cuma create app, pasang auth + router + middleware
-│   ├── config.py                [baru]   baca env (AI_API_KEY, LLM_API_KEY, model, timeout)
-│   ├── security.py              [baru]   cek header X-API-Key
-│   ├── logger.py                [ubah]   loguru ke stdout, tanpa file
-│   ├── middleware.py            [ubah]   sisakan log request (path, method, durasi)
-│   ├── schemas/                 [baru]   model Pydantic request/response
-│   │   ├── __init__.py
-│   │   ├── extract.py
-│   │   └── assistant.py
-│   ├── routers/
-│   │   ├── __init__.py          [ambil]
-│   │   ├── health.py            [baru]   GET /health
-│   │   ├── extract.py           [baru]   pola dari chatbot.py
-│   │   └── assistant.py         [baru]   pola dari chatbot.py
-│   └── services/                [baru]
-│       ├── __init__.py
-│       ├── llm.py               [baru]   client LLM free-tier
-│       └── prompts.py           [baru]
-├── tests/                       [baru]   test_health, test_auth, test_extract
-├── notebooks/                   [baru]   kosong; eksperimen prompt dan perbandingan model (bahan README Asah)
-├── .github/
-│   ├── dependabot.yml           [ambil]
-│   └── workflows/ci.yml         [baru]   lint, test, build, push ke GHCR
-├── .dockerignore                [ubah]   ditulis ulang
-├── .env.example                 [ubah]   cuma variabel punya kita
-├── .gitignore                   [ubah]   tambah app.log, .env, .venv
-├── .pre-commit-config.yaml      [ambil]  buang hook yang nggak perlu
-├── .python-version              [ambil]  3.12
-├── Dockerfile                   [ubah]
-├── LICENSE                      [ambil]  wajib dipertahankan (MIT)
-├── README.md                    [baru]   format Asah + kredit template
-├── pyproject.toml               [ubah]   nama, deps, dihapus yang berat
-├── ruff.toml                    [ambil]  apa adanya
-└── uv.lock                      [baru]   digenerate ulang dengan `uv lock`
-```
