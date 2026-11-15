@@ -67,46 +67,84 @@ README.md bawaan, uv.lock lama, dan .github/workflows/pytest.yml.
 
 Dengan Docker:
 
-    cp .env.example .env
-    docker build -t sabana-ai .
-    docker run --env-file .env -p 8001:8001 sabana-ai
+```bash
+cp .env.example .env        # lalu isi nilainya
+docker build -t sabana-ai .
+docker run --env-file .env -p 8001:8001 sabana-ai
+```
 
-Tanpa Docker:
+Tanpa Docker (butuh [uv](https://docs.astral.sh/uv/) dan Python 3.12):
 
-    python -m venv .venv
-    source .venv/bin/activate
-    pip install -r requirements.txt
-    uvicorn app.main:app --port 8001 --reload
+```bash
+cp .env.example .env        # lalu isi nilainya
+uv sync
+uv run uvicorn app.main:app --port 8001 --reload
+```
+
+Jangan commit file `.env`.
 
 ## Konfigurasi
 
-| Variabel | Fungsi |
-| --- | --- |
-| AI_API_KEY | Kunci yang harus dikirim backend lewat header X-API-Key |
-| LLM_API_KEY | Kunci API LLM gratis |
+| Variabel | Wajib | Fungsi |
+| --- | --- | --- |
+| `AI_API_KEY` | ya | Kunci yang harus dikirim backend lewat header `X-API-Key` |
+| `LLM_API_KEY` | ya | Kunci API LLM gratis. Hanya dipakai di layanan ini |
+| `LLM_MODEL` | (isi) | Nama model LLM yang dipakai |
+| `LLM_TIMEOUT` | (isi) | Batas waktu panggilan ke LLM, dalam detik |
+
+Nama variabel di tabel ini harus sama dengan `.env.example` dan `app/config.py`.
 
 ## Endpoint
-Daftar lengkap ada di sabana-docs/contracts/openapi.yaml.
-Pemeriksaan kesehatan: GET /health
+
+Daftar lengkap dan format request/response ada di
+`sabana-docs/contracts/openapi.yaml` (tautan: (isi setelah nama organisasi GitHub fix)).
+
+Semua endpoint wajib menyertakan header `X-API-Key`, kecuali `GET /health`.
+
+Contoh:
+
+```bash
+# pemeriksaan kesehatan (tanpa key)
+curl http://localhost:8001/health
+
+# contoh memanggil endpoint lain (sesuaikan path dan body dengan openapi.yaml)
+curl -X POST http://localhost:8001/<path-sesuai-kontrak> \
+  -H "X-API-Key: $AI_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"...": "..."}'
+```
 
 ## Preprocessing dan sumber data
+
 (Isi.)
 
 ## Library yang dipakai
+
 (Isi.)
 
 ## Tabel perbandingan model
 
-| Model atau konfigurasi | Metrik | Hasil | Catatan |
-| --- | --- | --- | --- |
-|  |  |  |  |
+| Model atau konfigurasi | Data uji | Metrik | Hasil | Catatan |
+| --- | --- | --- | --- | --- |
+|  |  |  |  |  |
 
 ## Serving
+
 (Isi: URL deploy dan cara memanggilnya.)
 
 ## Pengujian
 
-    pytest
+```bash
+uv run pytest
+```
 
 ## Pemilik
-(Isi nama.)
+
+(Isi nama tim AI.)
+
+## Kredit dan lisensi
+
+Kerangka awal repo ini diambil dari
+[Fastapi-AI-Production-Template](https://github.com/wahyudesu/Fastapi-AI-Production-Template)
+dan disesuaikan untuk kebutuhan Sabana Adventure.
+Lisensi: MIT (lihat file `LICENSE`).
