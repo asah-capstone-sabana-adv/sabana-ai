@@ -1,11 +1,28 @@
 # sabana-ai
 
-Layanan AI untuk Sabana Adventure: mengubah chat WhatsApp menjadi draf booking
-dan menjadi asisten untuk pegawai. Layanan ini hanya dipanggil oleh backend
-dan tidak menulis ke database.
+# sabana-ai
+
+Layanan AI untuk Sabana Adventure, UMKM penyewaan perlengkapan camping dan hiking di Jombor.
+Layanan ini punya dua fungsi:
+
+- mengubah teks chat WhatsApp yang ditempel pegawai menjadi draf booking, dan
+- menjadi asisten untuk pegawai.
+
+Layanan ini hanya dipanggil oleh backend (`sabana-web`) dan **tidak menulis ke database**.
+Jika layanan tidak merespons dalam 10 detik, backend beralih ke form manual, jadi sistem tetap bisa dipakai tanpa AI.
+Isi chat customer tidak disimpan dan tidak dicatat di log.
 
 ## Masalah yang diselesaikan
+
 (Isi: masalahnya, siapa penggunanya, dan hasil yang diharapkan.)
+
+## Posisi di sistem
+
+```text
+Frontend (React) --> Backend (Express) --> sabana-ai (FastAPI, port 8001) --> LLM gratis
+                          |
+                          +--> Database (hanya backend yang mengakses)
+```
 
 ## Structure plan
 Template diambil dari https://github.com/wahyudesu/Fastapi-AI-Production-Template dan disesuaikan
