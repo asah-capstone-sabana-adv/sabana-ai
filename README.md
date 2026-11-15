@@ -48,6 +48,20 @@ sabana-ai/
 ├── ruff.toml                    [ambil]  apa adanya
 └── uv.lock                      [baru]   digenerate ulang dengan `uv lock`
 ```
+Diambil dari template:
+
+ruff.toml, .python-version, LICENSE, .github/dependabot.yml.
+.pre-commit-config.yaml dan .gitignore (dengan sedikit penyesuaian).
+app/__init__.py dan app/routers/__init__.py.
+main.py, logger.py, middleware.py, Dockerfile, .env.example, dan pyproject.toml diambil sebagai kerangka lalu diubah.
+chatbot.py cuma dijadikan contoh pola, nggak disalin.
+
+Tidak diambil sama sekali:
+
+k8s/, data/, images/, notebooks/ (isi demo-nya), dan app.log.
+app/model/*.pkl, routers/agent.py, routers/mcp.py, routers/predict.py.
+AGENTS.md, CLAUDE.md, .claude/, .agents/, skills-lock.json.
+README.md bawaan, uv.lock lama, dan .github/workflows/pytest.yml.
 
 ## Cara menjalankan
 
