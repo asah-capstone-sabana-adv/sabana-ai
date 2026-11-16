@@ -2,7 +2,7 @@
 
 > Versi markdown dari dokumen "Draf Implementasi AI di MVP" untuk bahan development dan sesi RnD. Diagram di dokumen asli ditulis ulang sebagai Mermaid (render di GitHub, VS Code dengan ekstensi Mermaid, atau mermaid.live) dan isinya mengikuti diagram aslinya. Status: draf usulan dari sisi AI Engineering, belum disepakati tim.
 
-Dibuat 2026-10-23, diekspor ke markdown 2026-11-16 (revisi dokumen 62). Penyusun: Abyan (PM)
+Dibuat 2026-10-23, diekspor ke markdown 2026-11-16 (revisi dokumen 64). Penyusun: Abyan (PM)
 
 Draf untuk bahan diskusi tim tentang implementasi fitur AI di MVP aplikasi toko sewa alat hiking. Semua isi di sini usulan awal dari sisi AI Engineering dan belum disepakati. Kontrak API khususnya perlu dibahas bersama Full Stack, dan kebutuhan data bersama Data Science. Urutan dokumen: ekstraksi chat (inti), asisten untuk pegawai (tambahan), lalu fitur yang masih dipertimbangkan atau ditahan, diikuti penanganan error, evaluasi, ketergantungan antar path, dan keputusan.
 
@@ -169,6 +169,57 @@ Contoh (id katalog hanya ilustrasi):
   }
 }
 ```
+
+#### Contoh pesan sesuai format dari toko
+
+Contoh ini mengikuti formulir booking WhatsApp toko (nama, tanggal ambil, daftar barang bernomor). Nama pelanggan fiktif, id alat hanya ilustrasi, dan kode `QUANTITY_MISSING` serta `ATTRIBUTE_MISSING` adalah usulan baru yang belum ada di daftar kode flag.
+
+```json
+{
+  "request": {
+    "request_id": "req-003",
+    "text": "CONTOH format boking lewat whatsapp\nNama (nama sesuai nomor yg wa): ARYA\ntanggal ambil dan kisaran jam ambil barang: 21-10-2026\nkirim list barang yang mau disewa:\n\n1. tenda kap 4 (1)\n2. sepatu\n3. matras (1)\n4. SB (1)\n5. headlamp (1)\n6. refil gass (2)\n7. Flyseet (3x3)",
+    "today": "2026-10-19"
+  },
+  "response": {
+    "request_id": "req-003",
+    "customer_name": "ARYA",
+    "pickup_date": "2026-10-21",
+    "return_date": null,
+    "items": [
+      {"raw_name": "tenda kap 4", "quantity": 1, "matched_item_id": "tenda-4", "matched_item_name": "Tenda kapasitas 4", "match_score": 0.95, "needs_review": false, "candidates": []},
+      {"raw_name": "sepatu", "quantity": 1, "matched_item_id": "sepatu", "matched_item_name": "Sepatu", "match_score": 0.9, "needs_review": false, "candidates": []},
+      {"raw_name": "matras", "quantity": 1, "matched_item_id": "matras", "matched_item_name": "Matras", "match_score": 0.98, "needs_review": false, "candidates": []},
+      {"raw_name": "SB", "quantity": 1, "matched_item_id": "sleeping-bag", "matched_item_name": "Sleeping bag", "match_score": 0.9, "needs_review": false, "candidates": []},
+      {"raw_name": "headlamp", "quantity": 1, "matched_item_id": "headlamp", "matched_item_name": "Headlamp", "match_score": 0.98, "needs_review": false, "candidates": []},
+      {"raw_name": "refil gass", "quantity": 2, "matched_item_id": "refill-gas", "matched_item_name": "Refill gas", "match_score": 0.88, "needs_review": false, "candidates": []},
+      {"raw_name": "Flyseet (3x3)", "quantity": 1, "matched_item_id": "flysheet-3x3", "matched_item_name": "Flysheet 3x3", "match_score": 0.86, "needs_review": false, "candidates": []}
+    ],
+    "flags": ["RETURN_DATE_MISSING", "QUANTITY_MISSING", "ATTRIBUTE_MISSING"],
+    "catalog_version": "v1",
+    "model_version": "extract-0.1"
+  }
+}
+```
+
+#### Catatan: kandidat perubahan kontrak (belum diputuskan)
+
+Kontrak di atas belum diubah. Aturan parser adalah urusan di dalam layanan AI dan tidak masuk kontrak, tetapi format booking toko dan keputusan cache daftar alat memunculkan beberapa kandidat perubahan pada hal yang terlihat dari luar. Daftar ini bahan brainstorm, bukan keputusan.
+
+| # | Kandidat perubahan | Alasan | Pertanyaan untuk dibahas | Perlu untuk MVP |
+| --- | --- | --- | --- | --- |
+| 1 | Request: tambah `catalog_version` | Hanya jika cache daftar alat memakai opsi versi di request | Opsi pembaruan cache mana yang dipilih bersama FS? | Tergantung opsi |
+| 2 | Flag baru `QUANTITY_MISSING` dan `ATTRIBUTE_MISSING` | Barang tanpa jumlah atau tanpa ukuran, mis. "sepatu" | Perlu dua flag terpisah atau satu flag umum? | Berguna |
+| 3 | Arti `quantity` saat tidak ditulis | Perlu satu aturan yang sama di AI dan FS | Diisi 1 dengan flag, atau `null`? | Ya, harus diputuskan |
+| 4 | Nasib flag `RETURN_DATE_MISSING` | Formulir toko tidak menanyakan tanggal kembali, jadi flag selalu menyala dan jadi noise | Durasi sewa ditentukan dari mana, dan siapa yang menghitungnya? Flag hanya untuk chat casual? | Ya, bergantung jawabannya |
+| 5 | Field kisaran jam ambil, mis. `pickup_time` | Formulir memintanya, response belum punya tempatnya | Perlu disimpan, atau cukup diabaikan? | Opsional |
+| 6 | Atribut per item (ukuran flysheet 3x3, ukuran sepatu) | Belum ada tempatnya di `items` | Ukuran bagian dari nama item di master data, atau field terpisah? | Tergantung FS |
+| 7 | Flag per item, bukan hanya di tingkat atas | Sekarang pegawai tidak tahu item mana yang jumlahnya kosong | Cukup `flags` per item, atau tetap global? | Opsional, membantu tampilan draf |
+| 8 | `parse_route` di response | Sudah tertulis sebagai usulan yang menunggu persetujuan tim | Masih perlu, atau cukup untuk log internal? | Opsional |
+| 9 | Kode error `CATALOG_UNAVAILABLE` | Saat daftar alat tidak bisa diambil dan cache kosong | Nama kode dan perilaku backend (beralih ke form manual) | Ya, bila AI yang mengambil daftar |
+
+Dari sembilan butir, yang perlu diputuskan sebelum kontrak dipakai: nomor 3, 4, 9, dan nomor 1 bergantung pada opsi cache. Sisanya bisa menyusul. Kontrak yang ada tetap berlaku, jadi ini penyesuaian kecil, bukan perombakan.
+
 
 ## Pencocokan nama alat (bagian dari ekstraksi)
 

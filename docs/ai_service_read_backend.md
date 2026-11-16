@@ -2,7 +2,7 @@
 
 Dokumen ini bahan diskusi dengan Full Stack (FS). Isinya cara layanan AI mengambil daftar alat (master data produk) dari backend, pilihan cara memperbarui salinannya, dan apa yang perlu diminta dari FS.
 
-Status: usulan dari sisi AI Engineering, belum disepakati dengan FS. Dokumen induknya adalah "Draf Implementasi AI di MVP". Dibuat 2026-11-16.
+Status: usulan dari sisi AI Engineering, belum disepakati dengan FS. Dokumen induknya adalah "draft_doc_for_ai.md" perihal rencana implementasi AI. Dibuat 2026-11-16.
 
 ## 1. Ringkasan
 
