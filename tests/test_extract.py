@@ -20,7 +20,7 @@ def body() -> dict:
         "chat_text": "Halo mas, mau sewa tenda molucas besok, SB 2, sama sepatu ya",
         "catalog_version": "2026-11-14T09:30:00Z",
         "catalog": [
-            {"item_id": "TND-01", "name": "Tenda Molucas 6 Pro", "category": "Tenda"},
+            {"item_id": "TND-04", "name": "Tenda Tendaki Borneo / Java 4", "category": "Tenda", "capacity": "4-5 Orang"},
             {"item_id": "TDR-01", "name": "Sleeping Bag Polar Standar", "category": "Alat Tidur"},
         ],
     }
@@ -40,9 +40,9 @@ def test_mock_menampilkan_tiga_kondisi_item(body):
     items = client.post(URL, json=body, headers=HEADERS).json()["data"]["draft"]["items"]
 
     matched, low_conf, missing_qty = items
-    assert matched["item_id"] == "TND-01" and matched["needs_review"] is False
+    assert matched["item_id"] == "TND-04" and matched["needs_review"] is False
     assert low_conf["item_id"] is None and low_conf["flags"] == ["LOW_CONFIDENCE"]
-    assert low_conf["candidates"][0]["item_id"] == "TDR-01"
+    assert [c["item_id"] for c in low_conf["candidates"]] == ["TDR-01", "TDR-02"]
     assert missing_qty["quantity"] is None
     assert missing_qty["flags"] == ["QUANTITY_MISSING", "ATTRIBUTE_MISSING"]
 

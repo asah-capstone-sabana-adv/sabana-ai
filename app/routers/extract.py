@@ -46,9 +46,9 @@ def build_mock_draft(body: ExtractOrderRequest) -> OrderDraft:
         items=[
             # matched, no review needed
             DraftOrderItem(
-                raw_name="tenda molucas 6",
-                item_id="TND-01",
-                matched_name="Tenda Molucas 6 Pro / Wild Shell Mandala 6",
+                raw_name="tenda kap 4",
+                item_id="TND-04",
+                matched_name="Tenda Tendaki Borneo / Java 4",
                 attribute=None,
                 quantity=1,
                 confidence=0.95,
@@ -69,7 +69,12 @@ def build_mock_draft(body: ExtractOrderRequest) -> OrderDraft:
                         item_id="TDR-01",
                         name="Sleeping Bag Polar Standar",
                         confidence=0.62,
-                    )
+                    ),
+                    CandidateItem(
+                        item_id="TDR-02",
+                        name="Sleeping Bag Polar Bulu Tebal",
+                        confidence=0.58,
+                    ),
                 ],
             ),
             # matched, but the customer wrote no quantity or size
