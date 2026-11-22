@@ -18,7 +18,7 @@ from app.schemas.health import DependencyChecks, LivenessResponse, ReadinessResp
 from app.services.health_check import (
     get_uptime,
     check_config,
-    check_catalog_cache,
+    check_model,
     aggregate_status
 )
 
@@ -59,10 +59,12 @@ def liveness() -> LivenessResponse:
     """
     Liveness probe: is the process alive?
 
-    Always returns 200 with status "ok" as long as FastAPI can serve requests.
+    Always returns 200 with status "UP" as long as FastAPI can serve requests.
     Does NOT check external dependencies — that is readiness's job.
+    model_loaded tells whether the extraction model is ready.
     """
     return LivenessResponse(
+        model_loaded=check_model() == HealthStatus.UP,
         # pull version from pyproject.toml
         version= APP_VERSION,
         uptime_seconds=get_uptime(),
@@ -75,12 +77,12 @@ def liveness() -> LivenessResponse:
     summary="Readiness probe",
     description=(
         "This endpoint is used to check the readiness of the service."
-        "Returns 200 (ok/degraded) or 503 (unavailable) based on dependency checks. "
-        "Checks: config validity, catalog cache status."
+        "Returns 200 (UP/DEGRADED) or 503 (DOWN) based on dependency checks. "
+        "Checks: config validity, model status."
     ),
     responses={
-        200: {"description": "Service is ok or degraded but still operational"},
-        503: {"description": "Service is unavailable — cannot handle requests"},
+        200: {"description": "Service is UP or DEGRADED but still operational"},
+        503: {"description": "Service is DOWN — cannot handle requests"},
     },
 )
 def readiness() -> JSONResponse:
@@ -89,22 +91,18 @@ def readiness() -> JSONResponse:
 
     Checks:
     - config: is AI_API_KEY present and valid format?
-    - catalog_cache: is the item catalog loaded in memory?
-
-    Dependencies checked:
-        - Config validity (API key length)
-        - Catalog cache status (loaded or not)
+    - model: is the extraction model ready?
 
     Aggregate status determines HTTP code:
-    - "ok" or "degraded" → 200
-    - "unavailable"       → 503
-"""
+    - "UP" or "DEGRADED" → 200
+    - "DOWN"             → 503
+    """
     # check dependencies
     config_status = check_config()
-    catalog_cache_status = check_catalog_cache()
+    model_status = check_model()
 
     # aggregate overall status
-    overall_status = aggregate_status(config_status, catalog_cache_status)
+    overall_status = aggregate_status(config_status, model_status)
 
     # build response model
     response_model = ReadinessResponse(
@@ -114,13 +112,13 @@ def readiness() -> JSONResponse:
         timestamp=datetime.now(timezone.utc),
         dependencies= DependencyChecks(
             config= config_status,
-            catalog_cache= catalog_cache_status,
+            model= model_status,
         )
 
     )
 
     # determine HTTP status code based on overall status
-    http_status_code = 503 if overall_status == HealthStatus.UNAVAILABLE else 200
+    http_status_code = 503 if overall_status == HealthStatus.DOWN else 200
 
     return JSONResponse(
         content=response_model.model_dump(mode="json"),

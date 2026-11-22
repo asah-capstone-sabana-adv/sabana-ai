@@ -1,23 +1,21 @@
 """
 Health check service functions.
 
-Each function returns a HealthStatus string: "ok" | "degraded" | "unavailable".
+Each function returns a HealthStatus string: "UP" | "DEGRADED" | "DOWN".
 Keep these functions side-effect-free — they read state, never write it.
 """
 
-from app.logger import logger
 import time
-from typing import TYPE_CHECKING
-from app.schemas.health import HealthStatus
+
 from app.config import get_settings
+from app.logger import logger
+from app.schemas.health import HealthStatus
 
-if TYPE_CHECKING:
-    from app.config import Settings
-
-# module lelve start time
+# module level start time
 # reference point for uptime_seconds
 
 _SERVER_START: float = time.time()
+
 
 def get_uptime() -> float:
     """
@@ -28,6 +26,7 @@ def get_uptime() -> float:
     """
     return time.time() - _SERVER_START
 
+
 def check_config() -> HealthStatus:
     """
     Check if configuration loads cleanly and AI_API_KEY meets requirements.
@@ -36,51 +35,40 @@ def check_config() -> HealthStatus:
     try:
         settings = get_settings()
         key = settings.ai_api_key.get_secret_value()
-        if len (key) >= 32:
-            return HealthStatus.OK
+        if len(key) >= 32:
+            return HealthStatus.UP
     except Exception:
-        # return HealthStatus.UNAVAILABLE
-        # catches missing key, invalid length, pr missing .env
+        # catches missing key, invalid length, or missing .env
         logger.error("Error checking config health")
-        # pass
-    return HealthStatus.UNAVAILABLE
+    return HealthStatus.DOWN
 
-def check_catalog_cache() -> HealthStatus:
+
+def check_model() -> HealthStatus:
     """
-    Check whether the catalog cache is loaded in memory.
+    Check whether the extraction model is ready to serve requests.
 
-    The catalog is fetched from the FS backend and stored in a module-level
-    cache object (to be implemented in the catalog service). This function
-    reads that cache's status flag.
+    The catalog is sent by the backend in every request, so there is no
+    catalog cache to check. What can be missing is the trained model.
 
     Returns:
-        "ok"        — cache is loaded and fresh
-        "degraded"  — cache is empty or stale (backend was unreachable)
-        (never returns "unavailable" on its own — config check handles that)
+        "UP"   — model is loaded (or the service runs the mock extraction)
+        "DOWN" — model failed to load
 
-    NOTE: The catalog cache module does not exist yet. Replace the placeholder
-    below with the real import once `app/services/catalog_service.py` is built.
-    See: ai_service_read_backend.md section 4 (cache mechanism).
+    NOTE: The extraction endpoint is a mock for now, so this always returns UP.
+    Replace it with a real check (is the model file loaded in memory) once a
+    trained model is served.
     """
-    # --- PLACEHOLDER: replace with real catalog cache check ---
-    # from app.services.catalog_service import catalog_cache
-    # if catalog_cache.is_loaded():
-    #     return "ok"
-    # return "degraded"
-    # ----------------------------------------------------------
+    return HealthStatus.UP
 
-    # Until the catalog service exists, treat cache as degraded (empty).
-    # This is accurate: on a fresh start, cache IS empty.
-    return HealthStatus.DEGRADED
 
 def aggregate_status(*statuses: HealthStatus) -> HealthStatus:
     """
     Aggregate multiple HealthStatus values into a single overall status.
 
     The aggregation rules are:
-        - If any status is "unavailable", the overall status is "unavailable".
-        - If any status is "degraded" (and none are "unavailable"), the overall status is "degraded".
-        - If all statuses are "ok", the overall status is "ok".
+        - If any status is "DOWN", the overall status is "DOWN".
+        - If any status is "DEGRADED" (and none are "DOWN"), the overall status is "DEGRADED".
+        - If all statuses are "UP", the overall status is "UP".
 
     Args:
         *statuses (HealthStatus): Variable number of HealthStatus values to aggregate.
@@ -88,8 +76,8 @@ def aggregate_status(*statuses: HealthStatus) -> HealthStatus:
     Returns:
         HealthStatus: The aggregated overall health status.
     """
-    if HealthStatus.UNAVAILABLE in statuses:
-        return HealthStatus.UNAVAILABLE
+    if HealthStatus.DOWN in statuses:
+        return HealthStatus.DOWN
     if HealthStatus.DEGRADED in statuses:
         return HealthStatus.DEGRADED
-    return HealthStatus.OK
+    return HealthStatus.UP
