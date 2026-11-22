@@ -6,25 +6,28 @@ Endpoints:
     GET /health/ready  — readiness probe (no auth, checks dependencies)
 """
 
-import time
-from datetime import datetime, timezone
-from typing import Annotated
-
-from fastapi import APIRouter, Depends
-from fastapi.responses import JSONResponse
-
-from app.config import get_settings, Settings
-from app.schemas.health import DependencyChecks, LivenessResponse, ReadinessResponse, HealthStatus
-from app.services.health_check import (
-    get_uptime,
-    check_config,
-    check_model,
-    aggregate_status
-)
-
 # version check from pyproject.toml
 import tomllib
+from datetime import UTC, datetime
 from pathlib import Path
+
+from fastapi import APIRouter
+from fastapi.responses import JSONResponse
+
+from app.schemas.health import (
+    DependencyChecks,
+    HealthStatus,
+    LivenessResponse,
+    ReadinessResponse,
+)
+from app.services.health_check import (
+    aggregate_status,
+    check_config,
+    check_model,
+    get_uptime,
+)
+
+
 def get_app_version() -> str:
     """
     get the application version from pyproject.toml
@@ -68,7 +71,7 @@ def liveness() -> LivenessResponse:
         # pull version from pyproject.toml
         version= APP_VERSION,
         uptime_seconds=get_uptime(),
-        timestamp=datetime.now(timezone.utc),
+        timestamp=datetime.now(UTC),
     )
 
 @router.get(
@@ -109,7 +112,7 @@ def readiness() -> JSONResponse:
         status=overall_status,
         version=APP_VERSION,
         uptime_seconds=get_uptime(),
-        timestamp=datetime.now(timezone.utc),
+        timestamp=datetime.now(UTC),
         dependencies= DependencyChecks(
             config= config_status,
             model= model_status,

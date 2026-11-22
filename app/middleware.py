@@ -1,7 +1,10 @@
-from fastapi import Request, HTTPException
-from .logger import logger
-from starlette.middleware.base import BaseHTTPMiddleware
 import time
+
+from fastapi import HTTPException, Request
+from starlette.middleware.base import BaseHTTPMiddleware
+
+from .logger import logger
+
 
 class Middleware(BaseHTTPMiddleware):
     def __init__(self, app, throttle_rate: int = 60):

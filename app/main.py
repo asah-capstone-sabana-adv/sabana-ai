@@ -1,9 +1,12 @@
-from fastapi import FastAPI
 from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+
 from app.config import get_settings
-from app.routers import extract, health
-from app.logger import logger
 from app.errors import register_error_handlers
+from app.logger import logger
+from app.routers import extract, health
+
 
 @asynccontextmanager
 async def lifespan(app:FastAPI):

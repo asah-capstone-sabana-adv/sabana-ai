@@ -3,7 +3,7 @@ import hashlib
 import json
 import os
 import ssl
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pymysql
@@ -74,7 +74,7 @@ def main() -> None:
     version = catalog_version(items)
     snapshot = {
         "catalog_version": version,
-        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "generated_at": datetime.now(UTC).isoformat(),
         "count": len(items),
         "items": items
     }

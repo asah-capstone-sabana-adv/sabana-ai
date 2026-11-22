@@ -1,13 +1,13 @@
 """THIS IS USED TO BE:Chatbot router: Simple generative AI using LangChain for text-to-response."""
 """SOON TO BE: AI assistant chat router, will be recreated with this similar pattern"""
 
+import os
+
+from dotenv import load_dotenv
 from fastapi import APIRouter, HTTPException
 from langchain_core.prompts import PromptTemplate
 from langchain_groq import ChatGroq
 from pydantic import BaseModel
-
-from dotenv import load_dotenv
-import os
 
 load_dotenv()
 
