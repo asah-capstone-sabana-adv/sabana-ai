@@ -2,7 +2,7 @@
 
 > Versi markdown dari dokumen "Draf Implementasi AI di MVP" untuk bahan development dan sesi RnD. Diagram di dokumen asli ditulis ulang sebagai Mermaid (render di GitHub, VS Code dengan ekstensi Mermaid, atau mermaid.live) dan isinya mengikuti diagram aslinya. Status: draf usulan dari sisi AI Engineering, belum disepakati tim.
 
-Dibuat 2026-10-23, diekspor ke markdown 2026-11-16 (revisi dokumen 64). Penyusun: Abyan (PM)
+Dibuat 2026-10-23, diekspor ke markdown 2026-11-16 (revisi dokumen 64), dikoreksi 2026-11-17 (data uji sintetis, pelabelan oleh AI, LLM free tier). Penyusun: Abyan (PM)
 
 Draf untuk bahan diskusi tim tentang implementasi fitur AI di MVP aplikasi toko sewa alat hiking. Semua isi di sini usulan awal dari sisi AI Engineering dan belum disepakati. Kontrak API khususnya perlu dibahas bersama Full Stack, dan kebutuhan data bersama Data Science. Urutan dokumen: ekstraksi chat (inti), asisten untuk pegawai (tambahan), lalu fitur yang masih dipertimbangkan atau ditahan, diikuti penanganan error, evaluasi, ketergantungan antar path, dan keputusan.
 
@@ -12,13 +12,13 @@ Fitur inti AI di MVP adalah ekstraksi chat untuk admin. Asisten untuk pegawai me
 
 | Fitur | Pengguna | Endpoint | Status |
 | --- | --- | --- | --- |
-| Ekstraksi chat menjadi draf pesanan | Admin | `POST /ai/extract-order` | Inti (Wajib), dikerjakan lebih dulu |
+| Ekstraksi chat menjadi draf pesanan | Admin | `POST /v1/extract-order` | Inti (Wajib), dikerjakan lebih dulu |
 | Asisten AI untuk pegawai | Admin | Ditentukan setelah kontrak fungsi disepakati dengan Full Stack | Tambahan, setelah fitur Full Stack dan ekstraksi chat selesai |
 | Ketik cepat | Admin | Memakai mesin ekstraksi yang sama | Pertimbangan, belum diputuskan |
 | Ekstraksi nota lama | Admin | `POST /ai/extract-receipt` | Opsi, jika waktu tersisa |
 | Rekomendasi alat | Pelanggan | `POST /ai/recommend-gear` | Ditahan, menunggu keputusan katalog pelanggan |
 
-Catatan istilah: di dokumen ini, "katalog" berarti daftar alat (master data produk) dari sistem admin, bukan halaman katalog untuk pelanggan. Karena itu ekstraksi chat dan asisten tidak bergantung pada keputusan katalog pelanggan. Field `catalog_version` di kontrak berarti versi daftar alat itu, dan namanya bisa diganti jika Full Stack setuju. Pencocokan nama alat lewat LLM dengan katalog di prompt ikut ditahan bersama rekomendasi alat.
+Catatan istilah: di dokumen ini, "katalog" berarti daftar alat (master data produk) dari sistem admin, bukan halaman katalog untuk pelanggan. Karena itu ekstraksi chat dan asisten tidak bergantung pada keputusan katalog pelanggan. Field `catalog_version` dan `catalog` di kontrak berarti versi dan isi daftar alat itu. Pencocokan nama alat lewat LLM dengan katalog di prompt ikut ditahan bersama rekomendasi alat.
 
 ## Arsitektur dan batas tanggung jawab
 
@@ -29,7 +29,7 @@ flowchart LR
   W["Website pelanggan<br/>Katalog (belum pasti)"] --> B
   P["Panel admin<br/>Tempel chat, draf"] --> B
   B["Backend Full Stack<br/>Sumber kebenaran data:<br/>pesanan, stok, hari sewa,<br/>harga, database"] --> A
-  A["Layanan AI (FastAPI)<br/>POST /ai/extract-order<br/>Asisten pegawai (tambahan)"] --> L
+  A["Layanan AI (FastAPI)<br/>POST /v1/extract-order<br/>Asisten pegawai (tambahan)"] --> L
   L["API LLM proprietary<br/>mis. Gemini atau OpenAI"]
   style A fill:#e7f1fb,stroke:#2563eb,stroke-width:2px
 ```
@@ -37,7 +37,7 @@ flowchart LR
 
 Website dan panel hanya memanggil backend Full Stack, yang memegang database dan menghitung stok, hari sewa, serta harga. Backend memanggil layanan AI, yang memanggil API LLM. Layanan AI tidak menulis ke database.
 
-Layanan AI juga memanggil satu endpoint baca di backend untuk mengambil daftar alat (master data produk) dan menyimpannya per versi. Arah panggilannya dibalik, tetapi layanan AI tetap tidak menyentuh database. Mekanisme, pilihan pembaruan cache, dan permintaan ke Full Stack ada di dokumen terpisah `Mekanisme-AI-Mengambil-Daftar-Alat-dari-Backend.md`.
+Daftar alat (master data produk) dikirim backend di tiap request ekstraksi, lengkap dengan `catalog_version` (keputusan kontrak 0.2.0, menggantikan rencana awal bahwa layanan AI mengambil dan meng-cache daftar dari backend). Layanan AI tidak memanggil backend dan tidak menyentuh database. Indeks pencocokan (normalisasi nama, matriks TF-IDF) dibangun dari daftar yang dikirim dan disimpan di memori per `catalog_version`, jadi tidak dihitung ulang selama versinya sama. Dokumen `Mekanisme-AI-Mengambil-Daftar-Alat-dari-Backend.md` dan `ai-backend-service-plan.md` tetap berlaku hanya untuk asisten pegawai, yang masih memanggil endpoint baca backend.
 
 ## Stack sisi AI
 
@@ -46,7 +46,7 @@ Sisi AI berupa satu layanan Python (FastAPI) yang dipanggil backend Full Stack, 
 | Komponen | Pilihan | Catatan |
 | --- | --- | --- |
 | Layanan | Python, FastAPI, Pydantic, Uvicorn | FastAPI membuat OpenAPI spec otomatis untuk kontrak dengan Full Stack. Pydantic memvalidasi masukan dan keluaran |
-| LLM | API proprietary (Gemini, OpenAI, atau sejenisnya) lewat SDK resmi | Structured output dengan skema JSON dan temperature rendah. Cek kuota gratis dan batas penggunaan terbaru, karena sering berubah |
+| LLM | Pakai free tier API proprietary sebisa mungkin (Gemini, OpenAI, atau sejenisnya) lewat SDK resmi | Structured output dengan skema JSON dan temperature rendah. Cek kuota gratis dan batas penggunaan terbaru, karena sering berubah |
 | Pencocokan nama alat | rapidfuzz, scikit-learn (TF-IDF, regresi logistik), dan sentence-transformers hanya untuk side quest | Fuzzy, model terlatih, dan pemeringkat kecil yang dilatih dari data DS |
 | Evaluasi | pandas, pytest, notebook | Hasilnya masuk tabel perbandingan di README |
 | Deploy | Docker di hosting gratis | Hosting gratis biasanya tertidur saat sepi, jadi permintaan pertama bisa lambat. Kunci API disimpan di environment variable, bukan di repo |
@@ -69,14 +69,14 @@ Pelanggan memesan lewat WhatsApp dengan teks bebas. Pegawai menempel teks itu di
 1. **Preprocessing:** merapikan spasi dan emoji, membuang cap waktu WhatsApp, dan menyeragamkan "x2", "2x", "2 buah". Parser aturan lalu membaca label template dan baris bernomor (jumlah dalam kurung, ukuran seperti 3x3), dan bagian yang terbaca tidak dikirim ke LLM.
 2. **Ekstraksi LLM** sebagai cadangan, hanya untuk bagian yang tidak terbaca parser aturan, dengan skema JSON: nama, tanggal ambil, tanggal kembali, dan daftar alat (nama mentah dan jumlah).
 3. **Pencocokan ke katalog:** tiap nama mentah dicari kandidat teratasnya lewat fuzzy dan TF-IDF karakter (embedding sebagai side quest), lalu pemeringkat memilih satu. Skor di bawah ambang ditandai perlu dicek, beserta tiga kandidat.
-4. **Validasi:** tanggal kembali tidak boleh sebelum tanggal ambil, tanggal ambil tidak di masa lalu, dan jumlah harus bilangan bulat positif.
+4. **Validasi:** tanggal kembali tidak boleh sebelum tanggal ambil, tanggal ambil tidak di masa lalu (warning `PICKUP_DATE_PAST`), dan jumlah harus bilangan bulat positif atau null (flag `QUANTITY_MISSING`).
 5. **Keluaran:** draf pesanan beserta tanda untuk bagian yang tidak jelas.
 
 **Diagram: Pegawai selalu memeriksa draf sebelum pesanan disimpan**
 
 ```mermaid
 flowchart TD
-  A["Pegawai menempel chat<br/>di panel admin"] --> B["Backend meneruskan<br/>teks, tanggal, request_id"]
+  A["Pegawai menempel chat<br/>di panel admin"] --> B["Backend meneruskan<br/>teks, daftar alat, request id"]
   B --> C["Layanan AI<br/>teks jadi draf dan tanda"]
   C --> D["Draf tampil di panel<br/>kolom terisi, tanda disorot"]
   C -. "AI gagal" .-> F["Jika AI gagal<br/>form kosong, isi manual"]
@@ -96,7 +96,7 @@ Garis putus-putus: jalur gagal. Jika AI gagal, pegawai mengisi form kosong secar
 
 Layanan AI menyusun draf dari teks yang ditempel, dan pegawai yang memeriksa lalu menyimpannya. Stok, hari sewa, dan harga tetap dikerjakan backend.
 
-Di dalam layanan AI, parser aturan membaca pesan lebih dulu. LLM hanya dipanggil untuk bagian atau baris yang tidak terbaca aturan, dan embedding adalah side quest yang opsional. Field parse_route di respons belum ada di draf kontrak di bawah, dan menunggu persetujuan tim.
+Di dalam layanan AI, parser aturan membaca pesan lebih dulu. LLM hanya dipanggil untuk bagian atau baris yang tidak terbaca aturan, dan embedding adalah side quest yang opsional. Field parse_route di respons tidak masuk kontrak 0.2.0, dan cukup untuk log internal.
 
 **Diagram: LLM hanya dipanggil untuk bagian yang tidak terbaca aturan**
 
@@ -112,7 +112,7 @@ flowchart TD
   F -.-> H["Embedding (side quest)<br/>fitur tambahan, opsional"]
   H -.-> G
   G --> I["Validasi<br/>tanggal, jumlah, atribut"]
-  I --> J["Respons ke backend<br/>draf, tanda, parse_route"]
+  I --> J["Respons ke backend<br/>draf, flags, warnings"]
   style B fill:#e7f1fb,stroke:#2563eb
   style F fill:#e7f1fb,stroke:#2563eb
   style D fill:#efedff,stroke:#7c3aed
@@ -122,103 +122,155 @@ flowchart TD
 Garis putus-putus: embedding adalah side quest yang opsional.
 
 
-**Draf kontrak: POST /ai/extract-order**
+**Kontrak: POST /v1/extract-order**
+
+Sumber kontrak: `sabana-docs/contracts/openapi.ai-service.yaml` (versi 0.2.0). Kontrak ini disusun dari draf kontrak Full Stack (FS) versi 0.1.0, lalu disesuaikan dengan kebutuhan sisi AI. Bagian ini ringkasan, dan file OpenAPI adalah rujukan yang mengikat jika ada beda.
+
+Header: `X-API-Key` (wajib), `X-Request-ID` (opsional, id pelacakan dari backend).
 
 Request
 
 | Field | Tipe | Wajib | Keterangan |
 | --- | --- | --- | --- |
-| request_id | string | ya | Id pelacakan, dibuat backend |
-| text | string | ya | Teks chat, usulan maksimal 4000 karakter |
-| today | date (YYYY-MM-DD) | ya | Acuan untuk tanggal relatif seperti "besok" |
+| chat_text | string | ya | Teks chat, 10 sampai 8000 karakter |
+| today | date (YYYY-MM-DD) | tidak | Acuan untuk tanggal relatif seperti "besok". Jika kosong, layanan AI memakai tanggal server di zona WIB |
+| catalog_version | string (date-time) | ya | Waktu pembaruan daftar alat yang dikirim |
+| catalog | array | ya | Daftar alat aktif, 1 sampai 500 item. Tiap item: `item_id`, `name`, `category` (wajib), `capacity` (boleh null). `price_per_day` dan `price_3day` boleh dikirim tetapi diabaikan layanan AI |
 
-Response
+Response (200), dibungkus `data.draft` dan `data.meta`
 
 | Field | Tipe | Keterangan |
 | --- | --- | --- |
-| request_id | string | Sama dengan request |
-| customer_name | string atau null | Null jika tidak disebut |
-| pickup_date | date atau null | Tanggal ambil |
-| return_date | date atau null | Null jika tidak disebut |
-| items | array | Tiap item: raw_name, quantity, matched_item_id, matched_item_name, match_score (0 sampai 1), needs_review, dan candidates (item_id, name, score) |
-| flags | array of string | Kode: NAME_MISSING, RETURN_DATE_MISSING, PICKUP_DATE_PAST, ITEM_NOT_FOUND, LOW_CONFIDENCE |
-| catalog_version | string | Versi katalog yang dipakai untuk pencocokan |
-| model_version | string | Versi konfigurasi model |
+| draft.customer_name | string atau null | Null jika tidak disebut |
+| draft.customer_phone | string atau null | Diambil dengan parser aturan (regex), bukan model |
+| draft.pickup_date | date atau null | Tanggal ambil |
+| draft.return_date | null | Selalu null. Durasi yang disebut masuk `mentioned_duration_days` |
+| draft.mentioned_duration_days | integer atau null | Durasi sewa yang disebut di chat |
+| draft.notes | string atau null | Catatan bebas dari percakapan |
+| draft.warnings | array of string | Masalah tingkat draf: `NAME_MISSING`, `PICKUP_DATE_PAST`, `DURATION_UNCLEAR` |
+| draft.items[].raw_name | string | Nama alat seperti ditulis pelanggan |
+| draft.items[].item_id | string atau null | Hanya dari katalog yang dikirim. Null jika pencocokan tidak yakin |
+| draft.items[].matched_name | string atau null | Nama resmi alat yang cocok |
+| draft.items[].attribute | string atau null | Ukuran atau atribut bebas, mis. "3x3" atau "40" |
+| draft.items[].quantity | integer atau null | Null jika jumlah tidak ditulis. Layanan tidak menebak |
+| draft.items[].confidence | number 0 sampai 1 | Skor keyakinan pencocokan |
+| draft.items[].needs_review | boolean | True jika skor rendah atau jumlah atau atribut kosong |
+| draft.items[].flags | array of string | Alasan per item: `LOW_CONFIDENCE`, `ITEM_NOT_FOUND`, `QUANTITY_MISSING`, `ATTRIBUTE_MISSING` |
+| draft.items[].candidates | array | Maksimal 3 kandidat (`item_id`, `name`, `confidence`) |
+| meta.request_id | string | Nilai `X-Request-ID`. Dibuat layanan AI jika header tidak dikirim |
+| meta.model | string | Versi konfigurasi model, mis. `extract-0.1` |
+| meta.catalog_version | string (date-time) | Versi daftar alat yang dipakai |
+| meta.processing_time_ms | integer | Lama pemrosesan dalam milidetik |
 
-Contoh (id katalog hanya ilustrasi):
+Contoh (id alat hanya ilustrasi):
 
 ```json
 {
   "request": {
-    "request_id": "req-001",
-    "text": "Kak mau sewa, nama Rizky, ambil Jumat besok. Tenda kap 4 x1, carrier 60L x2",
-    "today": "2026-10-22"
+    "chat_text": "Halo mas, mau sewa tenda dome kapasitas 4 orang x1 buat besok sampai 1 Desember. Sama SB 2 biji sama sepatu ya atas nama Siti Rahma 089876543210.",
+    "today": "2026-11-28",
+    "catalog_version": "2026-11-14T09:30:00Z",
+    "catalog": [
+      {"item_id": "TND-01", "name": "Tenda Dome Kapasitas 4 Orang", "category": "Tenda", "capacity": "4 Orang"},
+      {"item_id": "SLB-01", "name": "Sleeping Bag Polar Bulu Tebal", "category": "Alat Tidur", "capacity": null},
+      {"item_id": "SHO-01", "name": "Sepatu Hiking", "category": "Sepatu", "capacity": null}
+    ]
   },
   "response": {
-    "request_id": "req-001",
-    "customer_name": "Rizky",
-    "pickup_date": "2026-10-23",
-    "return_date": null,
-    "items": [
-      {"raw_name": "tenda kap 4", "quantity": 1, "matched_item_id": "tenda-4", "matched_item_name": "Tenda kapasitas 4", "match_score": 0.93, "needs_review": false, "candidates": []},
-      {"raw_name": "carrier 60L", "quantity": 2, "matched_item_id": "carrier-60", "matched_item_name": "Carrier 60L", "match_score": 0.97, "needs_review": false, "candidates": []}
-    ],
-    "flags": ["RETURN_DATE_MISSING"],
-    "catalog_version": "v1",
-    "model_version": "extract-0.1"
+    "data": {
+      "draft": {
+        "customer_name": "Siti Rahma",
+        "customer_phone": "089876543210",
+        "pickup_date": "2026-11-29",
+        "return_date": null,
+        "mentioned_duration_days": 3,
+        "notes": "Pelanggan menyebutkan sewa sampai 1 Desember",
+        "warnings": [],
+        "items": [
+          {"raw_name": "tenda dome kapasitas 4 orang", "item_id": "TND-01", "matched_name": "Tenda Dome Kapasitas 4 Orang", "attribute": null, "quantity": 1, "confidence": 0.95, "needs_review": false, "flags": [], "candidates": []},
+          {"raw_name": "SB", "item_id": null, "matched_name": null, "attribute": null, "quantity": 2, "confidence": 0.62, "needs_review": true, "flags": ["LOW_CONFIDENCE"], "candidates": [{"item_id": "SLB-01", "name": "Sleeping Bag Polar Bulu Tebal", "confidence": 0.62}]},
+          {"raw_name": "sepatu", "item_id": "SHO-01", "matched_name": "Sepatu Hiking", "attribute": null, "quantity": null, "confidence": 0.9, "needs_review": true, "flags": ["QUANTITY_MISSING", "ATTRIBUTE_MISSING"], "candidates": []}
+        ]
+      },
+      "meta": {"request_id": "c3b87932-1e96-4f81-8b09-b4b10492cb37", "model": "extract-0.1", "catalog_version": "2026-11-14T09:30:00Z", "processing_time_ms": 345}
+    }
   }
 }
 ```
 
 #### Contoh pesan sesuai format dari toko
 
-Contoh ini mengikuti formulir booking WhatsApp toko (nama, tanggal ambil, daftar barang bernomor). Nama pelanggan fiktif, id alat hanya ilustrasi, dan kode `QUANTITY_MISSING` serta `ATTRIBUTE_MISSING` adalah usulan baru yang belum ada di daftar kode flag.
+Contoh ini mengikuti formulir booking WhatsApp toko (nama, tanggal ambil, daftar barang bernomor). Nama pelanggan fiktif dan id alat hanya ilustrasi. Daftar `catalog` di request dipersingkat di sini.
 
 ```json
 {
   "request": {
-    "request_id": "req-003",
-    "text": "CONTOH format boking lewat whatsapp\nNama (nama sesuai nomor yg wa): ARYA\ntanggal ambil dan kisaran jam ambil barang: 21-10-2026\nkirim list barang yang mau disewa:\n\n1. tenda kap 4 (1)\n2. sepatu\n3. matras (1)\n4. SB (1)\n5. headlamp (1)\n6. refil gass (2)\n7. Flyseet (3x3)",
-    "today": "2026-10-19"
+    "chat_text": "CONTOH format boking lewat whatsapp\nNama (nama sesuai nomor yg wa): ARYA\ntanggal ambil dan kisaran jam ambil barang: 21-10-2026\nkirim list barang yang mau disewa:\n\n1. tenda kap 4 (1)\n2. sepatu\n3. matras (1)\n4. SB (1)\n5. headlamp (1)\n6. refil gass (2)\n7. Flyseet (3x3)",
+    "today": "2026-10-19",
+    "catalog_version": "2026-10-15T08:00:00Z",
+    "catalog": ["..."]
   },
   "response": {
-    "request_id": "req-003",
-    "customer_name": "ARYA",
-    "pickup_date": "2026-10-21",
-    "return_date": null,
-    "items": [
-      {"raw_name": "tenda kap 4", "quantity": 1, "matched_item_id": "tenda-4", "matched_item_name": "Tenda kapasitas 4", "match_score": 0.95, "needs_review": false, "candidates": []},
-      {"raw_name": "sepatu", "quantity": 1, "matched_item_id": "sepatu", "matched_item_name": "Sepatu", "match_score": 0.9, "needs_review": false, "candidates": []},
-      {"raw_name": "matras", "quantity": 1, "matched_item_id": "matras", "matched_item_name": "Matras", "match_score": 0.98, "needs_review": false, "candidates": []},
-      {"raw_name": "SB", "quantity": 1, "matched_item_id": "sleeping-bag", "matched_item_name": "Sleeping bag", "match_score": 0.9, "needs_review": false, "candidates": []},
-      {"raw_name": "headlamp", "quantity": 1, "matched_item_id": "headlamp", "matched_item_name": "Headlamp", "match_score": 0.98, "needs_review": false, "candidates": []},
-      {"raw_name": "refil gass", "quantity": 2, "matched_item_id": "refill-gas", "matched_item_name": "Refill gas", "match_score": 0.88, "needs_review": false, "candidates": []},
-      {"raw_name": "Flyseet (3x3)", "quantity": 1, "matched_item_id": "flysheet-3x3", "matched_item_name": "Flysheet 3x3", "match_score": 0.86, "needs_review": false, "candidates": []}
-    ],
-    "flags": ["RETURN_DATE_MISSING", "QUANTITY_MISSING", "ATTRIBUTE_MISSING"],
-    "catalog_version": "v1",
-    "model_version": "extract-0.1"
+    "data": {
+      "draft": {
+        "customer_name": "ARYA",
+        "customer_phone": null,
+        "pickup_date": "2026-10-21",
+        "return_date": null,
+        "mentioned_duration_days": null,
+        "notes": null,
+        "warnings": [],
+        "items": [
+          {"raw_name": "tenda kap 4", "item_id": "TND-01", "matched_name": "Tenda Dome Kapasitas 4 Orang", "attribute": null, "quantity": 1, "confidence": 0.95, "needs_review": false, "flags": [], "candidates": []},
+          {"raw_name": "sepatu", "item_id": "SHO-01", "matched_name": "Sepatu Hiking", "attribute": null, "quantity": null, "confidence": 0.9, "needs_review": true, "flags": ["QUANTITY_MISSING", "ATTRIBUTE_MISSING"], "candidates": []},
+          {"raw_name": "matras", "item_id": "MAT-01", "matched_name": "Matras", "attribute": null, "quantity": 1, "confidence": 0.98, "needs_review": false, "flags": [], "candidates": []},
+          {"raw_name": "SB", "item_id": "SLB-01", "matched_name": "Sleeping Bag Polar Bulu Tebal", "attribute": null, "quantity": 1, "confidence": 0.9, "needs_review": false, "flags": [], "candidates": []},
+          {"raw_name": "headlamp", "item_id": "HDL-01", "matched_name": "Headlamp", "attribute": null, "quantity": 1, "confidence": 0.98, "needs_review": false, "flags": [], "candidates": []},
+          {"raw_name": "refil gass", "item_id": "GAS-01", "matched_name": "Refill Gas", "attribute": null, "quantity": 2, "confidence": 0.88, "needs_review": false, "flags": [], "candidates": []},
+          {"raw_name": "Flyseet", "item_id": "FLY-01", "matched_name": "Flysheet 3x3", "attribute": "3x3", "quantity": null, "confidence": 0.86, "needs_review": true, "flags": ["QUANTITY_MISSING"], "candidates": []}
+        ]
+      },
+      "meta": {"request_id": "5f1c0a52-7d3e-4b6a-9a41-2d7c8e0b1a33", "model": "extract-0.1", "catalog_version": "2026-10-15T08:00:00Z", "processing_time_ms": 120}
+    }
   }
 }
 ```
 
-#### Catatan: kandidat perubahan kontrak (belum diputuskan)
+#### Perubahan dari draf awal dan keputusan kandidat kontrak
 
-Kontrak di atas belum diubah. Aturan parser adalah urusan di dalam layanan AI dan tidak masuk kontrak, tetapi format booking toko dan keputusan cache daftar alat memunculkan beberapa kandidat perubahan pada hal yang terlihat dari luar. Daftar ini bahan brainstorm, bukan keputusan.
+Kontrak FS versi 0.1.0 menggantikan draf awal di dokumen ini pada beberapa hal, dan sisi AI menambahkan penyesuaian. Perbandingan lengkapnya:
 
-| # | Kandidat perubahan | Alasan | Pertanyaan untuk dibahas | Perlu untuk MVP |
-| --- | --- | --- | --- | --- |
-| 1 | Request: tambah `catalog_version` | Hanya jika cache daftar alat memakai opsi versi di request | Opsi pembaruan cache mana yang dipilih bersama FS? | Tergantung opsi |
-| 2 | Flag baru `QUANTITY_MISSING` dan `ATTRIBUTE_MISSING` | Barang tanpa jumlah atau tanpa ukuran, mis. "sepatu" | Perlu dua flag terpisah atau satu flag umum? | Berguna |
-| 3 | Arti `quantity` saat tidak ditulis | Perlu satu aturan yang sama di AI dan FS | Diisi 1 dengan flag, atau `null`? | Ya, harus diputuskan |
-| 4 | Nasib flag `RETURN_DATE_MISSING` | Formulir toko tidak menanyakan tanggal kembali, jadi flag selalu menyala dan jadi noise | Durasi sewa ditentukan dari mana, dan siapa yang menghitungnya? Flag hanya untuk chat casual? | Ya, bergantung jawabannya |
-| 5 | Field kisaran jam ambil, mis. `pickup_time` | Formulir memintanya, response belum punya tempatnya | Perlu disimpan, atau cukup diabaikan? | Opsional |
-| 6 | Atribut per item (ukuran flysheet 3x3, ukuran sepatu) | Belum ada tempatnya di `items` | Ukuran bagian dari nama item di master data, atau field terpisah? | Tergantung FS |
-| 7 | Flag per item, bukan hanya di tingkat atas | Sekarang pegawai tidak tahu item mana yang jumlahnya kosong | Cukup `flags` per item, atau tetap global? | Opsional, membantu tampilan draf |
-| 8 | `parse_route` di response | Sudah tertulis sebagai usulan yang menunggu persetujuan tim | Masih perlu, atau cukup untuk log internal? | Opsional |
-| 9 | Kode error `CATALOG_UNAVAILABLE` | Saat daftar alat tidak bisa diambil dan cache kosong | Nama kode dan perilaku backend (beralih ke form manual) | Ya, bila AI yang mengambil daftar |
+| Hal | Draf awal AI | Kontrak sekarang (0.2.0) | Asal perubahan |
+| --- | --- | --- | --- |
+| Path | `/ai/extract-order` | `/v1/extract-order` | FS |
+| Sumber daftar alat | AI mengambil dari backend lalu cache per versi | Backend mengirim `catalog` di tiap request | FS |
+| `request_id` | Di body request dan respons | Header `X-Request-ID`, dikembalikan di `meta.request_id` | FS dan AI |
+| `today` | Wajib | Opsional, default tanggal server WIB | AI |
+| Bentuk respons | Datar, `flags` di tingkat atas | `data.draft` dan `data.meta` | FS |
+| Nama field | `text`, `matched_item_id`, `matched_item_name`, `match_score`, `model_version` | `chat_text`, `item_id`, `matched_name`, `confidence`, `meta.model` | FS |
+| `quantity` | Integer | Integer atau null | AI |
+| Ukuran dan atribut | Belum ada tempatnya | `attribute` per item | AI (FS: `size`) |
+| Alasan masalah | `flags` tingkat atas | `flags` per item dan `warnings` tingkat draf | AI |
+| Tanggal kembali | Diekstrak, flag `RETURN_DATE_MISSING` | Selalu null, durasi di `mentioned_duration_days` | FS |
+| `customer_phone`, `notes` | Tidak ada | Ada | FS |
+| Format error | `{"error": {...}}` dengan `request_id` | Datar `{code, message, details[]}` | FS |
+| Batas teks dan waktu | 4000 karakter, 10 detik | 8000 karakter, 25 detik | FS |
 
-Dari sembilan butir, yang perlu diputuskan sebelum kontrak dipakai: nomor 3, 4, 9, dan nomor 1 bergantung pada opsi cache. Sisanya bisa menyusul. Kontrak yang ada tetap berlaku, jadi ini penyesuaian kecil, bukan perombakan.
+Status sembilan kandidat perubahan yang dulu terbuka:
+
+| # | Kandidat | Status |
+| --- | --- | --- |
+| 1 | `catalog_version` di request | Selesai: sudah wajib di request |
+| 2 | Flag `QUANTITY_MISSING` dan `ATTRIBUTE_MISSING` | Selesai: dua flag terpisah, per item |
+| 3 | Arti `quantity` saat tidak ditulis | Selesai: `null` dengan flag `QUANTITY_MISSING` |
+| 4 | Nasib `RETURN_DATE_MISSING` | Selesai: dihapus, `return_date` selalu null |
+| 5 | `pickup_time` | Belum masuk. Diabaikan untuk MVP |
+| 6 | Atribut per item | Selesai: field `attribute`. Kapasitas katalog ada di `catalog[].capacity` |
+| 7 | Flag per item | Selesai: `items[].flags` |
+| 8 | `parse_route` | Belum masuk. Cukup untuk log internal |
+| 9 | `CATALOG_UNAVAILABLE` | Tidak diperlukan, karena katalog dikirim di request |
+
+Satu catatan privasi yang perlu diputuskan: nomor telepon ikut diekstrak, dan teks chat yang dikirim ke LLM cadangan memuat nomor itu. Usulan: parser aturan menemukan nomor lebih dulu, lalu nomor dimasking sebelum teks dikirim ke LLM.
 
 
 ## Pencocokan nama alat (bagian dari ekstraksi)
@@ -279,7 +331,7 @@ Fuzzy menghitung kemiripan tulisan, embedding menghitung kemiripan arti, dan ked
 - `token_set_ratio` bernilai 100 jika semua kata di teks pendek ada di teks panjang, misalnya "tenda" terhadap "Tenda kapasitas 4" dan "Tenda kapasitas 2". Karena itu skor fuzzy dipakai sebagai fitur, bukan keputusan.
 - Embedding memakai model multibahasa (sentence-transformers). Vektor dinormalisasi, sehingga cosine similarity cukup berupa perkalian titik. Katalog diencode sekali per versi, dan karena itemnya puluhan, numpy cukup tanpa database vektor.
 - Angka kapasitas dan ukuran diambil dengan regex dan dicocokkan persis sebagai fitur tersendiri, karena embedding cenderung kurang membedakan "tenda 4" dan "tenda 2".
-- Pemeringkat berupa regresi logistik dengan fitur skor fuzzy, cosine, kecocokan angka, tumpang tindih kata, dan rasio panjang. Labelnya dari pasangan berlabel yang disiapkan DS, dengan kandidat salah dari top-k sebagai contoh negatif.
+- Pemeringkat berupa regresi logistik dengan fitur skor fuzzy, cosine, kecocokan angka, tumpang tindih kata, dan rasio panjang. DS menyiapkan data sintetis mentah, lalu tim AI yang melabeli pasangannya. Kandidat salah dari top-k tetap dipakai sebagai contoh negatif.
 - Ambang batas ditentukan pada data validasi, dengan sasaran utama agar cocok yang salah jarang terjadi. Lebih baik meminta pegawai mengecek daripada salah otomatis.
 
 ## Pertimbangan model pencocokan nama alat (belum diputuskan)
@@ -358,7 +410,7 @@ Jika waktu mepet, berhenti di lapis 3 atau 4 sudah menghasilkan dua model terlat
 
 - Yang dibandingkan: fuzzy (baseline), model A, dan model B. Embedding diuji sebagai ablasi pada model B.
 - Metrik yang sama: top-1 dan top-3 accuracy, latensi, dan biaya atau kuota per pesan.
-- Data uji: pasangan nama mentah dan item katalog dari chat nyata yang dianonimkan. Data tambahan atau sintetis hanya untuk melatih.
+- Data uji: pasangan nama mentah dan item katalog dari data sintetis DS, dilabeli tim AI.
 
 ## Fitur tambahan: AI assistant untuk pegawai
 
@@ -420,10 +472,95 @@ flowchart LR
   style F3 fill:#e7f1fb,stroke:#2563eb,stroke-width:2px
 ```
 
-Versi gambar (PNG) dari diagram asisten ini ada di `images/alur-asisten-pegawai.png`.
+Secara keseluran, Alur asisten pegawai dan ringkasan dashboard dapat dilihat pada diagram di bawah seperti berikut:
 
-![Alur asisten pegawai dan ringkasan dashboard](images/alur-asisten-pegawai.png)
+### Alur asisten pegawai dan ringkasan dashboard
 
+```mermaid
+%%{init: {'flowchart': {'curve': 'step', 'nodeSpacing': 40, 'rankSpacing': 50}}}%%
+flowchart TD
+  K["Panel admin<br/>pegawai mengetik pertanyaan"]
+  L["Backend (FS)<br/>cek login, teruskan pertanyaan<br/>dan tanggal hari ini"]
+  R["Router intent<br/>pilih fungsi dari 6 fungsi"]
+  Q{"Keyakinan<br/>di atas ambang?"}
+  U["Minta pegawai memperjelas<br/>atau tampilkan 2-3 fungsi teratas<br/>(di luar daftar: ditolak)"]
+  A["Ekstraksi argumen<br/>tanggal, nama alat, jumlah"]
+  C[("Cache daftar alat<br/>dipakai untuk cocokkan<br/>nama alat")]
+  G["Pagar pengaman dan eksekutor<br/>hanya fungsi dalam daftar"]
+  EB["Backend (FS)<br/>endpoint baca read-only<br/>tanpa nama dan nomor WA"]
+  DB[("Database<br/>hanya dibaca backend")]
+  D{"Fungsi mengembalikan<br/>data?"}
+  T["Jawab: tidak tahu<br/>tanpa mengarang"]
+  S["Penyusun jawaban<br/>kalimat dari data hasil fungsi"]
+  LLM["LLM gratis"]
+  TP["Jawaban templat<br/>(cadangan jika LLM gagal)"]
+  J["Panel admin<br/>jawaban tampil"]
+
+  K --> L --> R --> Q
+  Q -- "tidak" --> U --> J
+  Q -- "ya" --> A
+  A <--> C
+  A --> G
+  G <--> EB
+  EB --> DB
+  G --> D
+  D -- "tidak" --> T --> J
+  D -- "ya" --> S
+  S <--> LLM
+  S -. "LLM gagal atau kuota habis" .-> TP
+  S --> J
+  TP --> J
+
+  classDef panel fill:#f6f6f4,stroke:#6b7280
+  classDef be fill:#fff,stroke:#6b7280
+  classDef ai fill:#e7f1fb,stroke:#2563eb,stroke-width:2px
+  classDef ext fill:#fff,stroke:#6b7280,stroke-dasharray:4 3
+  class K,J panel
+  class L,EB be
+  class R,A,G,S,U,T,TP ai
+  class DB,LLM,C ext
+```
+
+**Komponen Asisten pegawai**
+```mermaid
+%%{init: {'flowchart': {'curve': 'step', 'nodeSpacing': 40, 'rankSpacing': 50}}}%%
+flowchart TD
+  F1["Kotak chat dan panel Ringkasan<br/>(Full Stack)"]
+  F2["Endpoint backend: teruskan pertanyaan<br/>(Full Stack)"]
+  A1["Router intent<br/>TF-IDF + regresi logistik<br/>(AI)"]
+  A2["Ekstraksi argumen<br/>aturan tanggal dan jumlah,<br/>pencocokan nama alat<br/>(AI)"]
+  A3["Pagar pengaman dan eksekutor<br/>(AI)"]
+  F3["Endpoint baca read-only,<br/>satu per fungsi<br/>(Full Stack)"]
+  A4["Penyusun jawaban<br/>LLM + templat cadangan<br/>(AI)"]
+  A5["Pertanyaan contoh berlabel<br/>latih dan uji router<br/>(AI, dibantu DS)"]
+  D1["Fakta terhitung untuk<br/>ringkasan dashboard<br/>(Data Science)"]
+
+  F1 --> F2 --> A1 --> A2 --> A3
+  A3 <--> F3
+  A3 --> A4 --> F2
+  A5 -.-> A1
+  D1 -.-> F3
+
+  classDef fs fill:#fff,stroke:#6b7280
+  classDef ai fill:#e7f1fb,stroke:#2563eb,stroke-width:2px
+  classDef ds fill:#fdf3e3,stroke:#b45309
+  class F1,F2,F3 fs
+  class A1,A2,A3,A4,A5 ai
+  class D1 ds
+```
+
+**Diagram: ringkasan dashboard business analytics**
+
+```mermaid
+%%{init: {'flowchart': {'curve': 'step', 'nodeSpacing': 40, 'rankSpacing': 50}}}%%
+flowchart LR
+  F1["Fakta terhitung<br/>DS dan backend:<br/>total, tren, perbandingan"] --> F2["Penyusun ringkasan<br/>LLM hanya menarasikan"]
+  F2 --> F3{"Cek angka:<br/>semua angka ada<br/>di fakta?"}
+  F3 -- "ya" --> F4["Disimpan,<br/>tampil di panel Ringkasan"]
+  F3 -- "tidak" --> F5["Pakai templat"] --> F4
+  classDef ai fill:#e7f1fb,stroke:#2563eb,stroke-width:2px
+  class F2,F3 ai
+```
 
 Pertanyaan masuk lewat backend, router memilih fungsi, eksekutor mengambil data lewat endpoint baca, dan LLM hanya menyusun jawaban dari data itu. Layanan AI tidak pernah menulis ke database.
 
@@ -566,7 +703,7 @@ Response
 | customer_name | string atau null | Null jika tidak terbaca |
 | pickup_date | date atau null | Tanggal ambil |
 | return_date | date atau null | Tanggal kembali |
-| items | array | Sama dengan /ai/extract-order: raw_name, quantity, matched_item_id, matched_item_name, match_score, needs_review, candidates |
+| items | array | Sama dengan /v1/extract-order: raw_name, quantity, item_id, matched_name, attribute, confidence, needs_review, flags, candidates |
 | total_amount | integer atau null | Null jika nota tidak memuat total |
 | flags | array of string | Kode: NAME_MISSING, DATE_UNCLEAR, IMAGE_UNREADABLE, ITEM_NOT_FOUND, LOW_CONFIDENCE |
 | catalog_version | string | Versi katalog yang dipakai |
@@ -658,20 +795,26 @@ Contoh (id katalog hanya ilustrasi):
 
 ## Penanganan error dan kegagalan
 
-Kalau layanan AI gagal, panel admin harus tetap bisa dipakai tanpa AI. Semua error memakai satu format:
+Kalau layanan AI gagal, panel admin harus tetap bisa dipakai tanpa AI. Semua error memakai satu format datar (mengikuti kontrak FS):
 
 ```json
-{"error": {"code": "LLM_TIMEOUT", "message": "API LLM tidak merespons", "request_id": "req-001"}}
+{"code": "VALIDATION_ERROR", "message": "Teks chat terlalu panjang (maksimal 8000 karakter)", "details": [{"field": "chat_text", "code": "MAX_LENGTH", "message": "Panjang karakter teks percakapan maksimal 8000 karakter"}]}
 ```
+
+`details` opsional dan dipakai untuk galat validasi per field.
 
 | Kode | HTTP | Arti | Perilaku backend |
 | --- | --- | --- | --- |
-| INVALID_INPUT | 422 | Masukan tidak sesuai skema | Tampilkan pesan dan minta pengguna memperbaiki |
-| TEXT_TOO_LONG | 413 | Teks melebihi batas | Panel meminta teks dipotong |
+| BAD_REQUEST | 400 | JSON tidak dapat diurai | Perbaiki permintaan, ini kesalahan backend |
+| UNAUTHORIZED | 401 | `X-API-Key` hilang atau salah | Periksa konfigurasi kunci |
+| VALIDATION_ERROR | 422 | Masukan tidak sesuai skema, termasuk teks terlalu pendek atau panjang dan katalog kosong | Tampilkan pesan dan minta pengguna memperbaiki |
 | RATE_LIMITED | 429 | Terlalu banyak permintaan | Coba lagi nanti, tampilkan pesan |
-| LLM_TIMEOUT | 504 | API LLM tidak merespons dalam batas waktu | Satu kali percobaan ulang, lalu jalur manual |
-| LLM_UNAVAILABLE | 503 | API LLM gagal atau kuota habis | Jalur manual |
-| OUTPUT_INVALID | 502 | Keluaran LLM tidak sesuai skema setelah validasi | Satu kali percobaan ulang, lalu jalur manual |
+| INTERNAL_SERVER_ERROR | 500 | Kesalahan tak terduga di layanan AI | Jalur manual |
+| OUTPUT_INVALID | 502 | Keluaran LLM tidak sesuai skema setelah validasi dan satu kali percobaan ulang | Jalur manual |
+| AI_UNAVAILABLE | 503 | Model atau API LLM tidak siap, atau kuota habis | Jalur manual |
+| AI_TIMEOUT | 504 | Pemrosesan melebihi batas waktu 25 detik | Satu kali percobaan ulang, lalu jalur manual |
+
+Pelacakan memakai `X-Request-ID` dari backend. Error tidak membawa `request_id` di body, jadi korelasi dilakukan lewat log.
 
 **Jalur manual (fallback)**
 
@@ -682,7 +825,8 @@ Kalau layanan AI gagal, panel admin harus tetap bisa dipakai tanpa AI. Semua err
 
 - Layanan AI hanya dipanggil backend dengan kunci X-API-Key dan memakai LLM berkuota, jadi perlu pembatas laju dan batas panjang masukan.
 - Teks chat yang ditempel diperlakukan sebagai data, bukan perintah. LLM tidak diberi kemampuan menjalankan aksi, dan keluarannya hanya dibaca sebagai skema.
-- Nilai batas waktu dan jumlah percobaan ulang ditentukan bersama Full Stack.
+- Batas teks 8000 karakter dan batas waktu 25 detik sudah ada di kontrak 0.2.0. Jumlah percobaan ulang dan batas laju ditentukan bersama Full Stack.
+- Teks chat tidak disimpan dan tidak masuk log. Nomor telepon dimasking sebelum teks dikirim ke LLM cadangan.
 
 ## Evaluasi dan README
 
@@ -690,12 +834,14 @@ Tiap fitur membandingkan minimal dua model atau konfigurasi dengan metrik yang s
 
 | Fitur | Yang dibandingkan | Metrik | Data uji |
 | --- | --- | --- | --- |
-| Pencocokan nama alat (ekstraksi) | Fuzzy (baseline), model A, dan model B. Embedding sebagai side quest (ablasi). Lihat Pertimbangan model | Top-1 dan top-3 accuracy, latensi, biaya per permintaan | Pasangan nama mentah dan item katalog dari chat dan nota, diberi label oleh DS |
-| Ekstraksi chat end-to-end | Satu konfigurasi prompt dan model dengan konfigurasi lain | Akurasi per kolom (nama, tanggal ambil, tanggal kembali, jumlah), latensi, biaya | Chat nyata yang dianonimkan |
+| Pencocokan nama alat (ekstraksi) | Fuzzy (baseline), model A, dan model B. Embedding sebagai side quest (ablasi). Lihat Pertimbangan model | Top-1 dan top-3 accuracy, latensi, biaya per permintaan | Pasangan nama mentah dan item katalog dari data sintetis dari DS, dilabeli AI |
+| Ekstraksi chat end-to-end | Satu konfigurasi prompt dan model dengan konfigurasi lain | Akurasi per kolom (nama, tanggal ambil, tanggal kembali, jumlah), latensi, biaya | Chat sintetis dari DS, dilabeli AI |
 | Asisten: pemilihan fungsi | TF-IDF dengan logistic regression, embedding (side quest), dan LLM saja | Akurasi fungsi dan argumen, confusion matrix | 50 sampai 100 pertanyaan uji berlabel |
 | Asisten: ringkasan dashboard | Usulan: templat (baseline) dan LLM dengan cek angka | Persentase ringkasan yang lolos cek angka | Fakta terhitung dari DS untuk beberapa periode |
 
-Data untuk melatih boleh dilengkapi data sintetis atau hasil LLM, tetapi pengujian memakai data nyata saja, supaya angkanya tidak menipu.
+Data uji berupa data sintetis dari DS dan dipisah dari data latih sejak awal. Data latih boleh dilengkapi hasil LLM, tetapi data uji tidak boleh bercampur dengan data latih.
+
+Catatan kejujuran: data sintetis bisa lebih mudah daripada chat asli, jadi angka hasil uji dibaca sebagai batas atas. README mencantumkan keterbatasan ini.
 
 **Isi README (syarat Asah)**
 
@@ -708,15 +854,15 @@ Data untuk melatih boleh dilengkapi data sintetis atau hasil LLM, tetapi penguji
 
 ## Ketergantungan antar path
 
-AI belum bisa melatih atau menguji apa pun sebelum tiga hal ini ada: daftar alat terstruktur (master data produk) dari Full Stack, skema data pesanan yang disepakati bertiga, dan dataset berlabel dari DS. Ketiganya perlu dibahas paling awal.
+AI belum bisa melatih atau menguji apa pun sebelum tiga hal ini ada: daftar alat terstruktur (master data produk) dari Full Stack, skema data pesanan yang disepakati bertiga, dan data sintetis mentah dari DS. Ketiganya perlu dibahas paling awal.
 
 | Dari | Ke | Yang dibutuhkan | Untuk |
 | --- | --- | --- | --- |
-| Full Stack | AI | Daftar alat terstruktur lewat API (id, nama, kapasitas, kategori, harga) beserta versinya | Pencocokan nama alat |
-| Full Stack | AI | Pemanggilan dengan request_id dan tanggal acuan (today) di tiap permintaan | Kontrak endpoint AI |
+| Full Stack | AI | Daftar alat (`item_id`, `name`, `category`, `capacity`) dan `catalog_version` di tiap request ekstraksi | Pencocokan nama alat |
+| Full Stack | AI | Header `X-Request-ID` dan, bila ada, field `today` di tiap permintaan | Kontrak endpoint AI |
 | Full Stack | Semua | Skema data pesanan: item, jumlah, tanggal ambil dan kembali, status, kode booking | AI, DS, dan panel memakai bentuk yang sama |
 | AI | Full Stack | OpenAPI spec layanan AI, alamat layanan yang sudah di-deploy, dan daftar kode error | Backend memanggil layanan AI |
-| DS | AI | Dataset pasangan nama mentah dan item katalog yang berlabel, data dictionary, dan pembagian data latih dan uji | Pemeringkat terlatih dan evaluasi pencocokan |
+| DS | AI | Data sintetis mentah (JSONL) berisi nama mentah dan chat, serta data dictionary. Pelabelan dan pembagian data latih dan uji ditetapkan AI | Pemeringkat terlatih dan evaluasi pencocokan |
 | Full Stack | AI | Endpoint baca read-only untuk tiap fungsi asisten | Asisten pegawai (tambahan) |
 | DS | AI | Fakta terhitung untuk ringkasan: angka, tren, perbandingan, dan faktor | Ringkasan dashboard (tambahan) |
 | Pegawai toko, lewat tim | AI | Tabel kebutuhan alat per orang dan 20 sampai 30 skenario dengan jawaban acuan | Baseline aturan dan evaluasi rekomendasi (ditahan) |
@@ -726,9 +872,9 @@ AI belum bisa melatih atau menguji apa pun sebelum tiga hal ini ada: daftar alat
 Butir **Tim** bisa diputuskan di rapat. Butir **Toko** dan **Mentor** menunggu jawaban dari luar tim.
 
 - [ ] **Tim: Inti AI di MVP.** Ekstraksi chat jadi inti. Asisten pegawai menjadi fitur tambahan setelah fitur Full Stack dan ekstraksi chat selesai. Rekomendasi alat dan pencocokan lewat LLM dengan katalog di prompt ditahan sampai ada keputusan katalog pelanggan. Klasifikasi jenis pesan diturunkan menjadi opsional karena pegawai sudah bisa membaca pesannya.
-- [ ] **Tim: Sumber daftar alat.** Diputuskan (2026-11-16): layanan AI yang mengambil daftar alat (master data produk) dari endpoint backend dan menyimpannya per versi, bukan backend yang mengirim daftar alat di tiap permintaan. Endpoint daftar alat dan penanda versinya perlu disepakati dengan Full Stack. Rincian mekanisme dan pilihan pembaruan cache ada di dokumen Mekanisme-AI-Mengambil-Daftar-Alat-dari-Backend.md.
-- [ ] **Tim: Pemilik data label.** Siapa yang memberi label pasangan nama alat dan menyusun pertanyaan contoh berlabel untuk asisten: DS atau AI.
-- [ ] **Tim: Batas teknis.** Batas waktu, jumlah percobaan ulang, pembatas laju, dan batas panjang teks, ditentukan bersama Full Stack.
+- [x] **Tim: Sumber daftar alat.** Diputuskan ulang (2026-11-21), menggantikan keputusan 2026-11-16: backend mengirim daftar alat dan `catalog_version` di tiap request ekstraksi (kontrak 0.2.0). Layanan AI tidak mengambil atau meng-cache daftar dari backend, hanya meng-cache indeks pencocokan per versi di memori. Endpoint daftar alat dan opsi pembaruan cache (A sampai D) tidak diperlukan untuk ekstraksi chat.
+- [x] **Tim: Pemilik data label.** Diputuskan: AI learning path yang melabeli pasangan nama alat dan pertanyaan contoh untuk asisten. DS menyediakan data sintetis mentah.
+- [ ] **Tim: Batas teknis.** Batas teks (8000 karakter) dan batas waktu (25 detik) sudah di kontrak 0.2.0. Jumlah percobaan ulang dan pembatas laju ditentukan bersama Full Stack.
 - [ ] **Tim: Hosting layanan AI.** Hosting gratis mana yang dipakai, siapa yang meng-deploy, dan bagaimana menangani permintaan pertama yang lambat.
 - [ ] **Tim: Log masukan dan keluaran.** Disimpan atau tidak, dan bagaimana dianonimkan, karena teks chat memuat nama dan nomor kontak pelanggan.
 - [ ] **Tim: Opsi ekstraksi nota lama.** Dikerjakan setelah ekstraksi chat jika waktu tersisa, atau ditunda. Usulan: opsi, dimulai dari uji pada sampel nota.
