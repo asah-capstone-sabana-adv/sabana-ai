@@ -1,0 +1,439 @@
+{
+  "catalog_version": "af713969",
+  "generated_at": "2026-11-22T18:47:15.380421+00:00",
+  "count": 48,
+  "items": [
+    {
+      "item_id": "AKS-01",
+      "name": "Trekking Pole Forclaz / Naturehike",
+      "category": "Furnitur & Aksesori",
+      "capacity": null,
+      "price_per_day": 12000,
+      "price_3day": 18000,
+      "is_active": true
+    },
+    {
+      "item_id": "AKS-02",
+      "name": "Sekop Lipat Mini Survival",
+      "category": "Furnitur & Aksesori",
+      "capacity": null,
+      "price_per_day": 5000,
+      "price_3day": 7500,
+      "is_active": true
+    },
+    {
+      "item_id": "AKS-03",
+      "name": "Kompas Bidik Orienteering",
+      "category": "Furnitur & Aksesori",
+      "capacity": null,
+      "price_per_day": 5000,
+      "price_3day": 4500,
+      "is_active": true
+    },
+    {
+      "item_id": "AKS-04",
+      "name": "Kacamata Sepeda / Outdoor Gorpcore",
+      "category": "Furnitur & Aksesori",
+      "capacity": null,
+      "price_per_day": 4000,
+      "price_3day": 6000,
+      "is_active": true
+    },
+    {
+      "item_id": "AKS-05",
+      "name": "Powerbank Outdoor 10.000 mAh",
+      "category": "Furnitur & Aksesori",
+      "capacity": "10.000 mAh",
+      "price_per_day": 15000,
+      "price_3day": null,
+      "is_active": true
+    },
+    {
+      "item_id": "CAR-01",
+      "name": "Carrier Rei 70L - 85L",
+      "category": "Carrier & Tas",
+      "capacity": "70-85 Liter",
+      "price_per_day": 24000,
+      "price_3day": 36000,
+      "is_active": true
+    },
+    {
+      "item_id": "CAR-02",
+      "name": "Carrier 60L (Consina Tarebi, Rei Admos, Cotrek)",
+      "category": "Carrier & Tas",
+      "capacity": "60 Liter",
+      "price_per_day": 18000,
+      "price_3day": 27000,
+      "is_active": true
+    },
+    {
+      "item_id": "CAR-03",
+      "name": "Daypack 20-35L / Hydropack Running",
+      "category": "Carrier & Tas",
+      "capacity": "20-35 Liter",
+      "price_per_day": 16000,
+      "price_3day": 24000,
+      "is_active": true
+    },
+    {
+      "item_id": "CAR-04",
+      "name": "Raincover Tas Carrier",
+      "category": "Carrier & Tas",
+      "capacity": null,
+      "price_per_day": 3000,
+      "price_3day": 4500,
+      "is_active": true
+    },
+    {
+      "item_id": "FNT-01",
+      "name": "Kursi Lipat Mini Portabel",
+      "category": "Furnitur & Aksesori",
+      "capacity": null,
+      "price_per_day": 8000,
+      "price_3day": 12000,
+      "is_active": true
+    },
+    {
+      "item_id": "FNT-02",
+      "name": "Kursi Lipat Sedang dengan Sandaran (M-XXL)",
+      "category": "Furnitur & Aksesori",
+      "capacity": null,
+      "price_per_day": 12000,
+      "price_3day": 18000,
+      "is_active": true
+    },
+    {
+      "item_id": "FNT-03",
+      "name": "Meja Lipat Aluminium Portabel",
+      "category": "Furnitur & Aksesori",
+      "capacity": null,
+      "price_per_day": 12000,
+      "price_3day": 18000,
+      "is_active": true
+    },
+    {
+      "item_id": "FNT-04",
+      "name": "Meja Lipat Rangka Besi (Kecil / Besar)",
+      "category": "Furnitur & Aksesori",
+      "capacity": null,
+      "price_per_day": 16000,
+      "price_3day": 24000,
+      "is_active": true
+    },
+    {
+      "item_id": "LMP-01",
+      "name": "Lampu Lentera Tenda LED (Exclude Baterai)",
+      "category": "Penerangan",
+      "capacity": null,
+      "price_per_day": 3000,
+      "price_3day": 4500,
+      "is_active": true
+    },
+    {
+      "item_id": "LMP-02",
+      "name": "Senter Kepala Headlamp (Exclude Baterai)",
+      "category": "Penerangan",
+      "capacity": null,
+      "price_per_day": 3000,
+      "price_3day": 4500,
+      "is_active": true
+    },
+    {
+      "item_id": "MSK-01",
+      "name": "Cooking Set Nesting DS-200",
+      "category": "Masak & Makan",
+      "capacity": null,
+      "price_per_day": 5000,
+      "price_3day": 7500,
+      "is_active": true
+    },
+    {
+      "item_id": "MSK-02",
+      "name": "Cooking Set Nesting DS-300",
+      "category": "Masak & Makan",
+      "capacity": null,
+      "price_per_day": 8000,
+      "price_3day": 12000,
+      "is_active": true
+    },
+    {
+      "item_id": "MSK-03",
+      "name": "Cooking Set Nesting DS-308",
+      "category": "Masak & Makan",
+      "capacity": null,
+      "price_per_day": 9000,
+      "price_3day": 13500,
+      "is_active": true
+    },
+    {
+      "item_id": "MSK-04",
+      "name": "Kompor Mini Portable Gasmate / Kovar",
+      "category": "Masak & Makan",
+      "capacity": null,
+      "price_per_day": 8000,
+      "price_3day": 12000,
+      "is_active": true
+    },
+    {
+      "item_id": "MSK-05",
+      "name": "Kompor Sedang Kotak 25x25cm (Winngas, Miyako)",
+      "category": "Masak & Makan",
+      "capacity": null,
+      "price_per_day": 16000,
+      "price_3day": 24000,
+      "is_active": true
+    },
+    {
+      "item_id": "MSK-06",
+      "name": "Grill Pan Panggangan BBQ",
+      "category": "Masak & Makan",
+      "capacity": null,
+      "price_per_day": 10000,
+      "price_3day": 15000,
+      "is_active": true
+    },
+    {
+      "item_id": "MSK-07",
+      "name": "Paket Grill Pan (Kompor + Pan + Gas)",
+      "category": "Masak & Makan",
+      "capacity": null,
+      "price_per_day": 35000,
+      "price_3day": null,
+      "is_active": true
+    },
+    {
+      "item_id": "MSK-08",
+      "name": "Alat Kukus Nasi Nesting Outdoor",
+      "category": "Masak & Makan",
+      "capacity": null,
+      "price_per_day": 4000,
+      "price_3day": 6000,
+      "is_active": true
+    },
+    {
+      "item_id": "MSK-09",
+      "name": "Alat Makan Set (Sendok, Garpu, Sumpit)",
+      "category": "Masak & Makan",
+      "capacity": null,
+      "price_per_day": 3000,
+      "price_3day": 4500,
+      "is_active": true
+    },
+    {
+      "item_id": "MSK-10",
+      "name": "Refill Gas Kaleng Portabel",
+      "category": "Masak & Makan",
+      "capacity": null,
+      "price_per_day": 7000,
+      "price_3day": null,
+      "is_active": true
+    },
+    {
+      "item_id": "MSK-11",
+      "name": "Gas Kaleng Baru (Isi Penuh)",
+      "category": "Masak & Makan",
+      "capacity": null,
+      "price_per_day": 9000,
+      "price_3day": null,
+      "is_active": true
+    },
+    {
+      "item_id": "PKN-01",
+      "name": "Jaket Polar Waterproof / Puffer Midlayer",
+      "category": "Sepatu & Pakaian",
+      "capacity": null,
+      "price_per_day": 14000,
+      "price_3day": 21000,
+      "is_active": true
+    },
+    {
+      "item_id": "PKN-02",
+      "name": "Jaket Anak & Wanita Scuba / Windbreaker",
+      "category": "Sepatu & Pakaian",
+      "capacity": null,
+      "price_per_day": 14000,
+      "price_3day": 18000,
+      "is_active": true
+    },
+    {
+      "item_id": "PKN-03",
+      "name": "Celana Gunung Quickdry / Outdoor",
+      "category": "Sepatu & Pakaian",
+      "capacity": null,
+      "price_per_day": 14000,
+      "price_3day": 21000,
+      "is_active": true
+    },
+    {
+      "item_id": "PKN-04",
+      "name": "Gaiter Cover Pelindung Sepatu",
+      "category": "Sepatu & Pakaian",
+      "capacity": null,
+      "price_per_day": 6000,
+      "price_3day": 9000,
+      "is_active": true
+    },
+    {
+      "item_id": "PKN-05",
+      "name": "Sarung Tangan Gunung Polar / Windproof",
+      "category": "Sepatu & Pakaian",
+      "capacity": null,
+      "price_per_day": 5000,
+      "price_3day": 7500,
+      "is_active": true
+    },
+    {
+      "item_id": "PKN-06",
+      "name": "Topi Rimba / Topi Lari Trail",
+      "category": "Sepatu & Pakaian",
+      "capacity": null,
+      "price_per_day": 4000,
+      "price_3day": 6000,
+      "is_active": true
+    },
+    {
+      "item_id": "SLT-01",
+      "name": "Flysheet Tenda 3x3 Meter",
+      "category": "Shelter & Camp",
+      "capacity": "3x3 m",
+      "price_per_day": 6000,
+      "price_3day": 9000,
+      "is_active": true
+    },
+    {
+      "item_id": "SLT-02",
+      "name": "Flysheet Tenda 3x4 Meter",
+      "category": "Shelter & Camp",
+      "capacity": "3x4 m",
+      "price_per_day": 8000,
+      "price_3day": 12000,
+      "is_active": true
+    },
+    {
+      "item_id": "SLT-03",
+      "name": "Flysheet Hexagonal 4x6 Meter",
+      "category": "Shelter & Camp",
+      "capacity": "4x6 m",
+      "price_per_day": 16000,
+      "price_3day": 24000,
+      "is_active": true
+    },
+    {
+      "item_id": "SLT-04",
+      "name": "Tiang Flysheet Set (Sepasang 2 Meter)",
+      "category": "Shelter & Camp",
+      "capacity": "2 Meter",
+      "price_per_day": 5000,
+      "price_3day": 7500,
+      "is_active": true
+    },
+    {
+      "item_id": "SLT-05",
+      "name": "Hammock Tempat Tidur Gantung",
+      "category": "Shelter & Camp",
+      "capacity": null,
+      "price_per_day": 6000,
+      "price_3day": 9000,
+      "is_active": true
+    },
+    {
+      "item_id": "SPT-01",
+      "name": "Sepatu Hiking Gunung (Karrimor, Rei, Cotrek)",
+      "category": "Sepatu & Pakaian",
+      "capacity": null,
+      "price_per_day": 20000,
+      "price_3day": null,
+      "is_active": true
+    },
+    {
+      "item_id": "TDR-01",
+      "name": "Sleeping Bag Polar Standar",
+      "category": "Alat Tidur",
+      "capacity": null,
+      "price_per_day": 5000,
+      "price_3day": 7500,
+      "is_active": true
+    },
+    {
+      "item_id": "TDR-02",
+      "name": "Sleeping Bag Polar Bulu Tebal",
+      "category": "Alat Tidur",
+      "capacity": null,
+      "price_per_day": 7000,
+      "price_3day": 10500,
+      "is_active": true
+    },
+    {
+      "item_id": "TDR-03",
+      "name": "Matras Spon / Foil Outdoor",
+      "category": "Alat Tidur",
+      "capacity": null,
+      "price_per_day": 3000,
+      "price_3day": 4500,
+      "is_active": true
+    },
+    {
+      "item_id": "TND-01",
+      "name": "Tenda Molucas 6 Pro / Wild Shell Mandala 6",
+      "category": "Tenda",
+      "capacity": "6-7 Orang",
+      "price_per_day": 55000,
+      "price_3day": 108000,
+      "is_active": false
+    },
+    {
+      "item_id": "TND-02",
+      "name": "Tenda Great Outdoor Java / Borneo 6",
+      "category": "Tenda",
+      "capacity": "6-7 Orang",
+      "price_per_day": 60000,
+      "price_3day": 90000,
+      "is_active": true
+    },
+    {
+      "item_id": "TND-03",
+      "name": "Tenda Keluarga Malano 4.1 Hitam",
+      "category": "Tenda",
+      "capacity": "4-5 Orang",
+      "price_per_day": 72000,
+      "price_3day": 108000,
+      "is_active": true
+    },
+    {
+      "item_id": "TND-04",
+      "name": "Tenda Tendaki Borneo / Java 4",
+      "category": "Tenda",
+      "capacity": "4-5 Orang",
+      "price_per_day": 40000,
+      "price_3day": 60000,
+      "is_active": true
+    },
+    {
+      "item_id": "TND-05",
+      "name": "Tenda Single Layer GO Monodome 2",
+      "category": "Tenda",
+      "capacity": "2 Orang",
+      "price_per_day": 20000,
+      "price_3day": 30000,
+      "is_active": true
+    },
+    {
+      "item_id": "TND-06",
+      "name": "Tenda Double Layer Poluxx / Java 2 (Frame Alloy)",
+      "category": "Tenda",
+      "capacity": "2 Orang",
+      "price_per_day": 32000,
+      "price_3day": 48000,
+      "is_active": true
+    },
+    {
+      "item_id": "TND-07",
+      "name": "Tenda Prisma Pramuka",
+      "category": "Tenda",
+      "capacity": "8-10 Orang",
+      "price_per_day": 35000,
+      "price_3day": 52500,
+      "is_active": true
+    }
+  ]
+}

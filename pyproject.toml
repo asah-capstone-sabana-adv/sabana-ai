@@ -29,7 +29,7 @@ research = [
     "langdetect >= 1.0",
     "pandas >= 2.0",
     "lingua-language-detector >= 1.2",
-
+    "pymysql>=1.2.4",
 ]
 
 [tool.pytest.ini_options]
