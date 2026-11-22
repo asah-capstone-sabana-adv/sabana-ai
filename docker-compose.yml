@@ -1,0 +1,11 @@
+services:
+  ai-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: sabana-ai-service
+    ports:
+      - "8001:8001"
+    environment:
+      AI_API_KEY=${AI_API_KEY:?Error: AI_API_KEY environment variable is not set}
+    restart: unless-stopped

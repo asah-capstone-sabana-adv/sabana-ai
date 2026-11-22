@@ -17,6 +17,8 @@ class DraftWarning(StrEnum):
 
 # Request
 class CatalogItem(BaseModel):
+    model_config = ConfigDict(coerce_numbers_to_str=True)
+    
     item_id: str
     name: str
     category: str

@@ -71,6 +71,10 @@ def test_today_dan_harga_katalog_opsional(body):
 
     assert client.post(URL, json=body, headers=HEADERS).status_code == 200
 
+def test_capacity_angka_diterima(body):
+    body["catalog"][0]["capacity"] = "6"
+    assert client.post(URL, json=body, headers=HEADERS).status_code == 200
+
 
 # ---------- 401 ----------
 def test_tanpa_api_key_401_format_datar(body):
