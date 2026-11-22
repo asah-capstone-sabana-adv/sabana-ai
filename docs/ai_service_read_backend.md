@@ -1,5 +1,7 @@
 # Mekanisme AI Service Mengambil Daftar Alat dari Backend
 
+> **Diperbarui 2026-11-23: bagian 1 sampai 7 digantikan untuk ekstraksi chat.** Kontrak 0.2.0 mengirim `catalog` dan `catalog_version` di tiap request `POST /v1/extract-order`, jadi layanan AI tidak menarik, tidak meng-cache, dan tidak memperbarui daftar alat. Opsi pembaruan cache A sampai D dan kode `CATALOG_UNAVAILABLE` tidak diperlukan. Identitas katalog di sisi AI adalah hash isi yang dihitung sendiri, bukan `catalog_version`. Lihat `draft_doc_for_ai.md` dan `experiment_sheet.md` bagian 3.4. **Bagian 8 (asisten pegawai) masih berlaku** untuk data jawaban yang harus diambil dari endpoint baca backend. Isi di bawah dibiarkan sebagai arsip.
+
 Dokumen ini bahan diskusi dengan Full Stack (FS). Isinya cara layanan AI mengambil daftar alat (master data produk) dari backend, pilihan cara memperbarui salinannya, dan apa yang perlu diminta dari FS.
 
 Status: usulan dari sisi AI Engineering, belum disepakati dengan FS. Dokumen induknya adalah "draft_doc_for_ai.md" perihal rencana implementasi AI. Dibuat 2026-11-16.

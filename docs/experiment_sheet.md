@@ -46,9 +46,9 @@ Catatan: pencocokan lewat LLM dengan katalog di prompt dan rekomendasi alat seda
 
 | Kumpulan | Isi | Dipakai untuk | Jumlah |
 | --- | --- | --- | --- |
-| Daftar alat | Nama item dari master data admin | Target pencocokan | (isi tim, dari Full Stack) |
+| Daftar alat | Nama item dari master data admin (tabel `alat` join `kategori`) | Target pencocokan | 48 alat menurut kamus data DS (`scripts/table_db_guide.md`). Snapshot diekspor dengan `scripts/export_catalog.py` |
 | Contoh nama berlabel | Nama mentah dan item yang benar, termasuk alias, singkatan, salah ketik | Melatih A dan B, menyetel F | (isi tim) |
-| Chat berlabel | Teks chat, lalu nama alat, jumlah, dan tanggal yang benar | Menguji ekstraksi end-to-end | (isi tim) |
+| Chat berlabel | Teks chat, lalu nama alat, jumlah, dan tanggal yang benar | Menguji ekstraksi end-to-end | 750 chat sintetis dari DS (`data/synthetic_chat.jsonl`): 500 `format_toko`, 250 `casual`, 2.394 item, 121 nama unik. Label berupa `nama` tanpa `item_id` |
 | Chat sulit | Format tidak biasa, beberapa pesanan dalam satu chat, barang di luar daftar | Menguji batas | (isi tim) |
 
 Usulan: mulai dari beberapa puluh chat berlabel dan tambah bertahap. Jumlah akhir ditentukan tim.
@@ -59,6 +59,19 @@ Usulan: mulai dari beberapa puluh chat berlabel dan tambah bertahap. Jumlah akhi
 2. **Data uji:** dipisah sejak awal dan dipakai sekali di tahap akhir untuk membandingkan pendekatan.
 3. **Uji item baru:** sebagian item sengaja tidak dimasukkan ke data latih, lalu diuji. Ini membedakan A (perlu latih ulang untuk item baru) dari B (bisa menilai item baru).
 4. **Uji barang di luar daftar:** nama yang memang tidak ada di daftar alat, untuk mengukur kemampuan menolak (ITEM_NOT_FOUND).
+
+### 3.4 Catatan desain dari temuan katalog (2026-11-23)
+
+Sumber: kamus data DS (`scripts/table_db_guide.md`) dan review kode backend FS. Dampaknya pada rancangan sisi AI:
+
+1. **`catalog_version` bukan penanda perubahan katalog yang dapat dipercaya.** Di FS versi dihitung dari `MAX(updated_at)` tabel `alat`, dan `updated_at` ikut berubah setiap stok berubah (kolom stok ada di tabel yang sama), padahal nama, kategori, dan kapasitas tetap. Sisi AI memperlakukan `catalog_version` hanya sebagai label yang di-echo ke `meta`. Kebenaran ditentukan dari hash isi katalog yang dihitung AI sendiri (`item_id`, `name`, `category`, `capacity`, diurutkan menurut `item_id`).
+2. **Cache indeks pencocokan hanya untuk embedding.** Katalog hanya 48 baris, jadi membangun nama ternormalisasi dan matriks TF-IDF per request (F, A, B) diperkirakan hitungan milidetik: tanpa cache, ukur dulu. Meng-encode 48 nama dengan transformer di CPU jauh lebih mahal, jadi jalur embedding menyimpan vektor katalog di memori dengan kunci hash isi dari poin 1, bukan `catalog_version`.
+3. **Model A menyimpan hash katalog saat dilatih.** A adalah klasifikasi himpunan tertutup. Jika hash katalog di request berbeda dari hash saat latih, A tidak dipakai dan sistem jatuh ke jalur yang tidak bergantung katalog tetap (F atau B). Ini juga bahan tabel perbandingan: kelemahan A adalah katalog yang berubah.
+4. **Katalog evaluasi adalah snapshot ekspor DB, bukan daftar nama dari data sintetis.** Data DS berisi 121 nama unik, sedangkan katalog 48 alat. Sebagian nama berarti barang di luar katalog (tag `item_tidak_ada` muncul 154 kali) atau variasi penulisan. Cocokkan 121 nama ke snapshot lebih dulu, lalu tandai yang tidak cocok. Hasilnya menentukan isi uji barang di luar daftar (bagian 3.3 poin 4).
+5. **`attribute` di respons berkaitan dengan `item_pesanan.ukuran`.** Di DB ukuran disimpan per baris pesanan (`varchar(20)`, default `ALL`), bukan di katalog. Keluaran `attribute` (ukuran sepatu, flysheet 3x3, dan sebagainya) harus berupa string pendek, maksimal 20 karakter, supaya bisa masuk ke kolom itu. Aturan ini masuk ke parser aturan sejak awal.
+6. **Model B paling cocok dengan katalog per request.** B menilai pasangan (nama mentah, kandidat) dari fitur dan tidak bergantung pada himpunan item tertentu. A terikat pada kelas saat dilatih. Ini alasan tambahan untuk B di samping "item baru tanpa latih ulang".
+7. **`meta.model` mencerminkan jalur yang dipakai.** Jika A dilewati karena hash katalog beda dan fuzzy yang menjawab, `meta.model` menyebut jalur yang terpakai, supaya log dan hasil evaluasi tidak menyesatkan. Persentase permintaan yang jatuh ke cadangan dicatat sebagai metrik operasional.
+8. **Alias disimpan di sisi AI** (file di repo) karena katalog FS tidak memuat alias, dan dipetakan ke nama atau pola, bukan hanya `item_id`.
 
 ## 4. Metrik
 
@@ -87,7 +100,8 @@ Ambang skor (batas cocok, perlu dicek, tidak ditemukan) disetel di data latih, l
 
 ### 4.3 Operasional (dicatat, bukan penentu utama)
 
-- Waktu respons per permintaan, termasuk saat LLM dipanggil (batas 10 detik dari backend).
+- Waktu respons per permintaan, termasuk saat LLM dipanggil (batas 25 detik dari backend menurut kontrak 0.2.0, jadi timeout internal LLM sekitar 15 sampai 20 detik).
+- Waktu membangun indeks pencocokan dari 48 item per request (menentukan perlu tidaknya cache, lihat 3.4 poin 2).
 - Ukuran dependensi dan image Docker per pendekatan, terutama jika embedding memakai PyTorch.
 - Sisa kuota LLM gratis dan perilaku saat kuota habis.
 
@@ -139,7 +153,7 @@ Setiap pendekatan dijalankan pada data uji yang sama, dengan fitur dan data pasa
 - **Data berlabel sedikit.** Hasil bisa naik turun besar. Laporkan jumlah data uji di samping tiap angka dan hindari menarik kesimpulan dari selisih kecil.
 - **Kebocoran data.** Contoh yang sama atau hampir sama di data latih dan uji membuat hasil terlalu bagus. Pisahkan sebelum menyetel apa pun.
 - **Data sintetis tidak sama dengan chat asli.** Hasil pada data sintetis perlu diuji ulang pada chat anonim yang nyata bila memungkinkan.
-- **Daftar alat belum final.** Jika daftar berubah, A perlu dilatih ulang dan semua angka diukur ulang.
+- **Daftar alat belum final.** Jika daftar berubah, A perlu dilatih ulang dan semua angka diukur ulang. Perubahan dideteksi lewat hash isi katalog (3.4 poin 1 dan 3), bukan `catalog_version` dari FS.
 - **Kuota LLM gratis.** Konfigurasi P+L bisa terhenti saat kuota habis. Catat perilaku jalur manualnya.
 - **Angka kapasitas dan jumlah.** "Kap 4" bisa tertukar dengan jumlah 4. Sediakan contoh khusus untuk kasus ini.
 
@@ -160,3 +174,6 @@ Setiap pendekatan dijalankan pada data uji yang sama, dengan fitur dan data pasa
 - [ ] Sumber dan izin data chat untuk set uji.
 - [ ] Jumlah data berlabel yang cukup untuk set uji.
 - [ ] Apakah embedding tetap side quest atau naik prioritas setelah hasil baseline.
+- [ ] Perlu tidaknya cache indeks pencocokan (putuskan setelah mengukur waktu bangun indeks, 3.4 poin 2).
+- [ ] Cara Model A menangani katalog yang berubah: tolak lalu jatuh ke F atau B (3.4 poin 3), atau latih ulang otomatis.
+- [ ] Hasil pencocokan 121 nama unik data DS ke snapshot katalog (3.4 poin 4).

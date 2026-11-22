@@ -37,7 +37,7 @@ flowchart LR
 
 Website dan panel hanya memanggil backend Full Stack, yang memegang database dan menghitung stok, hari sewa, serta harga. Backend memanggil layanan AI, yang memanggil API LLM. Layanan AI tidak menulis ke database.
 
-Daftar alat (master data produk) dikirim backend di tiap request ekstraksi, lengkap dengan `catalog_version` (keputusan kontrak 0.2.0, menggantikan rencana awal bahwa layanan AI mengambil dan meng-cache daftar dari backend). Layanan AI tidak memanggil backend dan tidak menyentuh database. Indeks pencocokan (normalisasi nama, matriks TF-IDF) dibangun dari daftar yang dikirim dan disimpan di memori per `catalog_version`, jadi tidak dihitung ulang selama versinya sama. Dokumen `Mekanisme-AI-Mengambil-Daftar-Alat-dari-Backend.md` dan `ai-backend-service-plan.md` tetap berlaku hanya untuk asisten pegawai, yang masih memanggil endpoint baca backend.
+Daftar alat (master data produk) dikirim backend di tiap request ekstraksi, lengkap dengan `catalog_version` (keputusan kontrak 0.2.0, menggantikan rencana awal bahwa layanan AI mengambil dan meng-cache daftar dari backend). Layanan AI tidak memanggil backend dan tidak menyentuh database, dan untuk ekstraksi chat ia **stateless per request** (selain artefak model yang dimuat saat start). Indeks pencocokan (nama ternormalisasi, matriks TF-IDF) dibangun dari daftar yang dikirim, tanpa cache untuk jalur fuzzy dan TF-IDF (katalog 48 alat, diperkirakan hitungan milidetik, ukur dulu). Hanya jalur embedding yang memerlukan cache, dengan kunci hash isi katalog yang dihitung AI sendiri. `catalog_version` dari FS hanya label yang di-echo ke `meta`, karena nilainya berubah setiap stok berubah. Dokumen `ai_service_read_backend.md` dan `ai-backend-service-plan.md` digantikan untuk ekstraksi chat dan hanya bagian asisten pegawai (bagian 8) yang masih berlaku.
 
 ## Stack sisi AI
 
@@ -68,7 +68,7 @@ Pelanggan memesan lewat WhatsApp dengan teks bebas. Pegawai menempel teks itu di
 
 1. **Preprocessing:** merapikan spasi dan emoji, membuang cap waktu WhatsApp, dan menyeragamkan "x2", "2x", "2 buah". Parser aturan lalu membaca label template dan baris bernomor (jumlah dalam kurung, ukuran seperti 3x3), dan bagian yang terbaca tidak dikirim ke LLM.
 2. **Ekstraksi LLM** sebagai cadangan, hanya untuk bagian yang tidak terbaca parser aturan, dengan skema JSON: nama, tanggal ambil, tanggal kembali, dan daftar alat (nama mentah dan jumlah).
-3. **Pencocokan ke katalog:** tiap nama mentah dicari kandidat teratasnya lewat fuzzy dan TF-IDF karakter (embedding sebagai side quest), lalu pemeringkat memilih satu. Skor di bawah ambang ditandai perlu dicek, beserta tiga kandidat.
+3. **Pencocokan ke katalog:** tiap nama mentah dicari kandidat teratasnya lewat fuzzy dan TF-IDF karakter (embedding sebagai side quest), lalu pemeringkat memilih satu. Indeks dibangun dari `catalog` di request, tanpa cache untuk jalur fuzzy dan TF-IDF. Skor di bawah ambang ditandai perlu dicek, beserta tiga kandidat.
 4. **Validasi:** tanggal kembali tidak boleh sebelum tanggal ambil, tanggal ambil tidak di masa lalu (warning `PICKUP_DATE_PAST`), dan jumlah harus bilangan bulat positif atau null (flag `QUANTITY_MISSING`).
 5. **Keluaran:** draf pesanan beserta tanda untuk bagian yang tidak jelas.
 
@@ -270,6 +270,17 @@ Status sembilan kandidat perubahan yang dulu terbuka:
 | 8 | `parse_route` | Belum masuk. Cukup untuk log internal |
 | 9 | `CATALOG_UNAVAILABLE` | Tidak diperlukan, karena katalog dikirim di request |
 
+#### Mekanisme layanan AI terhadap katalog (diputuskan 2026-11-23)
+
+Dasar: kamus data DS dan review kode FS. Rincian dan alasannya ada di `docs/experiment_sheet.md` bagian 3.4.
+
+- Layanan AI stateless per request. Katalog dibaca dari payload, tidak ditarik dan tidak disimpan antar request.
+- Identitas katalog adalah hash isi yang dihitung AI sendiri (`item_id`, `name`, `category`, `capacity`, diurutkan). `catalog_version` dari FS hanya label, karena `MAX(updated_at)` di FS ikut berubah saat stok berubah.
+- Cache hanya untuk embedding (kunci hash isi). Fuzzy dan TF-IDF atas 48 item dibangun per request. Putusan akhir menunggu pengukuran waktu bangun indeks.
+- Model A menyimpan hash katalog saat dilatih. Jika hash request berbeda, A tidak dipakai dan sistem jatuh ke F atau B.
+- `meta.model` mencerminkan jalur yang benar-benar dipakai (mis. A dilewati lalu fuzzy yang menjawab), bukan konfigurasi yang diharapkan, supaya log dan evaluasi tidak menyesatkan. Format penulisannya ditentukan saat pipeline dibuat.
+- Asisten pegawai (ditahan): sumber nama alat untuk asisten belum diputuskan. Pilihannya katalog di request seperti ekstraksi (konsisten dan stateless), atau memanggil endpoint baca backend. Data jawaban (stok, rekap) tetap tidak di-cache dan diambil lewat endpoint baca.
+
 Satu catatan privasi yang perlu diputuskan: nomor telepon ikut diekstrak, dan teks chat yang dikirim ke LLM cadangan memuat nomor itu. Usulan: parser aturan menemukan nomor lebih dulu, lalu nomor dimasking sebelum teks dikirim ke LLM.
 
 
@@ -311,7 +322,7 @@ flowchart TB
   end
   subgraph EM["Embedding: bandingkan arti"]
     direction LR
-    e1["Encode jadi vektor<br/>teks dipecah jadi<br/>token subword<br/>hasilnya vektor tetap,<br/>mis. 384 angka"] --> e2["Cosine ke matriks katalog<br/>katalog diencode sekali<br/>per versi<br/>satu perkalian matriks,<br/>N skor sekaligus"]
+    e1["Encode jadi vektor<br/>teks dipecah jadi<br/>token subword<br/>hasilnya vektor tetap,<br/>mis. 384 angka"] --> e2["Cosine ke matriks katalog<br/>katalog diencode sekali<br/>per hash isi katalog<br/>satu perkalian matriks,<br/>N skor sekaligus"]
     e2 --> e3["Skor 0 sampai 1<br/>makin dekat artinya,<br/>makin tinggi<br/>bisa mengenali sinonim,<br/>perlu diuji"]
     e3 --> e4["Ambil top-k<br/>mis. 3 kandidat teratas<br/>lemah membedakan<br/>angka kapasitas"]
   end
@@ -329,7 +340,7 @@ Fuzzy menghitung kemiripan tulisan, embedding menghitung kemiripan arti, dan ked
 
 - Fuzzy memakai rapidfuzz. `fuzz.ratio` memakai jarak Indel (sisip dan hapus), sedangkan Levenshtein klasik juga mengenal ganti huruf. Skornya dinormalisasi menjadi 0 sampai 100.
 - `token_set_ratio` bernilai 100 jika semua kata di teks pendek ada di teks panjang, misalnya "tenda" terhadap "Tenda kapasitas 4" dan "Tenda kapasitas 2". Karena itu skor fuzzy dipakai sebagai fitur, bukan keputusan.
-- Embedding memakai model multibahasa (sentence-transformers). Vektor dinormalisasi, sehingga cosine similarity cukup berupa perkalian titik. Katalog diencode sekali per versi, dan karena itemnya puluhan, numpy cukup tanpa database vektor.
+- Embedding memakai model multibahasa (sentence-transformers). Vektor dinormalisasi, sehingga cosine similarity cukup berupa perkalian titik. Katalog diencode sekali per hash isi katalog (disimpan di memori, karena encode transformer di CPU cukup mahal), dan karena itemnya puluhan, numpy cukup tanpa database vektor.
 - Angka kapasitas dan ukuran diambil dengan regex dan dicocokkan persis sebagai fitur tersendiri, karena embedding cenderung kurang membedakan "tenda 4" dan "tenda 2".
 - Pemeringkat berupa regresi logistik dengan fitur skor fuzzy, cosine, kecocokan angka, tumpang tindih kata, dan rasio panjang. DS menyiapkan data sintetis mentah, lalu tim AI yang melabeli pasangannya. Kandidat salah dari top-k tetap dipakai sebagai contoh negatif.
 - Ambang batas ditentukan pada data validasi, dengan sasaran utama agar cocok yang salah jarang terjadi. Lebih baik meminta pegawai mengecek daripada salah otomatis.
@@ -362,7 +373,7 @@ Usulan awal, belum disepakati: mulai dari regresi logistik sebagai pembanding pa
 
 **Pilihan metode/model untuk pendekatan Embedding (side quest)**
 
-Embedding mengubah nama alat dan nama mentah jadi vektor dengan model bahasa, lalu dibandingkan dengan cosine similarity. Daftar alat di-encode sekali per versi, jadi hanya nama mentah yang di-encode tiap permintaan. Model di bawah adalah kandidat untuk bahasa Indonesia campur Inggris. Ketersediaan, ukuran, dan kualitasnya belum dicek satu per satu, jadi perlu diverifikasi di halaman model sebelum dipilih.
+Embedding mengubah nama alat dan nama mentah jadi vektor dengan model bahasa, lalu dibandingkan dengan cosine similarity. Daftar alat di-encode sekali per hash isi katalog (cache hanya untuk jalur ini), jadi hanya nama mentah yang di-encode tiap permintaan. Model di bawah adalah kandidat untuk bahasa Indonesia campur Inggris. Ketersediaan, ukuran, dan kualitasnya belum dicek satu per satu, jadi perlu diverifikasi di halaman model sebelum dipilih.
 
 | Pilihan model | Cara kerja | Kelebihan | Kekurangan | Kemudahan |
 | --- | --- | --- | --- | --- |
@@ -389,12 +400,12 @@ Cara menjalankannya juga mempengaruhi ukuran deploy: sentence-transformers butuh
 
 **Konfigurasi yang dipertimbangkan**
 
-1. Parser aturan membaca label, baris bernomor, jumlah, dan ukuran. Daftar alias dan regex menangani singkatan dan angka.
+1. Parser aturan membaca label, baris bernomor, jumlah, dan ukuran. Daftar alias dan regex menangani singkatan dan angka. Alias disimpan di sisi AI (file di repo), karena katalog dari FS tidak memuat alias, dan dipetakan ke nama atau pola, bukan hanya `item_id`, supaya tidak rusak jika id berubah.
 2. Kandidat diambil dari fuzzy dan TF-IDF cosine, lalu model B memutuskan dengan ambang tiga tingkat: cocok, perlu dicek, tidak ditemukan.
 3. LLM gratis dipanggil hanya untuk bagian yang tidak terbaca aturan, bukan untuk setiap pencocokan.
 4. Embedding tetap side quest, dibandingkan sebagai ablasi (dengan dan tanpa fitur embedding).
 
-Alasannya: model B cepat, bisa diulang, melayani item baru tanpa latih ulang, dan mengenali barang yang tidak ada di katalog, sesuai kebutuhan saat pegawai menempel pesan dan draf harus langsung muncul.
+Alasannya: model B cepat, bisa diulang, melayani item baru tanpa latih ulang, dan mengenali barang yang tidak ada di katalog, sesuai kebutuhan saat pegawai menempel pesan dan draf harus langsung muncul. Model B juga paling cocok dengan kontrak 0.2.0: katalog datang di tiap request, dan B menilai pasangan (nama mentah, kandidat) dari fitur tanpa bergantung pada himpunan item tertentu. Model A terikat pada himpunan kelas saat dilatih.
 
 **Urutan pengembangan, tiap lapis memakai lapis sebelumnya**
 
@@ -872,8 +883,10 @@ AI belum bisa melatih atau menguji apa pun sebelum tiga hal ini ada: daftar alat
 Butir **Tim** bisa diputuskan di rapat. Butir **Toko** dan **Mentor** menunggu jawaban dari luar tim.
 
 - [ ] **Tim: Inti AI di MVP.** Ekstraksi chat jadi inti. Asisten pegawai menjadi fitur tambahan setelah fitur Full Stack dan ekstraksi chat selesai. Rekomendasi alat dan pencocokan lewat LLM dengan katalog di prompt ditahan sampai ada keputusan katalog pelanggan. Klasifikasi jenis pesan diturunkan menjadi opsional karena pegawai sudah bisa membaca pesannya.
-- [x] **Tim: Sumber daftar alat.** Diputuskan ulang (2026-11-21), menggantikan keputusan 2026-11-16: backend mengirim daftar alat dan `catalog_version` di tiap request ekstraksi (kontrak 0.2.0). Layanan AI tidak mengambil atau meng-cache daftar dari backend, hanya meng-cache indeks pencocokan per versi di memori. Endpoint daftar alat dan opsi pembaruan cache (A sampai D) tidak diperlukan untuk ekstraksi chat.
+- [x] **Tim: Sumber daftar alat.** Diputuskan ulang (2026-11-21), menggantikan keputusan 2026-11-16: backend mengirim daftar alat dan `catalog_version` di tiap request ekstraksi (kontrak 0.2.0). Layanan AI tidak mengambil atau meng-cache daftar dari backend, tidak menyimpan keadaan antar request (cache hanya untuk jalur embedding, kunci hash isi katalog). Endpoint daftar alat dan opsi pembaruan cache (A sampai D) tidak diperlukan untuk ekstraksi chat.
 - [x] **Tim: Pemilik data label.** Diputuskan: AI learning path yang melabeli pasangan nama alat dan pertanyaan contoh untuk asisten. DS menyediakan data sintetis mentah.
+- [ ] **Tim: Sumber nama alat untuk asisten pegawai.** Katalog di request (seperti ekstraksi) atau endpoint baca backend. Diputuskan saat kontrak asisten dibuat.
+- [ ] **Tim: Format `meta.model` saat jalur jatuh ke cadangan.** Mis. `extract-0.1+fuzzy`. Ditentukan saat pipeline dibuat.
 - [ ] **Tim: Batas teknis.** Batas teks (8000 karakter) dan batas waktu (25 detik) sudah di kontrak 0.2.0. Jumlah percobaan ulang dan pembatas laju ditentukan bersama Full Stack.
 - [ ] **Tim: Hosting layanan AI.** Hosting gratis mana yang dipakai, siapa yang meng-deploy, dan bagaimana menangani permintaan pertama yang lambat.
 - [ ] **Tim: Log masukan dan keluaran.** Disimpan atau tidak, dan bagaimana dianonimkan, karena teks chat memuat nama dan nomor kontak pelanggan.

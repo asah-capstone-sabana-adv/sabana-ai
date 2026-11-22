@@ -1,5 +1,7 @@
 # Rencana: Desain Endpoint dan Respons Backend untuk Layanan AI
 
+> **Diperbarui 2026-11-23: digantikan untuk ekstraksi chat.** Endpoint `GET /internal/items` dan keputusan cache di dokumen ini tidak diperlukan, karena kontrak 0.2.0 mengirim `catalog` dan `catalog_version` di request ekstraksi. Dokumen ini hanya relevan jika asisten pegawai nanti memilih menarik daftar alat dari backend (pertanyaan terbuka di `draft_doc_for_ai.md`). Isi di bawah dibiarkan sebagai arsip.
+
 Dokumen parkir. Isinya cukup lengkap untuk dilempar ke sesi RnD atau brainstorm tanpa konteks lain, selain `Handoff-Konteks-Fase-Development-AI.md`. Semua isi di sini **usulan, belum diputuskan**, kecuali yang tertulis di bagian 2.
 
 Dibuat: 2026-11-17. Status: ditunda, belum dibahas dengan FS.
