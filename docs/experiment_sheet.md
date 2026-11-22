@@ -72,6 +72,7 @@ Sumber: kamus data DS (`scripts/table_db_guide.md`) dan review kode backend FS. 
 6. **Model B paling cocok dengan katalog per request.** B menilai pasangan (nama mentah, kandidat) dari fitur dan tidak bergantung pada himpunan item tertentu. A terikat pada kelas saat dilatih. Ini alasan tambahan untuk B di samping "item baru tanpa latih ulang".
 7. **`meta.model` mencerminkan jalur yang dipakai.** Jika A dilewati karena hash katalog beda dan fuzzy yang menjawab, `meta.model` menyebut jalur yang terpakai, supaya log dan hasil evaluasi tidak menyesatkan. Persentase permintaan yang jatuh ke cadangan dicatat sebagai metrik operasional.
 8. **Alias disimpan di sisi AI** (file di repo) karena katalog FS tidak memuat alias, dan dipetakan ke nama atau pola, bukan hanya `item_id`.
+9. **Irisan `ambigu` (diputuskan 2026-11-23).** Pada data DS, teks nama yang sama persis dilabeli ke dua alat berbeda (23 dari 610 teks unik, mis. `tenda kap 4` ke `TND-03` atau `TND-04`), karena katalog punya alat berkapasitas sama. Label DS dipakai apa adanya. Baris yang teksnya terpetakan ke lebih dari satu alat di data ditandai irisan `ambigu` (hanya untuk irisan, bukan untuk melatih) dan dinilai dengan **top-3**, karena perilaku yang benar adalah `perlu dicek` dengan kedua alat sebagai kandidat. Top-1 dan top-3 dilaporkan terpisah untuk irisan itu. Asumsinya: pelanggan umumnya menyebut alat seperti pada contoh chat, jadi kasus ini dianggap tepi. Asumsi itu belum diuji pada chat nyata, jadi dicatat sebagai keterbatasan di README.
 
 ## 4. Metrik
 

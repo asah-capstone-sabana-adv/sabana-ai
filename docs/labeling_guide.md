@@ -116,6 +116,7 @@ Label disimpan di field `label` pada baris yang sama (atau file terpisah dengan 
 - Pilih `item_id` dari snapshot katalog (`data/catalog/catalog_snapshot.json`, diekspor dari TiDB oleh `scripts/export_catalog.py`) yang paling tepat. Ukuran dan kapasitas ikut menentukan item: kolom `capacity` di katalog (mis. `60 Liter`, `3x3 m`, `4-5 Orang`) dicocokkan dengan angka di nama mentah.
 - Barang yang jelas tidak ada di daftar: `item_id` null dan `note` = `tidak_ada`.
 - Dua item sama-sama masuk akal dan teks tidak cukup menentukan: `item_id` null dan `note` = `ambigu`, lalu dibahas.
+- **Pengecualian untuk data DS (diputuskan 2026-11-23):** label DS dipakai apa adanya dan **tidak diubah menjadi `ambigu`**. Teks nama yang sama persis dilabeli DS ke dua alat berbeda pada 23 dari 610 teks unik (mis. `tenda kap 4`: 14× `TND-03`, 9× `TND-04`), karena katalog punya alat berkapasitas sama. Baris seperti itu ditandai sebagai irisan `ambigu` pada evaluasi dan dinilai dengan top-3 (lihat `experiment_sheet.md` 3.4 poin 9). Aturan `ambigu` di atas berlaku untuk label yang dibuat manual.
 - Singkatan toko dipakai sesuai alias yang sudah terverifikasi (misalnya `SB` = sleeping bag). Alias baru yang belum pasti ditandai untuk divalidasi dengan toko.
 
 ## 5. Contoh
@@ -167,4 +168,6 @@ Label dengan `today` = 2026-10-19:
 - [ ] Pertanyaan di chat casual ("kompor ada?"): dihitung barang atau tidak.
 - [ ] Alias toko selain `SB` dan `kap`: perlu divalidasi dengan pemilik toko.
 - [x] Jumlah kosong: **terjawab 2026-11-23.** `quantity` null dengan flag `QUANTITY_MISSING`, tidak ditebak 1.
+- [x] Kata bilangan (`satu`, `dua`) dibaca sebagai angka, hanya di awal atau akhir baris, bukan di tengah nama. **Terjawab 2026-11-23.**
+- [x] Label DS yang ambigu (teks sama, alat berbeda): dipakai apa adanya, dinilai sebagai irisan `ambigu` dengan top-3. **Terjawab 2026-11-23.**
 - [ ] Siapa yang melabeli dan berapa orang untuk pelabelan ganda.
