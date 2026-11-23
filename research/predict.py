@@ -8,11 +8,11 @@ Kontrak `match()`:
     - tidak ada kandidat yang masuk akal: boleh daftar kosong
 
 Pakai (di notebook):
-    from research.data import load_catalog, load_pairs
+    from research.data import EVAL_ACTIVE_ONLY, load_catalog, load_pairs
     from research.predict import run
     from research.eval import evaluate, format_report
 
-    catalog = load_catalog(active_only=True)
+    catalog = load_catalog(active_only=EVAL_ACTIVE_ONLY)
     preds = run(match, catalog, load_pairs("val"), out="research/predictions/fuzzy_val.jsonl")
     print(format_report(evaluate(preds, t_auto=0.85, t_review=0.5)))
 """

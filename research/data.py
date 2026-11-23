@@ -1,6 +1,5 @@
 """
-Pemuat data bersama untuk eksplorasi model (Abyan dan Jujur memakai berkas yang sama).
-
+Data Loader untuk eksplorasi model
 Berkas yang dibaca:
 - data/catalog/catalog_snapshot.json   katalog hasil scripts/export_catalog.py
 - data/pairs/pairs_v1.jsonl            pasangan raw_name -> item_id (scripts/make_pairs.py)
@@ -16,6 +15,10 @@ PAIRS = ROOT / "data/pairs/pairs_v1.jsonl"
 SPLIT = ROOT / "data/splits/split_v1.json"
 
 PARTS = ("train", "val", "test")
+
+# evaluasi memakai semua 48 alat,
+# termasuk yang nonaktif. Dipakai bersama agar semua orang membandingkan angka yang sama.
+EVAL_ACTIVE_ONLY = False
 
 
 def load_catalog(*, active_only: bool, path: Path = CATALOG) -> list[dict]:
