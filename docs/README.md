@@ -8,4 +8,4 @@
 | `assistant/agentic_ai_brainstorm.md` | Brainstorm asisten pegawai dan ide agentik (belum diputuskan) |
 | `archive/` | Dokumen mekanisme katalog lama (menarik dan menyimpan katalog dari backend). Bagian 1 sampai 7 digantikan kontrak 0.2.0, bagian asisten (8) masih relevan |
 
-Kontrak API ada di `sabana-docs/contracts/openapi.ai-service.yaml`. Catatan pribadi ada di `docs/dump/` (tidak ikut git).
+Kontrak API ada di `sabana-docs/contracts/openapi.ai-service.yaml`. Catatan pribadi atau draf yang belum siap dibagikan boleh diletakkan di `docs/dump/`. Folder itu ada di `.gitignore`, jadi isinya tidak ikut commit.
