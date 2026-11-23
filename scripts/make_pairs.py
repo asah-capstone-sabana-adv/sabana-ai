@@ -1,7 +1,7 @@
 """
 Pra-label pasangan (raw_name -> item_id) untuk chat format_toko.
 
-Alur (labeling_guide.md bagian 6, langkah 3):
+Alur (docs/chat_extraction/labeling_guide.md bagian 6, langkah 3):
 - parser aturan membaca baris barang dari teks chat (raw_name, jumlah, ukuran)
 - baris ke-i dipasangkan dengan item ke-i di `order` dari DS
 - `item_id` diturunkan dari nama resmi lewat snapshot katalog

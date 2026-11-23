@@ -14,7 +14,7 @@ Kandidat pertama: fastText (saran Abyan). BELUM DIVERIFIKASI, cek dulu:
 - ukuran vektor pra-latih bahasa Indonesia (bisa besar), atau latih sendiri dari teks kecil
 - apakah paketnya terpasang untuk Python 3.12 (uv add --group research ...)
 - lisensi vektor dan paket
-- ukuran image Docker: embedding tidak boleh masuk ke layanan sebelum keputusan (experiment_sheet.md 4.3)
+- ukuran image Docker: embedding tidak boleh masuk ke layanan sebelum keputusan (docs/chat_extraction/experiment_sheet.md 4.3)
 Catatan dari draft: fastText jauh lebih ringan dan tanpa PyTorch, tetapi tidak memahami konteks kalimat
 dan butuh vektor yang cocok untuk bahasa Indonesia santai. Alternatif (transformer) ada di draft_doc_for_ai.md.
 

@@ -9,7 +9,7 @@ Kontrak:
 Skor adalah probabilitas pasangan cocok dari classifier (predict_proba), jadi ambang dapat disetel di validasi.
 Bahan: research/features.py. Classifier yang dibandingkan pada fitur yang sama:
 LogisticRegression, RandomForestClassifier, HistGradientBoostingClassifier (semuanya dari scikit-learn).
-Jangan menambah XGBoost atau LightGBM tanpa alasan: ukuran image Docker (experiment_sheet.md 4.3).
+Jangan menambah XGBoost atau LightGBM tanpa alasan: ukuran image Docker (docs/chat_extraction/experiment_sheet.md 4.3).
 """
 
 

@@ -6,7 +6,7 @@ bernomor (nama, jumlah, ukuran). Fungsi di sini murni (tanpa I/O) dan tidak
 menebak: bagian yang tidak terbaca dikembalikan sebagai None, bukan diisi nilai
 bawaan. Nama alat belum dicocokkan ke katalog di tahap ini (itu tugas matcher).
 
-Aturan mengikuti docs/labeling_guide.md (4.1 sampai 4.4).
+Aturan mengikuti docs/chat_extraction/labeling_guide.md (4.1 sampai 4.4).
 """
 
 import re

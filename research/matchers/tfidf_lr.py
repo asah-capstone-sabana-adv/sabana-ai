@@ -1,5 +1,5 @@
 """
-Model A: TF-IDF karakter + regresi logistik (lihat docs/draft_doc_for_ai.md dan docs/experiment_sheet.md).
+Model A: TF-IDF karakter + regresi logistik (lihat docs/draft_doc_for_ai.md dan docs/chat_extraction/experiment_sheet.md).
 
 PEMILIK: Andri. Kerangka dari Claude, isinya milik pemilik.
 
@@ -17,7 +17,7 @@ Hal yang perlu diputuskan pemilik (belum diputuskan):
 - fitur: n-gram karakter (analyzer="char_wb", rentang n-gram), huruf kecil lewat `normalize`
 - model A himpunan tertutup: kelasnya item_id saat dilatih. Simpan hash katalog saat latih
   (item_id, name, category, capacity diurutkan). Jika hash `catalog` pada request berbeda,
-  jangan dipakai (jatuh ke fuzzy atau Model B). Lihat experiment_sheet.md 3.4 poin 1 dan 3.
+  jangan dipakai (jatuh ke fuzzy atau Model B). Lihat docs/chat_extraction/experiment_sheet.md 3.4 poin 1 dan 3.
 - skor harus 0..1 dan bermakna sebagai probabilitas (pertimbangkan kalibrasi)
 """
 

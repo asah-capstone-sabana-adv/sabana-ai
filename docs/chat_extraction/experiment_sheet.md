@@ -42,7 +42,7 @@ Pelengkap untuk 2.1, bukan pendekatan terpisah. Dikerjakan oleh Andri (`research
 
 **Sumber entri.**
 - Analisis kesalahan pada data **latih** (dan validasi). **Jangan dari data uji**: kamus yang disusun dari kesalahan di data yang sama dengan yang dievaluasi membuat angka terlalu bagus.
-- Daftar singkatan dan sebutan dari pegawai toko. Alias baru yang belum pasti ditandai untuk divalidasi dengan toko (`labeling_guide.md` 4.5).
+- Daftar singkatan dan sebutan dari pegawai toko. Alias baru yang belum pasti ditandai untuk divalidasi dengan toko (`docs/chat_extraction/labeling_guide.md` 4.5).
 
 **Cara dipakai.** Setelah `normalize`, nama mentah dicari di kamus. Bila ada, item yang terpetakan diberi skor tinggi sebagai kandidat (atau alias itu ditambahkan ke daftar alias item saat mencocokkan). Bila ambigu, kandidatnya lebih dari satu dan statusnya `perlu dicek`.
 

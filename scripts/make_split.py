@@ -1,7 +1,7 @@
 """
 Buat pembagian data latih, validasi, dan uji dari data sintetis DS.
 
-Aturan (lihat docs/experiment_sheet.md bagian 3.3):
+Aturan (lihat docs/chat_extraction/experiment_sheet.md bagian 3.3):
 - dipecah per id chat, bukan per item, supaya item satu chat tidak terpecah
 - stratifikasi menurut `kind` (format_toko, casual) dan ada tidaknya item
   `tidak_ada` (menurut catatan DS), supaya irisan penting ada di ketiga bagian

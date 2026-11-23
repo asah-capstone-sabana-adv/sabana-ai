@@ -72,7 +72,11 @@ sabana-ai/
 │   ├── catalog/                 snapshot katalog (48 alat)
 │   ├── pairs/                   pasangan hasil pra-label
 │   └── splits/                  daftar id per bagian
-├── docs/                        rencana, kontrak, lembar eksperimen, panduan pelabelan
+├── docs/
+│   ├── draft_doc_for_ai.md      rencana implementasi AI (dokumen umum)
+│   ├── chat_extraction/         lembar eksperimen dan panduan pelabelan ekstraksi chat
+│   ├── assistant/               asisten pegawai (ide agentik)
+│   └── archive/                 dokumen yang sebagian besar sudah digantikan kontrak 0.2.0
 ├── Dockerfile, docker-compose.yml, .dockerignore
 ├── pyproject.toml, uv.lock, .python-version, ruff.toml
 └── .env.example
@@ -201,9 +205,9 @@ print(format_report(evaluate(preds, t_auto=0.85, t_review=0.5)))
 
 Catatan:
 - Notebook dijalankan dari folder `notebooks/`, jadi sel pertama perlu menambahkan akar repo ke `sys.path` dan pindah ke akar repo (lihat sel pertama `notebooks/01_fuzzy_baseline.ipynb`).
-- Katalog yang dibaca untuk evaluasi adalah **semua 48 alat** (`EVAL_ACTIVE_ONLY = False` di `research/data.py`), bukan hanya alat aktif seperti yang dikirim backend ke layanan. Alasan keputusan dan dampaknya ada di `docs/experiment_sheet.md` bagian 3.4 (poin 10).
+- Katalog yang dibaca untuk evaluasi adalah **semua 48 alat** (`EVAL_ACTIVE_ONLY = False` di `research/data.py`), bukan hanya alat aktif seperti yang dikirim backend ke layanan. Alasan keputusan dan dampaknya ada di `docs/chat_extraction/experiment_sheet.md` bagian 3.4 (poin 10).
 - Kontrak `match(raw_name, catalog) -> [(item_id, skor 0..1), ...]` dijelaskan di `research/predict.py`.
-- Panduan lengkap (data, pembagian latih/validasi/uji, metrik, target kelayakan, dan hasil sementara) ada di `docs/experiment_sheet.md`. Aturan pelabelan ada di `docs/labeling_guide.md`.
+- Panduan lengkap (data, pembagian latih/validasi/uji, metrik, target kelayakan, dan hasil sementara) ada di `docs/chat_extraction/experiment_sheet.md`. Aturan pelabelan ada di `docs/chat_extraction/labeling_guide.md`.
 
 ## Preprocessing dan sumber data
 

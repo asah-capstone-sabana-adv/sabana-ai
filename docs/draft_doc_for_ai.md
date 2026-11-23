@@ -37,7 +37,7 @@ flowchart LR
 
 Website dan panel hanya memanggil backend Full Stack, yang memegang database dan menghitung stok, hari sewa, serta harga. Backend memanggil layanan AI, yang memanggil API LLM. Layanan AI tidak menulis ke database.
 
-Daftar alat (master data produk) dikirim backend di tiap request ekstraksi, lengkap dengan `catalog_version` (keputusan kontrak 0.2.0, menggantikan rencana awal bahwa layanan AI mengambil dan meng-cache daftar dari backend). Layanan AI tidak memanggil backend dan tidak menyentuh database, dan untuk ekstraksi chat ia **stateless per request** (selain artefak model yang dimuat saat start). Indeks pencocokan (nama ternormalisasi, matriks TF-IDF) dibangun dari daftar yang dikirim, tanpa cache untuk jalur fuzzy dan TF-IDF (katalog 48 alat, diperkirakan hitungan milidetik, ukur dulu). Hanya jalur embedding yang memerlukan cache, dengan kunci hash isi katalog yang dihitung AI sendiri. `catalog_version` dari FS hanya label yang di-echo ke `meta`, karena nilainya berubah setiap stok berubah. Dokumen `ai_service_read_backend.md` dan `ai-backend-service-plan.md` digantikan untuk ekstraksi chat dan hanya bagian asisten pegawai (bagian 8) yang masih berlaku.
+Daftar alat (master data produk) dikirim backend di tiap request ekstraksi, lengkap dengan `catalog_version` (keputusan kontrak 0.2.0, menggantikan rencana awal bahwa layanan AI mengambil dan meng-cache daftar dari backend). Layanan AI tidak memanggil backend dan tidak menyentuh database, dan untuk ekstraksi chat ia **stateless per request** (selain artefak model yang dimuat saat start). Indeks pencocokan (nama ternormalisasi, matriks TF-IDF) dibangun dari daftar yang dikirim, tanpa cache untuk jalur fuzzy dan TF-IDF (katalog 48 alat, diperkirakan hitungan milidetik, ukur dulu). Hanya jalur embedding yang memerlukan cache, dengan kunci hash isi katalog yang dihitung AI sendiri. `catalog_version` dari FS hanya label yang di-echo ke `meta`, karena nilainya berubah setiap stok berubah. Dokumen `docs/archive/ai_service_read_backend.md` dan `docs/archive/ai-backend-service-plan.md` digantikan untuk ekstraksi chat dan hanya bagian asisten pegawai (bagian 8) yang masih berlaku.
 
 ## Stack sisi AI
 
@@ -272,7 +272,7 @@ Status sembilan kandidat perubahan yang dulu terbuka:
 
 #### Mekanisme layanan AI terhadap katalog (diputuskan 2026-11-23)
 
-Dasar: kamus data DS dan review kode FS. Rincian dan alasannya ada di `docs/experiment_sheet.md` bagian 3.4.
+Dasar: kamus data DS dan review kode FS. Rincian dan alasannya ada di `docs/chat_extraction/experiment_sheet.md` bagian 3.4.
 
 - Layanan AI stateless per request. Katalog dibaca dari payload, tidak ditarik dan tidak disimpan antar request.
 - Identitas katalog adalah hash isi yang dihitung AI sendiri (`item_id`, `name`, `category`, `capacity`, diurutkan). `catalog_version` dari FS hanya label, karena `MAX(updated_at)` di FS ikut berubah saat stok berubah.
