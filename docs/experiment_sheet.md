@@ -73,6 +73,7 @@ Sumber: kamus data DS (`scripts/table_db_guide.md`) dan review kode backend FS. 
 7. **`meta.model` mencerminkan jalur yang dipakai.** Jika A dilewati karena hash katalog beda dan fuzzy yang menjawab, `meta.model` menyebut jalur yang terpakai, supaya log dan hasil evaluasi tidak menyesatkan. Persentase permintaan yang jatuh ke cadangan dicatat sebagai metrik operasional.
 8. **Alias disimpan di sisi AI** (file di repo) karena katalog FS tidak memuat alias, dan dipetakan ke nama atau pola, bukan hanya `item_id`.
 9. **Irisan `ambigu` (diputuskan 2026-11-23).** Pada data DS, teks nama yang sama persis dilabeli ke dua alat berbeda (23 dari 610 teks unik, mis. `tenda kap 4` ke `TND-03` atau `TND-04`), karena katalog punya alat berkapasitas sama. Label DS dipakai apa adanya. Baris yang teksnya terpetakan ke lebih dari satu alat di data ditandai irisan `ambigu` (hanya untuk irisan, bukan untuk melatih) dan dinilai dengan **top-3**, karena perilaku yang benar adalah `perlu dicek` dengan kedua alat sebagai kandidat. Top-1 dan top-3 dilaporkan terpisah untuk irisan itu. Asumsinya: pelanggan umumnya menyebut alat seperti pada contoh chat, jadi kasus ini dianggap tepi. Asumsi itu belum diuji pada chat nyata, jadi dicatat sebagai keterbatasan di README.
+10. **Katalog evaluasi: semua 48 alat (`active_only=False`, diputuskan 2026-11-23).** Evaluasi memakai seluruh katalog hasil ekspor, termasuk `TND-01` yang nonaktif, sehingga baris berjawaban `TND-01` (75 baris di pasangan) dapat ditemukan. Konsekuensi yang perlu dicatat di README: produksi hanya mengirim alat aktif (47), jadi untuk baris `TND-01` hasil evaluasi adalah batas atas. Langit-langit top-1 menjadi 1,0 (bukan 0,952). Baris "tidak ada" tetap diambil dari `catatan: tidak_ada` milik DS. Semua anggota memakai nilai ini (konstanta `EVAL_ACTIVE_ONLY` di `research/data.py`).
 
 ## 4. Metrik
 
@@ -94,7 +95,8 @@ Ambang skor (batas cocok, perlu dicek, tidak ditemukan) disetel di data latih, l
 | Metrik | Arti |
 | --- | --- |
 | Akurasi per bidang | Nama alat, jumlah, tanggal mulai, tanggal selesai diukur terpisah |
-| Draf tepat | Persentase chat yang seluruh bidangnya benar tanpa koreksi |
+| Draf tepat | Persentase chat yang seluruh bidangnya benar tanpa koreksi (definisi ketat, dilaporkan sebagai pembanding) |
+| Draf tanpa kesalahan diam-diam | Persentase chat yang setiap bidangnya benar, atau salah tetapi ditandai perlu dicek. **Ini yang dipakai sebagai target** (bagian 5): kesalahan yang tidak ditandai tidak akan diperiksa pegawai |
 | Jumlah koreksi per chat | Rata-rata bidang yang harus diubah pegawai |
 | Persentase fallback LLM | Seberapa sering LLM dipanggil di konfigurasi P+L |
 | Persentase gagal | Chat yang menghasilkan kegagalan layanan atau jalur manual |
@@ -108,15 +110,21 @@ Ambang skor (batas cocok, perlu dicek, tidak ditemukan) disetel di data latih, l
 
 ## 5. Target kelayakan
 
-Disepakati bersama sebelum eksperimen dimulai. Angka belum diisi karena belum ada dasarnya.
+Ditetapkan Abyan pada 2026-11-23 sebelum model terlatih diukur. **Belum disepakati mentor**, dan akan ditinjau setelah ada hasil pada data validasi. Target diukur pada data sintetis dari DS sehingga merupakan batas atas, dan diuji ulang pada chat anonim yang nyata bila tersedia.
 
-| Metrik | Target minimum | Disepakati oleh | Tanggal |
-| --- | --- | --- | --- |
-| Akurasi top-3 pencocokan nama | (isi tim) | | |
-| Presisi "cocok otomatis" | (isi tim) | | |
-| Draf tepat end-to-end | (isi tim) | | |
-| Persentase "perlu dicek" maksimum | (isi tim) | | |
-| Waktu respons maksimum | (isi tim) | | |
+| Metrik | Target | Jenis | Disepakati oleh | Tanggal |
+| --- | --- | --- | --- | --- |
+| Akurasi top-3 pencocokan nama | **0,90** | minimum | Abyan | 2026-11-23 |
+| Presisi "cocok otomatis" | **0,95** | minimum | Abyan | 2026-11-23 |
+| Draf tanpa kesalahan diam-diam (end-to-end) | **0,95** | minimum | Abyan | 2026-11-23 |
+| Persentase "perlu dicek" | **0,30** | maksimum | Abyan | 2026-11-23 |
+| Waktu respons | **2 detik** tanpa LLM, **15 detik** dengan LLM | maksimum | Abyan | 2026-11-23 |
+
+Catatan:
+- "Minimum" berarti hasil harus sama atau lebih besar. "Maksimum" berarti hasil harus sama atau lebih kecil.
+- **Draf tanpa kesalahan diam-diam** adalah persentase chat yang setiap bidangnya benar, atau salah tetapi ditandai perlu dicek (lihat 4.2). Definisi ketat "semua bidang benar tanpa koreksi" tidak dipakai sebagai target: parser aturan saja sudah hanya 0,936 untuk nama, tanggal, dan jumlah, dan dengan rata-rata 3,87 item per chat, 0,95 membutuhkan sekitar 98,7% benar per item.
+- Presisi "cocok otomatis" dan persentase "perlu dicek" ditinjau bersamaan: presisi tinggi mudah dicapai bila hampir semua item diserahkan ke pegawai.
+- Batas waktu backend 25 detik. Waktu dengan LLM dihitung termasuk panggilan LLM (timeout internal sekitar 15 sampai 20 detik).
 
 ## 6. Urutan pengerjaan
 
@@ -133,9 +141,11 @@ Setiap pendekatan dijalankan pada data uji yang sama, dengan fitur dan data pasa
 
 ### 7.1 Pencocokan nama alat
 
+*Angka sementara dari data **validasi** (bukan data uji), diperbarui seiring eksperimen. Data uji baru disentuh setelah ambang dikunci.*
+
 | Pendekatan | Top-1 | Top-3 | Presisi cocok otomatis | % perlu dicek | Item baru | Barang di luar daftar | Waktu per nama | Catatan |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| F: fuzzy | | | | | | | | |
+| F: fuzzy (nama penuh dinormalisasi, `ratio`) | 0,720 | 0,844 | - | - | - | - | 0,09 ms (p50) | validasi, 48 alat, n=289. Ambang belum disetel, jadi presisi cocok otomatis, % perlu dicek, dan barang di luar daftar belum diisi. Irisan ambigu: top-3 0,630 (n=27). Ablasi alias pecahan `/` tidak membantu (lihat notebook 01) |
 | A: TF-IDF + regresi logistik | | | | | | | | |
 | B: regresi logistik | | | | | | | | |
 | B: random forest | | | | | | | | |
@@ -144,10 +154,10 @@ Setiap pendekatan dijalankan pada data uji yang sama, dengan fitur dan data pasa
 
 ### 7.2 Ekstraksi end-to-end
 
-| Konfigurasi | Draf tepat | Nama alat | Jumlah | Tanggal | Koreksi per chat | % fallback LLM | % gagal | Waktu |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| P: parser aturan | | | | | | | | |
-| P+L: parser dan LLM | | | | | | | | |
+| Konfigurasi | Draf tepat | Nama alat | Jumlah | Tanggal | Koreksi per chat | % fallback LLM | % gagal | Waktu | Catatan |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| P: parser aturan (hanya chat format_toko, 500 chat) | 0,936 (468/500) | - | 0,979 | 0,998 | 0,08 | - | 0 | 0,02 ms (p50) | nama pelanggan 100%, baris barang sejajar 100%. "Draf tepat" di sini hanya mencakup nama, tanggal, dan jumlah (nama alat belum ada karena matcher belum tersambung). Chat casual (250) belum dicakup. Tanpa LLM |
+| P+L: parser dan LLM | | | | | | | | | |
 
 ## 8. Risiko dan hal yang perlu dijaga
 
@@ -158,23 +168,27 @@ Setiap pendekatan dijalankan pada data uji yang sama, dengan fitur dan data pasa
 - **Kuota LLM gratis.** Konfigurasi P+L bisa terhenti saat kuota habis. Catat perilaku jalur manualnya.
 - **Angka kapasitas dan jumlah.** "Kap 4" bisa tertukar dengan jumlah 4. Sediakan contoh khusus untuk kasus ini.
 
-## 9. Pemilik dan jadwal
+## 9. Pemilik
 
-| Pekerjaan | Pemilik | Perkiraan waktu |
-| --- | --- | --- |
-| Daftar alat dan master data | Full Stack | (isi pemilik) |
-| Data berlabel dan set uji | AI Engineering, bantuan DS | (isi pemilik) |
-| Eksperimen F, A, B | AI Engineering | (isi pemilik) |
-| Eksperimen embedding (side quest) | AI Engineering | (isi pemilik) |
-| Ekstraksi end-to-end | AI Engineering | (isi pemilik) |
-| Kesepakatan target di bagian 5 | Tim dan mentor | (isi tim) |
+| Pekerjaan | Pemilik |
+| --- | --- |
+| Daftar alat dan master data | Full Stack |
+| Data berlabel dan set uji | AI Engineering, bantuan DS |
+| Eksperimen F (fuzzy, selesai) dan **B utuh** (fitur, pasangan, classifier, ablasi) | Abyan |
+| Eksperimen **A** (TF-IDF + regresi logistik) | Andri |
+| **Kamus alias** untuk sinonim | Andri |
+| Eksperimen embedding (side quest, mulai dari fastText) | Andri |
+| Ekstraksi end-to-end | AI Engineering |
+| Kesepakatan target di bagian 5 | Tim dan mentor |
 
 ## 10. Keputusan yang masih perlu diambil
 
-- [ ] Target angka kelayakan (bagian 5).
+- [x] Target angka kelayakan (bagian 5). **Ditetapkan Abyan 2026-11-23**, menunggu tinjauan mentor.
 - [ ] Sumber dan izin data chat untuk set uji.
 - [ ] Jumlah data berlabel yang cukup untuk set uji.
 - [ ] Apakah embedding tetap side quest atau naik prioritas setelah hasil baseline.
 - [ ] Perlu tidaknya cache indeks pencocokan (putuskan setelah mengukur waktu bangun indeks, 3.4 poin 2).
 - [ ] Cara Model A menangani katalog yang berubah: tolak lalu jatuh ke F atau B (3.4 poin 3), atau latih ulang otomatis.
 - [ ] Hasil pencocokan 121 nama unik data DS ke snapshot katalog (3.4 poin 4).
+- [x] Katalog evaluasi: semua 48 alat (`active_only=False`). **Diputuskan 2026-11-23** (3.4 poin 10).
+- [ ] fastText untuk embedding: ukuran vektor pra-latih bahasa Indonesia, paket untuk Python 3.12, lisensi. Belum diverifikasi.

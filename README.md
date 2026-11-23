@@ -189,18 +189,21 @@ PYTHONPATH=. uv run python research/check_rule_parser.py   # ukur parser aturan 
 Di notebook, pola yang dipakai:
 
 ```python
-from research.data import load_catalog, load_pairs
+from research.data import EVAL_ACTIVE_ONLY, load_catalog, load_pairs
 from research.matchers.fuzzy import match
 from research.predict import run
 from research.eval import evaluate, format_report
 
-catalog = load_catalog(active_only=True)          # True meniru produksi (hanya alat aktif)
+catalog = load_catalog(active_only=EVAL_ACTIVE_ONLY)
 preds = run(match, catalog, load_pairs("val"), out="research/predictions/fuzzy_val.jsonl")
 print(format_report(evaluate(preds, t_auto=0.85, t_review=0.5)))
 ```
 
-Kontrak `match(raw_name, catalog) -> [(item_id, skor 0..1), ...]` dijelaskan di `research/predict.py`.
-Rencana eksperimen, metrik, dan keputusan ada di `docs/experiment_sheet.md`. Aturan pelabelan di `docs/labeling_guide.md`.
+Catatan:
+- Notebook dijalankan dari folder `notebooks/`, jadi sel pertama perlu menambahkan akar repo ke `sys.path` dan pindah ke akar repo (lihat sel pertama `notebooks/01_fuzzy_baseline.ipynb`).
+- Katalog yang dibaca untuk evaluasi adalah **semua 48 alat** (`EVAL_ACTIVE_ONLY = False` di `research/data.py`), bukan hanya alat aktif seperti yang dikirim backend ke layanan. Alasan keputusan dan dampaknya ada di `docs/experiment_sheet.md` bagian 3.4 (poin 10).
+- Kontrak `match(raw_name, catalog) -> [(item_id, skor 0..1), ...]` dijelaskan di `research/predict.py`.
+- Panduan lengkap (data, pembagian latih/validasi/uji, metrik, target kelayakan, dan hasil sementara) ada di `docs/experiment_sheet.md`. Aturan pelabelan ada di `docs/labeling_guide.md`.
 
 ## Preprocessing dan sumber data
 
