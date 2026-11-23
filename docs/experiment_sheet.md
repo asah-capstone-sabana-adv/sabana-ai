@@ -21,7 +21,38 @@ Status: usulan, belum disepakati. Bagian bertanda **(isi tim)** diisi oleh pemil
 | F | Fuzzy matching (rapidfuzz) | Baseline termurah, tanpa training |
 | A | Model A: TF-IDF karakter + regresi logistik | Dilatih dari contoh berlabel, himpunan item tertutup |
 | B | Model B: pemeringkat berfitur | Kandidat dari fuzzy dan TF-IDF, classifier biner menilai pasangan. Pilihan classifier: regresi logistik, random forest, gradient boosting |
-| E | Embedding (side quest) | Dikerjakan hanya jika waktu cukup. Model kandidat ada di dokumen utama |
+| E | Embedding (side quest) | Dikerjakan hanya jika waktu cukup. Mulai dari fastText (belum diverifikasi: ukuran, paket Python 3.12, lisensi). Model kandidat ada di dokumen utama |
+
+### 2.1a Kamus alias (sinonim dan singkatan)
+
+Pelengkap untuk 2.1, bukan pendekatan terpisah. Dikerjakan oleh Andri (`research/aliases.py`, notebook `03_alias_dictionary.ipynb`).
+
+**Tujuan.** Memetakan **kata yang dipakai pelanggan** ke alat di katalog untuk kasus yang tidak bisa diselesaikan kemiripan huruf, karena nama mentah dan nama katalog tidak berbagi kata sama sekali. Contoh dari analisis kesalahan baseline fuzzy:
+
+| Nama mentah | Alat yang benar | Kenapa fuzzy gagal |
+| --- | --- | --- |
+| `tongkat hiking` | Trekking Pole Forclaz / Naturehike | sinonim, tidak ada huruf yang cukup sama |
+| `steamer` | Alat Kukus Nasi Nesting Outdoor | sinonim bahasa |
+| `gaiter` | Gaiter Cover Pelindung Sepatu | nama pendek, kalah oleh nama lain |
+| `SB` | Sleeping Bag (`TDR-01` atau `TDR-02`) | singkatan, dan ambigu |
+
+**Bentuk.** Banyak kata pelanggan menuju satu alat (banyak ke satu), bukan banyak kombinasi alias dari satu nama katalog. Satu entri: nama mentah yang sudah dinormalisasi -> daftar `item_id` (satu bila pasti, lebih dari satu bila ambigu, sehingga hasilnya `perlu dicek` dengan kandidat itu).
+
+**Bukan** alias hasil pecahan nama katalog. Alias mekanis dari nama katalog (pecah `/`, isi kurung) sudah diuji pada notebook `01_fuzzy_baseline.ipynb` dan tidak membantu: tingkat 2 membaik 10 dan memburuk 27 baris (alias pendek jadi saingan palsu). Kamus ini ditulis manual dari kata yang benar-benar muncul, sehingga tiap entri bisa diukur.
+
+**Sumber entri.**
+- Analisis kesalahan pada data **latih** (dan validasi). **Jangan dari data uji**: kamus yang disusun dari kesalahan di data yang sama dengan yang dievaluasi membuat angka terlalu bagus.
+- Daftar singkatan dan sebutan dari pegawai toko. Alias baru yang belum pasti ditandai untuk divalidasi dengan toko (`labeling_guide.md` 4.5).
+
+**Cara dipakai.** Setelah `normalize`, nama mentah dicari di kamus. Bila ada, item yang terpetakan diberi skor tinggi sebagai kandidat (atau alias itu ditambahkan ke daftar alias item saat mencocokkan). Bila ambigu, kandidatnya lebih dari satu dan statusnya `perlu dicek`.
+
+**Cara menilai.** Hitung berapa baris **membaik** dan **memburuk** dibanding tanpa kamus pada validasi (seperti analisis alias pada notebook 01), plus top-1 dan top-3, dan irisan `ambigu`. Tiap kelompok entri (sinonim, singkatan) boleh dinilai terpisah. Entri yang memburuk dibuang.
+
+**Penyimpanan.** Di sisi AI (repo ini), karena katalog dari FS tidak memuat alias dan alias hampir pasti tidak ada di database FS. Dipetakan ke nama atau pola, bukan hanya `item_id` (3.4 poin 8).
+
+**Risiko.**
+- Kata dalam data sintetis ditulis oleh generator DS, belum tentu sama dengan kata pelanggan nyata. Kamus dari kesalahan sintetis bisa tidak berlaku di chat asli. Karena itu entri perlu divalidasi dengan toko, dan hasilnya dilaporkan sebagai batas atas.
+- Entri yang terlalu umum (mis. satu kata) bisa menarik kueri lain, seperti masalah alias pendek pada notebook 01.
 
 ### 2.2 Ekstraksi chat secara keseluruhan
 
@@ -151,6 +182,7 @@ Setiap pendekatan dijalankan pada data uji yang sama, dengan fitur dan data pasa
 | B: random forest | | | | | | | | |
 | B: gradient boosting | | | | | | | | |
 | E: embedding (side quest) | | | | | | | | |
+| F + kamus alias (Andri) | | | | | | | | membaik / memburuk dibanding F: (isi) |
 
 ### 7.2 Ekstraksi end-to-end
 

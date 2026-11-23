@@ -1,21 +1,26 @@
 """
-Kamus alias untuk sinonim yang tidak bisa diselesaikan oleh kemiripan huruf.
+Kamus alias: kata yang dipakai pelanggan -> alat di katalog (sinonim dan singkatan).
 
-PEMILIK: Andri. Bahan: analisis kesalahan baseline fuzzy (notebooks/01_fuzzy_baseline.ipynb).
+PEMILIK: Andri. Spesifikasi lengkap: docs/experiment_sheet.md bagian 2.1a.
 
-Contoh kesalahan nyata (nama mentah -> alat yang benar), tidak ada kata yang sama sama sekali:
+Tujuan: menutup kasus yang tidak bisa diselesaikan kemiripan huruf, karena nama mentah dan nama
+katalog tidak berbagi kata sama sekali. Banyak kata pelanggan menuju satu alat. Ini BUKAN alias hasil
+pecahan nama katalog (pecah `/` dan isi kurung): itu sudah diuji dan tidak membantu (notebooks/01).
+
+Contoh kesalahan nyata (nama mentah -> alat yang benar):
     "tongkat hiking" -> AKS-01 (Trekking Pole Forclaz / Naturehike)
     "steamer"        -> alat kukus
     "gaiter"         -> PKN-04
-    "SB"             -> sleeping bag (ambigu: TDR-01 atau TDR-02)
+    "SB"             -> sleeping bag (ambigu: TDR-01 atau TDR-02, jadi hasilnya perlu dicek)
 
-Format (usulan, boleh diubah): kunci = nama mentah yang sudah `normalize`, nilai = daftar item_id
-atau satu kata kunci kanonik. Alias hanya BERLAKU bila ditulis di sini dan sudah diverifikasi
-dengan pemilik toko (labeling_guide.md 4.5). Alias katalog dari FS tidak ada, jadi kamus ini
-disimpan di sisi AI (repo ini), dipetakan ke nama atau pola, bukan hanya item_id
-(experiment_sheet.md 3.4 poin 8).
-
-Ukur dampaknya dengan research/eval.py: berapa baris yang membaik, berapa yang memburuk.
+Aturan:
+- Kunci = nama mentah yang sudah `normalize` (research.matchers.fuzzy.normalize). Nilai = daftar item_id
+  (satu bila pasti, lebih dari satu bila ambigu).
+- Susun dari kesalahan di data LATIH (dan validasi), jangan dari data uji, supaya angka tidak terlalu bagus.
+- Alias yang belum pasti divalidasi dengan pemilik toko (labeling_guide.md 4.5).
+- Ukur tiap kelompok entri dengan research/eval.py: berapa baris membaik, berapa memburuk. Entri yang
+  memburuk dibuang.
+- Disimpan di sisi AI (repo ini), karena katalog FS tidak memuat alias.
 """
 
 ALIASES: dict[str, list[str]] = {

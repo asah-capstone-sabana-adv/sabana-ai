@@ -10,5 +10,10 @@ def test_build_aliases():
     assert "TDR-01" in aliases
     assert "TND-04" in aliases
 
+def test_match():
+    results = match("Sleeping Bag Polar", CATALOG)
+    assert len(results) > 0
+    assert results[0][0] == "TDR-01"
+
 def test_normalize_tanda_kali_dan_spasi():
     assert normalize("  Flysheet 3×3 ") == "flysheet 3x3"
