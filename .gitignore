@@ -1,5 +1,5 @@
 docs/dump
-model
+/model/
 .env
 .venv
 __pycache__
