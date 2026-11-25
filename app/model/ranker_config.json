@@ -22,5 +22,5 @@
     "false_rejection_rate": 0.051
   },
   "final_model_trained_on": "train",
-  "test_touched": false
+  "test_touched": true
 }
