@@ -64,8 +64,28 @@ Alur tetap dengan beberapa langkah, LLM hanya menulis bahasa:
 - [ ] Alur mana yang dipilih pertama (lihat bagian 5)?
 - [ ] Bagaimana alur diuji secara terukur (mis. akurasi pemilihan alur, persentase jawaban yang memuat angka dari alat saja, jumlah panggilan LLM per permintaan)?
 - [ ] Endpoint baca apa yang perlu diminta ke FS untuk alur terpilih?
-- [ ] Bagaimana batas kuota LLM dihitung dan apa perilaku saat habis (jawaban templat)?
+- [ ] Bagaimana batas kuota LLM dihitung dan apa perilaku saat habis (jawaban templat)? (lihat 8.1: usage metering)
+- [ ] Di mana catatan pemakaian disimpan (log terstruktur, berkas kecil, atau dikirim ke FS lewat `meta`)? (lihat 8.1)
 
 ## 8. Catatan brainstorming (diisi bebas)
 
--
+### 8.1 Usage metering untuk pemakaian dan biaya LLM (ide Abyan, 2026-11-25)
+
+Asal ide: artikel online "AI study by doing" yang dibaca sekilas oleh Abyan (belum dicek ulang, tautan belum dicatat; jangan dijadikan acuan sebelum dibaca lagi).
+
+Tujuan: memantau pemakaian token dan perkiraan biaya (atau sisa kuota gratis) per panggilan LLM, supaya pertanyaan di bagian 3 ("kuota LLM gratis") dan bagian 7 ("batas kuota dihitung bagaimana") dijawab dengan angka, bukan perkiraan.
+
+Yang dicatat per panggilan LLM (sketsa, belum diputuskan):
+- `request_id` (sama dengan `X-Request-ID`), waktu, alur (ekstraksi chat atau jenis alur asisten), nama model.
+- `input_tokens`, `output_tokens` (dari respons penyedia LLM), latensi, jumlah retry, status (berhasil, retry, gagal).
+- Tingkat yang melayani (LLM penuh, parser aturan, hanya data pelanggan), lihat opsi (d) di `fs_changes_parked.md`.
+- Perkiraan biaya = token x tarif per model, tarif disimpan sebagai tabel konfigurasi (tarif bisa berubah).
+- **Tanpa isi chat atau jawaban.** Layanan AI sengaja tidak mencatat input pelanggan (nama dan nomor HP); metering hanya mencatat angka dan identitas permintaan.
+
+Yang bisa dijawab dari catatan itu:
+- Jumlah panggilan LLM per permintaan, salah satu metrik uji yang sudah tercantum di bagian 7.
+- Sisa kuota harian dan kapan beralih ke jawaban templat (bagian 4 butir 4); retry ikut dihitung karena memakai kuota.
+- Alur mana paling mahal; bahan untuk memilih alur pertama (bagian 5).
+- Bahan README: biaya per permintaan dan per hari.
+
+Pertanyaan yang belum dijawab: tempat penyimpanan (layanan AI tidak punya database; opsi log terstruktur lewat `loguru`, berkas kecil, atau kirim `usage` di `meta` respons supaya FS yang menyimpan, opsi terakhir mengubah kontrak); apakah cukup rekap harian; siapa yang membaca (hanya Abyan, atau ada halaman untuk pegawai).
