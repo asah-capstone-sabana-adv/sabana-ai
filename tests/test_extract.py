@@ -36,15 +36,70 @@ def test_valid_request_mengembalikan_200_sesuai_kontrak(body):
     assert parsed.data.meta.catalog_version.isoformat().startswith("2026-11-14T09:30:00")
 
 
-def test_mock_menampilkan_tiga_kondisi_item(body):
-    items = client.post(URL, json=body, headers=HEADERS).json()["data"]["draft"]["items"]
+STORE_FORMAT_CHAT = (
+    "CONTOH format boking lewat whatsapp\n"
+    "Nama (nama sesuai nomor yg wa): Rani\n"
+    "tanggal ambil dan kisaran jam ambil barang: 03-12-2026\n"
+    "kirim list barang yang mau disewa:\n\n"
+    "1 senter kepala 1x\n"
+    "2 sleeping bag 2x\n"
+    "3 kaleng gas baru\n"
+    "4 drone dji mini 1x"
+)
 
-    matched, low_conf, missing_qty = items
-    assert matched["item_id"] == "TND-04" and matched["needs_review"] is False
-    assert low_conf["item_id"] is None and low_conf["flags"] == ["LOW_CONFIDENCE"]
-    assert [c["item_id"] for c in low_conf["candidates"]] == ["TDR-01", "TDR-02"]
-    assert missing_qty["quantity"] is None
-    assert missing_qty["flags"] == ["QUANTITY_MISSING", "ATTRIBUTE_MISSING"]
+SMALL_CATALOG = [
+    {"item_id": "LMP-02", "name": "Senter Kepala Headlamp (Exclude Baterai)", "category": "Penerangan"},
+    {"item_id": "TDR-01", "name": "Sleeping Bag Polar Standar", "category": "Alat Tidur"},
+    {"item_id": "TDR-02", "name": "Sleeping Bag Polar Bulu Tebal", "category": "Alat Tidur"},
+    {"item_id": "MSK-11", "name": "Gas Kaleng Baru (Isi Penuh)", "category": "Masak & Makan"},
+    {"item_id": "AKS-02", "name": "Sekop Lipat Mini Survival", "category": "Furnitur & Aksesori"},
+    {"item_id": "TND-04", "name": "Tenda Tendaki Borneo / Java 4", "category": "Tenda", "capacity": "4-5 Orang"},
+]
+
+
+def test_pipeline_nyata_mengikuti_aturan_keputusan(body):
+    """
+    Chat format toko lewat parser aturan dan ranker sungguhan. Yang diuji adalah aturan
+    keputusan per barang, bukan skor model, kecuali satu jangkar dengan selisih besar
+    (senter kepala, skor sekitar 0,98) yang membuktikan model benar-benar terpasang.
+    """
+    body = {**body, "chat_text": STORE_FORMAT_CHAT, "today": "2026-11-27", "catalog": SMALL_CATALOG}
+
+    data = client.post(URL, json=body, headers=HEADERS).json()["data"]
+    draft = data["draft"]
+    items = draft["items"]
+
+    assert data["meta"]["model"].startswith("rule-parser+")
+    assert draft["customer_name"] == "Rani"
+    assert draft["pickup_date"] == "2026-12-03"
+    assert draft["warnings"] == []
+    assert [i["raw_name"] for i in items] == ["senter kepala", "sleeping bag", "kaleng gas baru", "drone dji mini"]
+    assert items[0]["item_id"] == "LMP-02" and items[0]["needs_review"] is False
+
+    for item in items:
+        assert item["needs_review"] == bool(item["flags"])
+        assert (item["quantity"] is None) == ("QUANTITY_MISSING" in item["flags"])
+        if item["item_id"] is not None:  # auto
+            assert item["matched_name"] is not None
+            assert not {"LOW_CONFIDENCE", "ITEM_NOT_FOUND"} & set(item["flags"])
+            assert item["candidates"] == []
+        elif "LOW_CONFIDENCE" in item["flags"]:  # review
+            assert item["matched_name"] is None
+            assert 1 <= len(item["candidates"]) <= 3
+            scores = [c["confidence"] for c in item["candidates"]]
+            assert scores == sorted(scores, reverse=True)
+        else:  # not_found
+            assert item["matched_name"] is None
+            assert "ITEM_NOT_FOUND" in item["flags"]
+            assert item["candidates"] == []
+
+
+def test_chat_bebas_tanpa_baris_barang_menghasilkan_items_kosong(body):
+    # fixture `body` berisi chat bebas (bukan format toko): parser tidak menemukan baris barang
+    draft = client.post(URL, json=body, headers=HEADERS).json()["data"]["draft"]
+
+    assert draft["items"] == []
+    assert "NAME_MISSING" in draft["warnings"]
 
 
 def test_return_date_selalu_null(body):
@@ -160,10 +215,10 @@ def test_json_rusak_400():
 def test_bug_tak_terduga_jadi_500_terstruktur(body, monkeypatch):
     secret = "RAHASIA-DARI-EXCEPTION"
 
-    def boom(_body):
+    def boom(*_args):
         raise RuntimeError(secret)
 
-    monkeypatch.setattr("app.routers.extract.build_mock_draft", boom)
+    monkeypatch.setattr("app.routers.extract.extract_draft", boom)
 
     response = safe_client.post(URL, json=body, headers=HEADERS)
 
