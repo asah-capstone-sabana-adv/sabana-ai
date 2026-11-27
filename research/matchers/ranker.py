@@ -1,15 +1,16 @@
 """
-Model B: pemeringkat berfitur (kandidat dari fuzzy, lalu classifier menilai tiap pasangan).
+Model B: pemeringkat berfitur untuk pencocokan nama alat.
 
-PEMILIK: Abyan. Kerangka dari Claude, isinya milik pemilik.
+Kandidat dan fitur dibuat oleh `app/matching/features.py`. Classifier menilai tiap pasangan
+(nama mentah, kandidat) dan mengeluarkan probabilitas cocok (`predict_proba`). Probabilitas itu
+menjadi skor 0..1 yang dibandingkan dengan `t_auto` dan `t_review` (`app/model/ranker_config.json`).
 
-Kontrak:
+Classifier yang dibandingkan pada fitur yang sama: LogisticRegression, RandomForestClassifier, dan
+HistGradientBoostingClassifier (scikit-learn); yang dipakai adalah HGB. XGBoost dan LightGBM tidak
+dipakai karena ukuran image Docker (docs/chat_extraction/experiment_sheet.md 4.3).
+
+Kontrak fungsi pencocok:
     match(raw_name, catalog) -> [(item_id, skor 0..1), ...]   urut menurun
-
-Skor adalah probabilitas pasangan cocok dari classifier (predict_proba), jadi ambang dapat disetel di validasi.
-Bahan: research/features.py. Classifier yang dibandingkan pada fitur yang sama:
-LogisticRegression, RandomForestClassifier, HistGradientBoostingClassifier (semuanya dari scikit-learn).
-Jangan menambah XGBoost atau LightGBM tanpa alasan: ukuran image Docker (docs/chat_extraction/experiment_sheet.md 4.3).
 """
 
 from sklearn.pipeline import make_pipeline
@@ -55,9 +56,9 @@ def make_match(model, top_k: int = 10):
         row = {"chat_id": "", "line_idx": 0, "raw_name": raw_name, "gold_item_id": None}
         pairs = build_pairs([row], catalog, top_k=top_k)
         X = featurize(pairs, catalog)
-        proba = model.predict_proba(X)[:, 1]            # (1) kolom untuk kelas positif
+        proba = model.predict_proba(X)[:, 1]            # kolom 1 = probabilitas kelas "cocok" (label 1)
         scored = [(p["item_id"], float(s)) for p, s in zip(pairs, proba, strict=True)]
-        scored.sort(key=lambda x: x[1], reverse=True)                # (2) urut menurut apa?
+        scored.sort(key=lambda x: x[1], reverse=True)                # urut menurun menurut probabilitas cocok
         return scored
 
     return match

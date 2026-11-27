@@ -1,4 +1,11 @@
-# research/eval.py
+"""
+Metrik evaluasi pencocokan nama alat dari berkas prediksi (`research/predict.py`).
+
+Keputusan per baris memakai skor kandidat teratas (`decide`): skor >= `t_auto` dicocokkan
+otomatis, skor >= `t_review` perlu dicek pegawai, selain itu tidak ditemukan. `evaluate`
+menghitung top-1, top-3, presisi dan wrong-auto, porsi perlu dicek, `review_hit3`, recall
+barang di luar daftar, penolakan keliru, dan latensi; setiap nilai disertai penyebutnya (`n`).
+"""
 
 import json
 import statistics
@@ -29,7 +36,7 @@ def rate(num: int, den: int) -> dict:
 
 
 def percentile(values: list[float], q: float) -> float | None:
-    # TODO: persentil sederhana (boleh pakai statistics.quantiles), None jika kosong
+    # persentil ke-q (0..1) lewat statistics.quantiles; None bila kosong, nilai itu sendiri bila hanya satu
     if not values:
         return None
     if len(values) == 1:

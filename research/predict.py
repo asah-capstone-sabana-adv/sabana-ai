@@ -14,7 +14,7 @@ Pakai (di notebook):
 
     catalog = load_catalog(active_only=EVAL_ACTIVE_ONLY)
     preds = run(match, catalog, load_pairs("val"), out="research/predictions/fuzzy_val.jsonl")
-    print(format_report(evaluate(preds, t_auto=0.85, t_review=0.5)))
+    print(format_report(evaluate(preds, t_auto=0.90, t_review=0.30)))
 """
 
 import json

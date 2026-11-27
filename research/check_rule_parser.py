@@ -6,7 +6,7 @@ Perbandingan memakai `order` dari DS sebagai kunci. Ukuran utama:
   (syarat membuat pasangan raw_name -> item_id per baris)
 - nama, tanggal ambil, jumlah per item (hanya pada chat yang barisnya sejajar)
 
-Pakai:  uv run python research/check_rule_parser.py
+Pakai (dari akar repo):  uv run python -m research.check_rule_parser
 """
 
 import json
