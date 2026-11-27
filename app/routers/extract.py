@@ -6,7 +6,9 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header
 
-from app.schemas.errors import ErrorResponse
+from app.errors import AppError
+from app.matching.ranker import ranker_loaded
+from app.schemas.errors import ErrorCode, ErrorResponse
 from app.schemas.extract import (
     CandidateItem,
     DraftOrderItem,
@@ -111,6 +113,12 @@ def extract_order(
     body: ExtractOrderRequest,
     x_request_id: Annotated[str | None, Header()] = None,
 ) -> ExtractOrderResponse:
+    if not ranker_loaded():
+        raise AppError(
+            503,
+            ErrorCode.AI_UNAVAILABLE,
+            "Model Pencocokan alat belum siap"
+        )
     started = time.perf_counter()
     request_id = x_request_id or str(uuid.uuid4())
 

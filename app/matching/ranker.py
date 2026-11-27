@@ -81,3 +81,9 @@ def get_ranker() -> Ranker:
     """once per process, cache di memori supaya tidak perlu baca berkas tiap kali ada request"""
     return load_ranker(config.get_settings().model_dir)
 
+def ranker_loaded() -> bool:
+    """
+    True when ranker is loaded successfully, False otherwise.
+    """
+    return get_ranker.cache_info().currsize > 0
+

@@ -9,6 +9,7 @@ import time
 
 from app.config import get_settings
 from app.logger import logger
+from app.matching.ranker import ranker_loaded
 from app.schemas.health import HealthStatus
 
 # module level start time
@@ -37,7 +38,7 @@ def check_config() -> HealthStatus:
         key = settings.ai_api_key.get_secret_value()
         if len(key) >= 32:
             return HealthStatus.UP
-    except Exception:
+    except Exception: # noqa: BLE001
         # catches missing key, invalid length, or missing .env
         logger.error("Error checking config health")
     return HealthStatus.DOWN
@@ -45,20 +46,21 @@ def check_config() -> HealthStatus:
 
 def check_model() -> HealthStatus:
     """
-    Check whether the extraction model is ready to serve requests.
+    Check whether the ranker model is loaded in memory.
 
-    The catalog is sent by the backend in every request, so there is no
-    catalog cache to check. What can be missing is the trained model.
+    The ranker is loaded once at startup (`lifespan` in app/main.py). If loading fails,
+    the service keeps running: this check reports DOWN, readiness returns 503, and
+    /v1/extract-order returns 503 AI_UNAVAILABLE. The catalog is sent by the backend
+    in every request, so the model is the only dependency to check here.
+
+    `ranker_loaded()` only reads the load cache; it never triggers a load and does not
+    touch settings, so a broken config cannot make this check fail.
 
     Returns:
-        "UP"   — model is loaded (or the service runs the mock extraction)
-        "DOWN" — model failed to load
-
-    NOTE: The extraction endpoint is a mock for now, so this always returns UP.
-    Replace it with a real check (is the model file loaded in memory) once a
-    trained model is served.
+        "UP"   — ranker loaded successfully at startup
+        "DOWN" — ranker failed to load
     """
-    return HealthStatus.UP
+    return HealthStatus.UP if ranker_loaded() else HealthStatus.DOWN
 
 
 def aggregate_status(*statuses: HealthStatus) -> HealthStatus:
