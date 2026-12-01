@@ -177,12 +177,13 @@ Setiap pendekatan dijalankan pada data uji yang sama, dengan fitur dan data pasa
 | Pendekatan | Top-1 | Top-3 | Presisi cocok otomatis | % perlu dicek | Item baru | Barang di luar daftar | Waktu per nama | Catatan |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | F: fuzzy (nama penuh dinormalisasi, `ratio`) | 0,720 | 0,844 | - | - | - | - | 0,09 ms (p50) | validasi, 48 alat, n=289. Ambang belum disetel, jadi presisi cocok otomatis, % perlu dicek, dan barang di luar daftar belum diisi. Irisan ambigu: top-3 0,630 (n=27). Ablasi alias pecahan `/` tidak membantu (lihat notebook 01) |
-| A: TF-IDF + regresi logistik | | | | | | | | |
+| A: TF-IDF + regresi logistik (validasi silang 5 lipatan di train+val, ambang terkunci) | 0,937 | 0,997 | 0,989 (n=1065) | 0,248 | tidak berlaku (himpunan tertutup) | 0,573 (n=103) | 1,8 ms (p50) | prediksi out-of-fold atas 1.644 baris (1.541 punya jawaban, 103 `tidak_ada`), pembagi sama dengan Model B (`StratifiedGroupKFold` per `chat_id`, seed 42). Ambang 0,85 / 0,55 dipilih dari out-of-fold: wrong-auto terkecil di antara pasangan dengan perlu dicek ≤ 0,30 dan penolakan keliru ≤ 0,10 (aturan berbeda dari Model B). Wrong-auto 0,007, penolakan keliru 0,073 (n=1541), perlu dicek per lipatan 0,210 sampai 0,268. **Hanya teks yang belum ada di lipatan latih (n=397):** top-1 0,897, top-3 0,987, presisi otomatis 0,986 (n=145), perlu dicek **0,398**, penolakan keliru **0,203**, recall `tidak_ada` 0,944 (n=18), jadi melewati batas 0,30 dan 0,10. A menghafal teks latih, sehingga angka semua baris lebih bagus dari kemampuan pada kata baru |
+| A: TF-IDF + regresi logistik (**data uji**, ambang terkunci) | 0,927 | 0,996 | 0,973 (n=182) | 0,288 | tidak berlaku | 0,579 (n=19) | 0,6 ms (p50), 1,4 ms (p95) | **data uji, dilihat satu kali**, n=292 (273 punya jawaban, 19 `tidak_ada`). Dilatih di `train` saja (1.335 baris), n-gram karakter 2 sampai 4, C=10. Otomatis 182 (62%), perlu dicek 84 (29%), ditolak 26 (9%). Wrong-auto 0,017 (5 baris), penolakan keliru 0,055 (15/273), `review_hit3` 1,000 (n=78). Dari 19 `tidak_ada`: 11 ditolak. Satu baris `tidak_ada` bernilai 0,053 di n=19, jadi recall kasar |
 | B: regresi logistik | | | | | | | | |
 | B: random forest | | | | | | | | |
 | B: gradient boosting | | | | | | | | |
 | E: embedding (side quest) | | | | | | | | |
-| F + kamus alias (Andri) | | | | | | | | membaik / memburuk dibanding F: (isi) |
+| F + kamus alias (Andri) | 0,761 | 0,875 | - | - | - | - | - | validasi, n=309. Dibanding F: membaik 12 / memburuk 0; pada teks baru (n=70) 0 / 0. Kamus = tabel ambigu dari data latih + entri manual di `research/aliases.py`, jadi batas atas. Ambang F belum disetel (0,85 dan 0,5). Pada Model A kamus membaik 10 / memburuk 0 (top-1 0,945 jadi 0,948, ambang sementara 0,8 / 0,6 sebelum ambang out-of-fold). Kamus tidak dinilai di data uji |
 
 ### 7.2 Ekstraksi end-to-end
 
