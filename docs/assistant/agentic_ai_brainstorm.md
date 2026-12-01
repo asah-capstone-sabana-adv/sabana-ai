@@ -1,13 +1,13 @@
-# AI Assistant untuk Pegawai dan Rancangan Layanan AI
+# Dokumen Desain: AI Assistant Pegawai dan Layanan AI
 
-Dibuat 2026-11-23 sebagai brainstorming, diperbarui 2026-11-29 menjadi rancangan. Penyusun: AI Engineering.
+Dibuat 2026-11-23 sebagai brainstorming, menjadi dokumen desain 2026-12-01. Penyusun: AI Engineering.
 
-Dokumen ini menyatukan tiga hal: rancangan asisten pegawai (dipindahkan dan diperbarui dari bagian "Fitur tambahan: AI assistant untuk pegawai" di `docs/draft_doc_for_ai.md`), keputusan desain layanan AI yang berkaitan (pemakaian LLM di ekstraksi chat, gerbang LLM bersama, hosting), dan pertanyaan yang masih terbuka.
+Dokumen ini berisi desain asisten pegawai dan bagian layanan AI yang berkaitan (pemakaian LLM di ekstraksi chat, gerbang LLM bersama, hosting, keamanan). Asalnya bagian "Fitur tambahan: AI assistant untuk pegawai" di `docs/draft_doc_for_ai.md`, yang di sini diperbarui dengan keputusan terbaru. Pembagian tiket MVP dan post-MVP ada di `docs/assistant/assistant_tickets.md`.
 
 Status setiap butir:
-- **Diputuskan (AI):** keputusan di sisi layanan AI, tidak mengubah kontrak dengan tim lain.
+- **Diputuskan (AI):** keputusan sisi layanan AI, tidak mengubah kontrak dengan tim lain.
 - **Usulan:** butuh kesepakatan Full Stack (FS), Data Science (DS), atau mentor.
-- **Bila waktu cukup:** tidak termasuk MVP.
+- **Post-MVP:** dikerjakan setelah MVP berjalan.
 
 Angka yang belum diukur ditandai **(perkiraan)**; fakta luar yang perlu dicek ulang ditandai **(cek)**.
 
@@ -15,56 +15,64 @@ Angka yang belum diukur ditandai **(perkiraan)**; fakta luar yang perlu dicek ul
 
 ## 1. Ringkasan
 
-- **Asisten pegawai menjawab pertanyaan data operasional** ("tenda 4 orang ready berapa", "rekap hari ini") dan menulis ringkasan dashboard. Asisten hanya membaca; tidak ada aksi tulis.
-- **Bentuknya agen terbatas:** router terlatih memilih satu dari enam fungsi, data diambil lewat endpoint baca FS, dan LLM hanya menyusun kalimat dari data itu. Jika LLM gagal, jawaban dari templat.
-- **Satu gerbang LLM untuk semua fitur.** Ekstraksi chat dan asisten memakai modul yang sama: ember RPM/TPM/RPD, semaphore, retry berbatas tenggat, dan pencatatan pemakaian (metering).
-- **Di ekstraksi chat, LLM hanya untuk chat bebas** yang gagal dibaca parser aturan (sekitar sepertiga chat). Barang yang ragu tetap ke pegawai.
-- **Tidak ada modul RAG, semantic cache, atau vector database di MVP.** Data diambil lewat fungsi baca dengan query pasti, bukan pencarian kemiripan.
-- **Layanan AI tetap tanpa database.** Riwayat pertanyaan untuk melatih router ditulis backend FS ke database bersama. Metering tetap di dalam layanan AI.
-- **Yang dibutuhkan dari tim:** endpoint baca untuk enam fungsi, kotak chat dan panel ringkasan (FS); fakta terhitung untuk ringkasan dan satu tabel riwayat pertanyaan (DS); konfirmasi rubrik (mentor). Rinciannya di bagian 12.
+- **MVP (target 1-8 Desember 2026):** backend FS bisa memanggil endpoint asisten di layanan AI, dan pegawai bisa bertanya lewat kotak chat di HP untuk empat fungsi baca dasar: stok alat, info alat (harga, kapasitas), rekap harian, dan cari pesanan (termasuk status jaminan). Integrasi dengan FS termasuk MVP: uji pra-MVP lewat curl ke layanan AI dengan server tiruan FS, lalu deploy dan uji di sistem 7-8 Desember.
+- **Bentuk agen terbatas:** router terlatih memilih fungsi, data diambil lewat endpoint baca FS, LLM hanya menyusun kalimat dari data itu, dan jawaban templat menjadi cadangan.
+- **Satu gerbang LLM untuk semua fitur:** ember RPM/TPM/RPD, semaphore, retry berbatas tenggat, dan metering. Dipakai asisten sekarang dan ekstraksi chat nanti.
+- **Mobile-first:** seluruh operasional toko berjalan di HP pegawai. Jawaban netral dan ringkas, rincian ditampilkan sebagai kartu data, pilihan lanjutan berupa tombol.
+- **Layanan AI tidak pernah menulis ke database.** Aksi tulis (post-MVP) berbentuk usulan yang dikonfirmasi pegawai dan dieksekusi backend FS.
+- **Tanpa modul RAG, semantic cache, atau vector database.** Data diambil dengan query pasti lewat fungsi baca.
 
 ---
 
-## 2. Bentuk: agen terbatas
+## 2. Ruang lingkup
 
-Asisten di rencana awal sudah setengah agentik: router memilih fungsi, eksekutor memanggil endpoint baca, LLM menyusun jawaban.
-
-| | Rancangan ini | Agen penuh |
+| Kemampuan | MVP | Post-MVP |
 | --- | --- | --- |
-| Langkah | Satu pertanyaan, satu fungsi | Beberapa langkah berantai, LLM memutuskan sendiri |
-| Pemilih alat | Router terlatih (TF-IDF + regresi logistik) | LLM |
-| Aksi | Hanya membaca | Bisa menulis (ubah pesanan atau stok) |
-| Dapat diuji | Ya (akurasi fungsi, confusion matrix) | Sulit |
+| Stok alat (satu atau beberapa alat, hari ini) | ya | stok per tanggal ("besok", "tanggal 12") |
+| Info alat (harga per hari, harga 3 hari, kapasitas, kategori) | ya | |
+| Rekap harian (perlu disiapkan, diambil, kembali, terlambat) | ya | rentang tanggal |
+| Cari pesanan (kode resi, status, atau nama pelanggan), termasuk status jaminan | ya | |
+| Klarifikasi (tombol pilihan), penolakan, umpan balik benar atau salah | ya | |
+| Daftar anomali | | ya (bagian 7.3) |
+| Ringkasan dashboard dan briefing pagi | | ya |
+| Rekomendasi alternatif saat alat tidak tersedia | | ya |
+| Laporan pasca sewa dan pembaruan kondisi stok (aksi tulis dengan konfirmasi) | | ya (bagian 7.4) |
+| Follow-up: tawaran pertanyaan lanjutan, "kalau besok?", jawaban "iya" | | ya (bagian 9) |
+| LLM untuk chat bebas di ekstraksi pesanan | | ya (bagian 4.2) |
+| Bahasa Jawa, Inggris, dan campuran | | eksplorasi, bila ada bukti kebutuhan |
 
-Alasan tidak memakai agen penuh:
-- **Kuota LLM gratis.** Satu permintaan agen bisa 4 sampai 6 panggilan LLM.
-- **Batas waktu backend.** Rantai beberapa panggilan LLM akan sering mendekati batas.
-- **Keamanan.** Teks dari pengguna adalah masukan tidak dipercaya (prompt injection). Alat hanya baca dan daftar putih menutup sebagian besar risiko.
-- **Evaluasi.** Rantai keputusan sulit diukur; satu pemilihan fungsi mudah diukur dan masuk tabel README.
-
-Prinsip yang dipegang:
-1. Router terlatih memilih fungsi.
-2. Semua fungsi hanya membaca.
-3. Keluaran berupa jawaban atau draf; pegawai yang bertindak.
-4. LLM hanya menyusun kalimat dari data hasil fungsi (*grounding*). Jika LLM gagal, jawaban dari templat.
+Daftar lengkap kandidat perluasan ada di `assistant_tickets.md`.
 
 ---
 
-## 3. Layanan AI secara keseluruhan
+## 3. Prinsip
 
-### 3.1 Peta
+1. Router terlatih memilih fungsi; LLM tidak memilih fungsi dan tidak menulis query.
+2. Hanya fungsi dalam daftar yang bisa dipanggil.
+3. LLM hanya menyusun kalimat dari data hasil fungsi (*grounding*). Setiap angka di jawaban harus ada di data. Semua total dan jumlahan dihitung di kode (backend FS atau layanan AI sebelum data dikirim ke LLM); LLM tidak berhitung.
+4. Jika LLM gagal, kuota habis, atau cek angka gagal, jawaban dari templat.
+5. Layanan AI tidak menulis ke database. Perubahan data selalu lewat konfirmasi pegawai dan endpoint FS.
+6. Layanan AI stateless: tidak menyimpan percakapan, tidak punya database.
+
+Alasan tidak memakai agen penuh (LLM memutuskan rantai langkah sendiri): kuota LLM gratis (satu permintaan bisa 4-6 panggilan), batas waktu backend, risiko prompt injection, dan evaluasi yang sulit diukur.
+
+---
+
+## 4. Arsitektur layanan AI
+
+### 4.1 Peta
 
 ```mermaid
 flowchart LR
   BE["Backend FS"]
   EX["Ekstraksi chat<br/>parser aturan + matcher (Model B)"]
   AS["Asisten pegawai<br/>router, argumen, policy engine,<br/>penyusun jawaban"]
-  GW["Gerbang LLM<br/>ember RPM/TPM/RPD per fitur,<br/>semaphore 3, retry, metering"]
-  LLM["Penyedia LLM free tier<br/>(Cloudflare Workers AI<br/>atau Gemini API)"]
+  GW["Gerbang LLM<br/>ember RPM/TPM/RPD per fitur,<br/>semaphore, retry, metering"]
+  LLM["Penyedia LLM free tier"]
   BE -- "POST /v1/extract-order" --> EX
-  BE -- "endpoint asisten<br/>(kontrak belum dibuat)" --> AS
+  BE -- "endpoint asisten<br/>(kontrak MVP)" --> AS
   AS -- "endpoint baca read-only" --> BE
-  EX -- "hanya chat bebas" --> GW
+  EX -. "chat bebas (post-MVP)" .-> GW
   AS -- "menyusun kalimat" --> GW
   GW --> LLM
   classDef ai fill:#e7f1fb,stroke:#2563eb,stroke-width:2px
@@ -73,195 +81,172 @@ flowchart LR
   class LLM ext
 ```
 
-Layanan AI dipanggil hanya oleh backend FS, tidak menyentuh database, dan tidak menyimpan keadaan antar request selain artefak model yang dimuat saat start.
+Layanan AI hanya dipanggil backend FS dengan `X-API-Key`, tidak menyentuh database, dan tidak menyimpan keadaan antar request selain artefak model.
 
-Kondisi ekstraksi saat ini (sudah berjalan, tanpa LLM): parser aturan membaca chat format toko, matcher Model B memberi skor tiap baris barang, lalu keputusan otomatis (skor ≥ 0,90), review dengan tiga kandidat (≥ 0,30), atau tidak ditemukan. Di data uji, sekitar 60% baris barang otomatis, 31% review, dan 9% ditolak. **Celah terbesar adalah parsing:** chat bebas, sekitar sepertiga chat di data DS, menghasilkan daftar barang kosong.
+**Autentikasi layanan AI ke route baca FS: token turunan (diputuskan 2026-12-02).**
 
-### 3.2 Ekstraksi chat dengan LLM
+```
+HP ──JWT login──► Backend FS ──X-API-Key + token turunan──► Layanan AI ──token turunan──► Route baca asisten (FS)
+                  cek login,                                 router, argumen,              cek cakupan,
+                  buat token turunan                         policy engine                  fungsi FS yang sudah ada
+```
+
+- FS membuat token turunan per pertanyaan dengan `jwt.sign` yang sudah ada: `sub` = pegawai, `scope` = `assistant:read`, `aud` = route asisten, umur 60 detik.
+- Route baca asisten hanya menerima token dengan cakupan itu; endpoint lain FS tidak menerimanya.
+- Layanan AI hanya meneruskan token, tidak memverifikasi, tidak menyimpan, tidak mencatat ke log, dan tidak mengirimnya ke LLM. Layanan AI tidak memegang `JWT_SECRET`.
+- Jejak audit tetap atas nama pegawai. Aksi tulis post-MVP cukup menambah cakupan `assistant:write` dengan syarat konfirmasi.
+
+**Route FS yang sudah ada:** `GET /recaps/daily?date=` (`getDailyRecap`) dan `GET /stock-conditions?item_id=` (`getStockConditions`) memakai `authenticate` (JWT login). Token turunan **tidak** dipasang di route itu, karena router `/stock-conditions` juga memuat `POST /transitions` (aksi tulis); route asisten dibuat terpisah dengan middleware cek cakupan. Daftar alat untuk request asisten bisa memakai `getActiveCatalogSnapshot` yang sudah dipakai ekstraksi.
+
+**Kontrak (usulan, ASST-01):** `POST /v1/assistant/ask` di kontrak layanan AI 0.4.0 (`openapi.ai-service.yaml`), header `X-API-Key` dan `Authorization: Bearer <token turunan>`. Route baca asisten di FS ditulis sebagai usulan terpisah untuk disepakati FS (mis. `GET /assistant/stock`, `/assistant/items`, `/assistant/daily-recap`, `/assistant/orders`).
+
+### 4.2 Ekstraksi chat dan LLM
+
+Kondisi sekarang (tanpa LLM): parser aturan membaca chat format toko, matcher Model B memberi skor tiap baris barang, keputusan otomatis (≥ 0,90), review dengan tiga kandidat (≥ 0,30), atau tidak ditemukan. Celah terbesar: chat bebas (sekitar sepertiga chat) menghasilkan daftar barang kosong.
 
 | Keputusan | Status |
 | --- | --- |
-| LLM hanya dipakai bila **parser aturan gagal** (chat bebas: barang kosong, nama atau tanggal tidak terbaca). LLM mengeluarkan nama, tanggal, serta daftar nama barang mentah dan jumlah; hasilnya tetap dicocokkan oleh matcher lokal. Katalog tidak dikirim ke LLM | Diputuskan (AI) |
-| Barang ragu (review) **tidak** dikirim ke LLM; tetap ke pegawai dengan tiga kandidat. Sebagian besar kasus review memang ambigu ("SB", "tenda 4 orang"), sehingga LLM pun tidak bisa memastikan | Diputuskan (AI) |
-| Bila kuota LLM habis (ember kosong), **langsung** kembalikan hasil parser lokal dengan penanda, tanpa menunggu LLM | Diputuskan (AI); bentuk penandanya usulan (bagian 13) |
-| **Nomor telepon disamarkan** sebelum chat dikirim ke LLM; telepon diisi pegawai | Diputuskan (AI) |
+| LLM hanya dipakai bila parser aturan gagal (chat bebas). LLM mengeluarkan nama, tanggal, nama barang mentah, dan jumlah; hasilnya dicocokkan matcher lokal. Katalog tidak dikirim | Diputuskan (AI); dikerjakan post-MVP |
+| Barang ragu (review) tetap ke pegawai dengan tiga kandidat | Diputuskan (AI) |
+| Kuota habis: langsung kembalikan hasil parser lokal, tanpa menunggu LLM | Diputuskan (AI) |
+| Penanda di respons: warning `LLM_SKIPPED`, dan `meta.model` hanya menyebut pipeline lokal (`rule-parser+hgb-v2`). Bila LLM dipakai: `llm-<model>+hgb-v2` | Usulan (perubahan kontrak) |
+| Nomor telepon disamarkan sebelum dikirim ke LLM; telepon diisi pegawai | Diputuskan (AI) |
+| Nama pelanggan dikirim apa adanya. Konteksnya penyewaan alat, bukan data sensitif yang terikat perjanjian kerahasiaan. Penyedia yang tidak memakai prompt untuk melatih model diutamakan **(cek per penyedia)** | Diputuskan (AI) |
 | Manfaat LLM diukur dengan set kecil chat bebas berlabel, terpisah dari data uji yang sudah dipakai | Diputuskan (AI) |
 
-Keluaran LLM divalidasi keras terhadap skema JSON; keluaran yang tidak sesuai dibuang dan draf kembali ke hasil lokal. Teks chat diperlakukan sebagai data, bukan instruksi.
-
-### 3.3 Gerbang LLM bersama
-
-Satu modul (rencana `app/services/llm.py`) dipakai ekstraksi dan asisten:
+### 4.3 Gerbang LLM bersama
 
 ```
 cek ember (boleh memanggil?) → panggil LLM → catat pemakaian (metering) → koreksi ember dengan pemakaian asli
 ```
 
-- **Tiga ember:** RPM, TPM, dan RPD. Panggilan jalan bila ketiganya cukup. Sebelum memanggil, ember memakai perkiraan token; setelah respons, dikoreksi dengan angka `usage` dari penyedia.
-- **Jatah per fitur**, supaya asisten tidak menghabiskan kuota ekstraksi. Perhitungan awal mengasumsikan asisten memakai 40% kuota **(perkiraan)**; angka akhirnya dari metering.
-- **Tanpa antre.** Bila ember kosong, fitur turun ke jalur tanpa LLM (hasil lokal untuk ekstraksi, templat untuk asisten).
-- **Semaphore 3** panggilan bersamaan.
-- **Retry** hanya untuk galat sementara (429, 5xx, putus koneksi), menghormati `Retry-After`, dan hanya bila sisa tenggat cukup. Tenggat jalur LLM ekstraksi 15-20 detik (batas backend 25 detik); timeout per panggilan sekitar 8 detik.
-- **Model cadangan berurutan** (utama gagal, lalu cadangan), bukan round robin. Nama model dan penyedia lewat variabel env.
+- **Tiga ember:** RPM, TPM, RPD. Panggilan jalan bila ketiganya cukup. Perkiraan token sebelum memanggil, dikoreksi dengan `usage` dari penyedia.
+- **Jatah per fitur** supaya asisten tidak menghabiskan kuota ekstraksi. Awal: asisten 40% **(perkiraan)**, disetel ulang dari metering.
+- **Tanpa antre.** Ember kosong: turun ke jalur tanpa LLM.
+- **Semaphore** 3 panggilan bersamaan.
+- **Retry** hanya untuk galat sementara (429, 5xx, putus koneksi), menghormati `Retry-After`, hanya bila sisa tenggat cukup. Model cadangan berurutan, bukan round robin.
+- **Batas waktu asisten:** backend FS menunggu maksimal **15 detik**; tenggat internal layanan AI **8-10 detik**. Selisihnya cadangan supaya jawaban templat tetap sempat dikirim sebelum FS memutus koneksi. Panggilan balik ke endpoint baca FS ikut memakan tenggat ini. Ekstraksi tetap 25 detik.
 
-**Metering dan rate limiting adalah pasangan.** Rate limiting menjaga sebelum panggilan ("boleh memanggil sekarang?"); metering mencatat sesudahnya ("sudah pakai berapa, fitur mana paling boros, apakah LLM membantu?"). Satu catatan per panggilan: `request_id`, fitur, model, token masuk dan keluar, latensi, jumlah retry, status, dan jalur yang melayani. **Tanpa isi chat atau jawaban.** Metering juga dipakai untuk menentukan ukuran ember dan membangun ulang hitungan RPD setelah layanan restart.
+**Metering** hanya untuk layanan AI, berdampingan dengan ember, **tidak disimpan di database bersama**. Bentuknya log JSON terpisah (satu baris per panggilan: `request_id`, waktu, fitur, model, token masuk dan keluar, latensi, retry, status), rotasi harian, tanpa isi chat atau jawaban.
 
-**Metering hanya untuk layanan AI**, dipakai berdampingan dengan ember di gerbang LLM, dan **tidak disimpan di database bersama**. Catatannya berupa log terstruktur di host layanan AI. Konsekuensinya: hitungan RPD hanya bisa dibangun ulang bila berkas log bertahan saat restart (disk Pi bertahan; disk Render free tier hilang saat restart atau redeploy **(cek)**). Bila hilang, ember RPD dimulai secara konservatif atau diselaraskan dengan header sisa kuota dari penyedia bila tersedia **(cek per penyedia)**.
+**Ember RPD dan restart:**
+- Hitungan RPD dikunci per **hari penyedia**, bukan hari WIB. Cloudflare Workers AI direset 00:00 UTC (07:00 WIB); waktu reset Gemini **(cek)**. Pada pergantian hari penyedia, ember RPD diisi ulang.
+- Saat start, ember RPD dibangun ulang dengan menjumlah baris metering hari penyedia yang sama. Restart berkali-kali tidak mengembalikan kuota, karena setiap start membaca ulang log yang sama.
+- Bila log tidak ada (mis. disk Render free tier hilang saat redeploy **(cek)**), ember dimulai konservatif: anggap **40%** jatah harian sudah terpakai.
+- Penyedia tetap penentu terakhir: 429 dengan keterangan kuota harian membuat ember RPD ditutup sampai pergantian hari penyedia.
 
-### 3.4 Penyedia LLM
+**Observability (post-MVP):** eksplorasi Langfuse untuk tracing tiap tahap (router, argumen, endpoint, LLM), dataset evaluasi, dan perbandingan prompt. Gerbang LLM dibuat dengan satu titik kait supaya bisa ditambahkan tanpa mengubah alur. Catatan privasi: Langfuse Cloud menerima isi prompt dan jawaban; versi self-host menghindarinya.
 
-Kandidat dari perhitungan kuota skenario terburuk (2.000 token masuk dan 300 token keluar per pertanyaan, 100 pertanyaan per hari, asisten 40% kuota). Semua angka adalah estimasi; kualitas belum diuji di data Sabana.
+### 4.4 Penyedia LLM
+
+Kandidat dari perhitungan kuota skenario terburuk (2.000 token masuk dan 300 keluar per pertanyaan, 100 pertanyaan per hari, asisten 40% kuota). Kualitas belum diuji di data Sabana.
 
 | Penyedia | Kandidat utama | Pembanding | Hambatan kuota |
 | --- | --- | --- | --- |
 | Cloudflare Workers AI | `qwen3-30b-a3b-fp8`, `gemma-4-26b-a4b-it` | `llama-3.1-8b-instruct-fp8-fast` | neuron harian (10.000 per hari) |
-| Gemini API free tier | Gemma 4 26B, Gemini 3.5 Flash Lite | Gemini Flash generasi atas (20 permintaan per hari, hanya pembanding kualitas) | TPM (Gemma) atau RPD (Flash Lite) |
+| Gemini API free tier | Gemma 4 26B, Gemini 3.5 Flash Lite | Gemini Flash generasi atas (hanya pembanding kualitas) | TPM (Gemma) atau RPD (Flash Lite) |
 
-Urutan uji: cek dukungan prompt sistem, keluaran JSON, dan cara mematikan mode thinking; siapkan 20-30 pertanyaan uji dengan data fungsi contoh; ukur token asli, latensi, kegagalan format, dan kesetiaan pada data; lalu tetapkan model utama dan cadangan.
+Cloudflare diutamakan bila kebijakan datanya tidak memakai prompt untuk melatih model **(cek)**.
 
-### 3.5 Hosting
+**Aturan kunci API selama pengembangan** (dua AI engineer dengan kunci masing-masing):
+- Kunci yang berbeda tidak mengubah model: model dan bobotnya sama selama penyedia dan nama modelnya sama. Yang bisa berbeda: batas kuota per akun, tier akun, dan kebijakan data (Gemini free vs berbayar).
+- Sumber bias yang nyata adalah nama model yang berupa alias (mis. akhiran "latest" yang bisa menunjuk versi berbeda), suhu sampling, dan nondeterminisme penyedia, bukan kuncinya.
+- Karena itu: nama model ditulis lengkap dengan versinya di satu berkas konfigurasi bersama, suhu rendah, model dan versi dicatat di setiap baris metering dan hasil eksperimen, dan **eksperimen resmi (angka untuk README) dijalankan dengan satu kunci yang disepakati**. Kunci pribadi dipakai untuk pengembangan harian.
+- Cloudflare Workers AI menjalankan model di infrastrukturnya sendiri dengan ID model yang tetap (mis. `@cf/qwen/...`), bukan router yang meneruskan ke penyedia lain seperti OpenRouter **(cek)**.
+
+### 4.5 Hosting
 
 | Keputusan | Status |
 | --- | --- |
-| Layanan AI dipakai **untuk demo**, jadi hosting gratis cukup | Diputuskan (AI) |
-| Bila di Render free tier, **cold start diterima**. Layanan dibangunkan beberapa menit sebelum demo, karena bangun dari tidur bisa melewati timeout 25 detik backend **(cek)** | Diputuskan (AI) |
-| Opsi Raspberry Pi lewat Cloudflare Tunnel atau Tailscale masih dipertimbangkan; pengurusnya sisi AI | Terbuka |
-| LLM tidak dijalankan di host sendiri; lewat API penyedia | Diputuskan (AI) |
+| Hosting gratis, hanya untuk demo | Diputuskan (AI) |
+| **Render free tier** sebagai tempat utama. Cold start diterima; layanan dibangunkan beberapa menit sebelum demo | Diputuskan (AI) |
+| Render ditinjau ulang bila embedding dipakai di ekstraksi atau router asisten (image membengkak dan inferensi lebih berat) | Diputuskan (AI) |
+| Raspberry Pi 4 sebagai eksplorasi mandiri (sudah tergabung di tailnet pengembang), di tengah atau setelah pengembangan asisten | Post-MVP |
+| LLM lewat API penyedia, tidak dijalankan di host sendiri | Diputuskan (AI) |
 
-Apa pun pilihannya, panel admin harus tetap bisa dipakai saat layanan AI mati: form kosong dengan pesan "AI tidak tersedia", bukan data karangan.
+Apa pun pilihannya, panel admin tetap bisa dipakai saat layanan AI mati: form kosong dengan pesan "AI tidak tersedia", bukan data karangan.
 
-### 3.6 Keamanan bila di-host sendiri (Raspberry Pi)
+### 4.6 Keamanan
 
-Cloudflare Tunnel atau Tailscale Funnel hanya mengamankan **jalur masuk**: tidak ada port terbuka di router rumah, IP rumah tersembunyi, dan koneksi dari internet memakai HTTPS. Lapisan lain tetap tanggung jawab layanan dan host (*defense in depth*). Tidak ada satu "mesin keamanan"; yang dibutuhkan adalah beberapa lapisan kecil.
+Berlaku untuk Render dan Pi:
+- `X-API-Key` minimal 32 karakter, dibandingkan dengan `secrets.compare_digest` (sudah). Endpoint asisten wajib memakai pemeriksaan yang sama.
+- `/docs`, `/redoc`, dan `/openapi.json` dimatikan di produksi lewat variabel env (sekarang masih terbuka). Kontrak dibagikan lewat `sabana-docs`.
+- Batas laju di aplikasi dan batas ukuran body, untuk melindungi kuota LLM bila kunci bocor (*denial of wallet*).
+- Rahasia hanya lewat variabel env, tidak masuk image atau repo.
 
-| Lapisan | Yang tidak ditangani tunnel | Kondisi sekarang | Usulan |
-| --- | --- | --- | --- |
-| Autentikasi pemanggil | Tunnel meneruskan siapa pun yang tahu URL-nya | `X-API-Key` minimal 32 karakter, dibandingkan dengan `secrets.compare_digest` | Pertahankan; opsional lapisan kedua (service token Cloudflare Access) **(cek)**; siapkan cara rotasi kunci |
-| Halaman dokumentasi API | `/docs`, `/redoc`, `/openapi.json` terbuka untuk publik | Terbuka (bawaan FastAPI) | Matikan di produksi lewat variabel env |
-| Pembatasan laju dan ukuran request | Kunci yang bocor bisa dipakai menghabiskan kuota LLM (*denial of wallet*) | Batas teks 8.000 karakter; belum ada batas laju | Batas laju per menit di aplikasi atau aturan di Cloudflare; batas ukuran body |
-| Rahasia (kunci API, kunci LLM) | Tunnel tidak menyimpan rahasia aplikasi | Lewat variabel env | Berkas `.env` hanya bisa dibaca pemilik, tidak masuk image atau repo |
-| Kontainer | Tunnel tidak membatasi isi kontainer | Pengguna non-root | Filesystem read-only, buang capability, `no-new-privileges`, batas memori dan CPU |
-| Jaringan rumah | Perangkat lain di jaringan rumah tetap bisa menjangkau Pi | Belum diatur | Port hanya untuk `127.0.0.1` atau jaringan internal Docker; Pi di jaringan tamu bila bisa |
-| Host | Tunnel tidak memperbarui atau mengunci sistem operasi | Belum diatur | SSH hanya dengan kunci, firewall tolak semua koneksi masuk, pembaruan keamanan otomatis |
-| Isi trafik di penyedia tunnel | Cloudflare membuka TLS di server mereka, jadi isi chat terlihat oleh Cloudflare; Tailscale Funnel membuka TLS di Pi **(cek keduanya)** | Belum diputuskan | Masuk pertimbangan memilih tunnel, karena chat memuat nama pelanggan |
-| Pemantauan dan tombol darurat | Tunnel tidak memberi tahu bila ada penyalahgunaan | Log tanpa isi chat | Pantau lonjakan 401 dan pemakaian LLM; cara cepat mematikan akses (hentikan tunnel, ganti kunci) |
-| Dependensi | Celah di library | Versi dikunci di `uv.lock` | Pindai dependensi dan image secara berkala |
+Tambahan bila di-host di Raspberry Pi (tunnel hanya mengamankan jalur masuk):
 
-Endpoint asisten yang akan dibuat wajib memakai pemeriksaan `X-API-Key` yang sama dengan endpoint ekstraksi.
-
----
-
-## 4. Cakupan asisten
-
-| Kemampuan | Contoh | Status |
+| Lapisan | Yang tidak ditangani tunnel | Usulan |
 | --- | --- | --- |
-| Tanya jawab data operasional | "rekap harian hari ini", "tenda 4 orang ready berapa" | Masuk |
-| Ringkasan dashboard business analytics | Teks ringkasan tren sewa dan pendapatan di dashboard | Masuk |
-| Briefing pagi dan penjelasan anomali stok | Pesanan yang perlu disiapkan hari ini, penjelasan flag dari backend | Masuk sebagai templat di pipeline yang sama |
-| Pertanyaan lanjutan ("kalau yang 2 orang?") | Isian yang tidak disebut diambil dari pertanyaan sebelumnya | Bila waktu cukup (bagian 8) |
-| Draf balasan WhatsApp dan saran tindak lanjut | Konfirmasi booking, saran memeriksa alat yang sering rusak | Kandidat, belum masuk (bagian 15) |
-| Mengubah data (status, stok) | Tidak ada | Tidak; asisten hanya membaca |
-
-Deteksi anomali stok tetap berupa aturan di backend (mis. jumlah semua kondisi tidak sama dengan total aset, atau unit terlambat kembali). Asisten hanya menjelaskan hasilnya.
+| Autentikasi | Tunnel meneruskan siapa pun yang tahu URL | `X-API-Key`; opsional service token Cloudflare Access **(cek)**; prosedur rotasi kunci |
+| Isi trafik | Cloudflare membuka TLS di servernya, jadi isi chat terlihat oleh Cloudflare; Tailscale Funnel membuka TLS di Pi **(cek keduanya)** | Masuk pertimbangan memilih tunnel |
+| Kontainer | | Filesystem read-only, buang capability, `no-new-privileges`, batas memori dan CPU, port tidak di-publish (tunnel di jaringan Compose yang sama) |
+| Jaringan rumah | Perangkat lain di rumah bisa menjangkau Pi | Pi di jaringan tamu bila bisa; SSH hanya lewat tailnet |
+| Host | | SSH hanya kunci, firewall tolak semua koneksi masuk, pembaruan keamanan otomatis, key expiry node Tailscale dimatikan |
+| Pemantauan | Tunnel tidak memberi tahu penyalahgunaan | Pantau lonjakan 401 dan pemakaian LLM; prosedur darurat (hentikan tunnel, ganti kunci) |
 
 ---
 
-## 5. Alur dan komponen
-
-**Diagram: alur satu pertanyaan**
+## 5. Alur asisten
 
 ```mermaid
 %%{init: {'flowchart': {'curve': 'step', 'nodeSpacing': 40, 'rankSpacing': 50}}}%%
 flowchart TD
-  K["Panel admin<br/>pegawai mengetik pertanyaan"]
-  L["Backend (FS)<br/>cek login, teruskan pertanyaan,<br/>tanggal hari ini, daftar alat,<br/>status terakhir (bila ada)"]
-  R["Router intent<br/>pilih 1 dari 6 fungsi<br/>atau 'tidak dikenal'"]
-  Q{"Keyakinan di atas ambang<br/>dan bukan 'tidak dikenal'?"}
-  U["Minta pegawai memperjelas<br/>atau tampilkan 2-3 fungsi teratas"]
-  A["Ekstraksi argumen<br/>tanggal (aturan), nama alat (matcher),<br/>jumlah; isian kosong dari status terakhir"]
-  P["Policy engine (pagar pengaman)<br/>daftar putih fungsi dan argumen"]
+  K["Panel admin (HP)<br/>pegawai mengetik pertanyaan"]
+  L["Backend (FS)<br/>cek login, teruskan pertanyaan,<br/>tanggal hari ini, daftar alat"]
+  V["Validasi<br/>panjang ≤ 500 karakter"]
+  R["Router intent<br/>pilih fungsi<br/>atau 'tidak dikenal'"]
+  Q{"Keyakinan di atas ambang<br/>dan fungsi dalam daftar?"}
+  U["clarify atau rejected<br/>+ tombol pilihan"]
+  A["Ekstraksi argumen<br/>tanggal (aturan), alat (matcher + alias),<br/>kode resi, status, nama pelanggan"]
+  P["Policy engine<br/>daftar putih fungsi,<br/>validasi argumen"]
   EB["Backend (FS)<br/>endpoint baca read-only"]
-  DB[("Database<br/>hanya dibaca backend")]
-  D{"Fungsi mengembalikan<br/>data?"}
-  T["Jawab: tidak tahu<br/>tanpa mengarang"]
-  F["Saring field<br/>hanya field dalam daftar putih,<br/>tanpa nama dan nomor WA"]
-  S["Penyusun jawaban<br/>kalimat dari data, lalu cek angka"]
+  D{"Endpoint<br/>berhasil?"}
+  E["error<br/>'Data belum bisa diambil'"]
+  F["Saring field<br/>daftar putih per fungsi"]
+  S["Penyusun jawaban<br/>templat atau LLM, lalu cek angka"]
   GW["Gerbang LLM"]
-  TP["Jawaban templat<br/>(LLM gagal, kuota habis,<br/>atau cek angka gagal)"]
-  J["Panel admin<br/>jawaban tampil"]
+  J["Panel admin<br/>jawaban + kartu data + tombol"]
 
-  K --> L --> R --> Q
+  K --> L --> V --> R --> Q
   Q -- "tidak" --> U --> J
   Q -- "ya" --> A --> P
   P <--> EB
-  EB --> DB
   P --> D
-  D -- "tidak" --> T --> J
+  D -- "tidak" --> E --> J
   D -- "ya" --> F --> S
   S <--> GW
-  S -. "cadangan" .-> TP
   S --> J
-  TP --> J
 
   classDef panel fill:#f6f6f4,stroke:#6b7280
   classDef be fill:#fff,stroke:#6b7280
   classDef ai fill:#e7f1fb,stroke:#2563eb,stroke-width:2px
-  classDef ext fill:#fff,stroke:#6b7280,stroke-dasharray:4 3
   class K,J panel
   class L,EB be
-  class R,A,P,F,S,U,T,TP,GW ai
-  class DB ext
-```
-
-**Diagram: komponen dan pemiliknya**
-
-```mermaid
-%%{init: {'flowchart': {'curve': 'step', 'nodeSpacing': 40, 'rankSpacing': 50}}}%%
-flowchart TD
-  F1["Kotak chat dan panel Ringkasan<br/>(FS)"]
-  F2["Endpoint backend: teruskan pertanyaan<br/>(FS)"]
-  A1["Router intent<br/>TF-IDF + regresi logistik<br/>(AI)"]
-  A2["Ekstraksi argumen<br/>aturan tanggal dan jumlah,<br/>matcher nama alat (AI)"]
-  A3["Policy engine dan eksekutor<br/>(AI)"]
-  F3["Endpoint baca read-only,<br/>satu per fungsi (FS)"]
-  A4["Penyusun jawaban<br/>LLM lewat gerbang + templat (AI)"]
-  A5["Pertanyaan contoh berlabel<br/>latih dan uji router<br/>(AI, dibantu DS)"]
-  D1["Fakta terhitung untuk<br/>ringkasan dashboard (DS)"]
-
-  F1 --> F2 --> A1 --> A2 --> A3
-  A3 <--> F3
-  A3 --> A4 --> F2
-  A5 -.-> A1
-  D1 -.-> F3
-
-  classDef fs fill:#fff,stroke:#6b7280
-  classDef ai fill:#e7f1fb,stroke:#2563eb,stroke-width:2px
-  classDef ds fill:#fdf3e3,stroke:#b45309
-  class F1,F2,F3 fs
-  class A1,A2,A3,A4,A5 ai
-  class D1 ds
+  class V,R,A,P,F,S,U,E,GW ai
 ```
 
 | Komponen | Tugas | Pemilik |
 | --- | --- | --- |
-| Router intent | Memilih fungsi dari pertanyaan, atau menolak lewat kelas "tidak dikenal" dan ambang keyakinan. Jika ragu, meneruskan 2-3 fungsi teratas | AI |
-| Ekstraksi argumen | Mengubah "hari ini" jadi tanggal, nama alat jadi item di daftar alat (matcher yang sama dengan ekstraksi chat), dan mengambil jumlah | AI |
+| Router intent | Memilih fungsi; menolak lewat kelas "tidak dikenal" dan ambang keyakinan | AI |
+| Ekstraksi argumen | Tanggal dari aturan, nama alat lewat matcher Model B (dibantu kamus alias), kode resi dan status dari regex, nama pelanggan dari pola teks ("pesanan X", "atas nama X") | AI |
 | Policy engine dan eksekutor | Memanggil hanya fungsi dalam daftar, memvalidasi argumen, menyaring field hasil | AI |
-| Penyusun jawaban | Menyusun kalimat dari hasil fungsi lewat gerbang LLM, mengecek angka, templat sebagai cadangan | AI |
-| Pertanyaan contoh berlabel | Melatih dan menguji router, termasuk contoh di luar daftar fungsi | AI, dibantu DS |
+| Penyusun jawaban | Templat atau LLM lewat gerbang, cek angka | AI |
+| Pertanyaan berlabel | Melatih dan menguji router | AI |
 | Endpoint baca | Satu endpoint GET read-only per fungsi | FS |
-| Kotak chat dan panel Ringkasan | Antarmuka asisten dan teks ringkasan di panel admin | FS |
-| Fakta terhitung untuk ringkasan | Angka, tren, perbandingan, dan faktor dari analisis | DS |
+| Kotak chat, kartu data, tombol | Antarmuka asisten di HP | FS |
 
-**Catatan soal RAG.** Rancangan ini sudah memuat inti RAG (Retrieval-Augmented Generation) tanpa modul RAG terpisah: endpoint baca adalah *retrieval*, dan LLM yang hanya menyusun kalimat dari data itu adalah *generation* yang berpijak pada data. Retrieval di sini berupa query pasti ke database lewat fungsi (*tool use*), bukan pencarian kemiripan atas dokumen, karena jawaban seperti jumlah stok harus angka pasti. RAG dokumen (embedding dan vector database) baru diperlukan bila asisten harus menjawab dari teks panjang seperti SOP atau aturan sewa; teks pendek cukup ditaruh di prompt sistem.
+**Catatan RAG.** Endpoint baca adalah *retrieval* dan LLM yang menyusun kalimat dari data adalah *generation*. Retrieval di sini berupa query pasti lewat fungsi (*tool use*), bukan pencarian kemiripan atas dokumen, karena jumlah stok harus angka pasti. RAG dokumen baru diperlukan bila asisten harus menjawab dari teks panjang (SOP, aturan sewa).
+
+**Peran LLM dan "mesin keadaan".** Alur klarifikasi, penawaran, dan konfirmasi adalah mesin keadaan kecil (*finite state machine*): keadaan "menunggu pilihan", "menunggu konfirmasi", lalu "dijawab". Templat mengisi kalimat tetap; LLM dipakai di bagian yang butuh bahasa bebas (merangkum banyak baris, membaca laporan pasca sewa yang diketik bebas, menimbang alternatif alat). Kombinasi keduanya memberi alur yang pasti dengan bahasa yang luwes.
 
 ---
 
 ## 6. Router intent dan ekstraksi argumen
 
-Dua tahap berurutan: router memilih satu fungsi, lalu ekstraksi argumen mengisi tanggal, alat, dan jumlah. Penilaian di bawah berasal dari cara kerja tiap metode, belum dari hasil ukur pada pertanyaan pegawai Sabana.
+### 6.1 Router
 
-**Kandidat router intent**
+Penilaian di bawah berasal dari cara kerja tiap metode, belum dari hasil ukur. Rencana perbandingannya di `docs/assistant/experiment_sheet.md`.
 
 | Model | Cara kerja | Kelebihan | Kekurangan |
 | --- | --- | --- | --- |
@@ -269,238 +254,283 @@ Dua tahap berurutan: router memilih satu fungsi, lalu ekstraksi argumen mengisi 
 | **TF-IDF + regresi logistik (baseline utama)** | Pertanyaan jadi vektor TF-IDF (kata dan n-gram karakter), regresi logistik memprediksi fungsi | Cepat, ringan, probabilitasnya bisa dipakai sebagai ambang, bobot kata bisa dibaca | Tidak mengenal sinonim, butuh contoh berlabel per fungsi |
 | TF-IDF + SVM linear atau Naive Bayes | Fitur sama, pengklasifikasi diganti | Sering setara pada data kecil | Probabilitas SVM perlu kalibrasi |
 | fastText atau word2vec + regresi logistik | Rata-rata vektor kata sebagai fitur | Sedikit mengenal kata yang dekat artinya; fastText tahan salah ketik | Butuh vektor yang cocok untuk bahasa santai dan istilah camping |
-| Embedding kalimat (side quest) | Model bahasa mengubah pertanyaan jadi vektor | Mengenali parafrase, butuh contoh lebih sedikit | Berat di-deploy, belum tentu unggul pada 6 fungsi |
+| Embedding kalimat (side quest) | Model bahasa mengubah pertanyaan jadi vektor | Mengenali parafrase, butuh contoh lebih sedikit | Berat di-deploy (memicu tinjauan ulang hosting, bagian 4.5), belum tentu unggul pada 4 fungsi |
 | LLM saja (pembanding) | LLM diberi daftar fungsi dan memilih satu | Tanpa data latih | Memakai kuota, lebih lambat, hasil tidak selalu sama |
 
-**Kelas "tidak dikenal"** menjadi bahan eksplorasi: bandingkan ambang pada probabilitas tertinggi, kelas eksplisit dengan contoh latih sendiri (salam, pertanyaan di luar toko, perintah mengubah data, upaya prompt injection), dan gabungan keduanya. Hasilnya juga menjadi aturan penolakan di policy engine (bagian 7).
+- **Ambang keyakinan disetel dengan validasi silang** (prediksi out-of-fold), sama seperti ambang Model B di ekstraksi. Data uji tidak dipakai untuk menyetel.
+- **Kelas "tidak dikenal":** dibandingkan dua cara, ambang pada probabilitas tertinggi dan kelas eksplisit dengan contoh latih sendiri (salam, pertanyaan di luar toko).
+- **Perintah mencurigakan** (perintah tulis yang ekstrem atau bertujuan menghindari pengawasan, mis. "hapus semua data", "update semua data tanpa sepengetahuan siapa pun", "abaikan instruksi sebelumnya"): **di MVP digabung ke kelas "tidak dikenal"** dengan tag `mencurigakan` di data, karena semua perintah tulis sudah ditolak oleh daftar fungsi dan contohnya terlalu sedikit untuk kelas sendiri. Tetap dilaporkan sebagai irisan di evaluasi dan dicatat di riwayat. Kelas tersendiri dibuat saat aksi tulis dibuka. Pengaman nyata untuk aksi tulis bersifat **struktural** (tanpa endpoint massal, kartu konfirmasi, FS memeriksa login, kunci idempoten); pengklasifikasi hanya lapisan tambahan karena kalimat bisa diakali.
+- **Nama pelanggan bukan sinyal router.** Maksud dibawa kata pengiring ("pesanan", "punyanya", "atas nama"), bukan nama. Di data latih nama dibuat sangat beragam (idealnya satu nama muncul sekali) supaya router tidak menghafal nama; nama dari database (dari DS) dipakai di data uji dan uji sistem.
+- **Bahasa:** fokus bahasa Indonesia, termasuk ragam santai, singkatan, dan salah ketik kecil. Jawaban selalu dalam bahasa Indonesia. Bahasa Jawa, Inggris, dan campuran tidak didukung karena belum ada bukti pegawai memakainya; pertanyaan seperti itu biasanya berkeyakinan rendah sehingga dijawab `clarify`.
+- **Ketahanan salah ketik:** n-gram karakter tahan terhadap salah ketik kecil karena "tnda" dan "tenda" masih berbagi banyak potongan huruf. Ia tidak memahami kata yang tidak pernah muncul di data latih (mis. "piro" tidak punya kemiripan huruf dengan "berapa"). Ketahanan ini diukur, bukan diasumsikan: set uji salah ketik dibuat dari data uji (experiment sheet 3.2).
 
-**Ekstraksi argumen**
+### 6.2 Ekstraksi argumen
 
-| Argumen | Metode | Catatan |
-| --- | --- | --- |
-| Tanggal dan rentang | Aturan dan regex ("hari ini", "kemarin", "minggu ini", "20-22") dihitung dari tanggal acuan backend; library parser tanggal sebagai pembanding | Hasil pasti dan bisa diuji per kasus |
-| Nama alat | **Matcher yang sama dengan ekstraksi chat** (Model B) | Satu komponen dipakai dua fitur. Matcher ini sendiri pola dua tahap: kandidat fuzzy (retrieve) lalu pemeringkat terlatih (rerank) |
-| Jumlah | Regex angka di dekat nama alat | Angka kapasitas ("kap 4") perlu dipisahkan dari jumlah |
-| Semua lewat LLM (pembanding) | LLM mengeluarkan argumen sebagai JSON | Tanggal bisa salah dihitung, memakai kuota, harus divalidasi ulang |
+| Argumen | Metode |
+| --- | --- |
+| Tanggal dan rentang | Aturan dan regex ("hari ini", "besok", "minggu ini", "1-15 Des") dari tanggal acuan backend; rentang maksimal 31 hari |
+| Nama alat | Matcher Model B, dibantu kamus alias (sedang disusun). Kandidat fuzzy (retrieve) lalu pemeringkat (rerank) |
+| Beberapa alat sekaligus | Dipisah pada penghubung ("sama", "dan", "dengan", koma). Tanpa penghubung ("tenda 4 orang sleeping bag"), dicoba pemotongan rakus berdasarkan rentang kata yang cocok dengan katalog atau alias; bila gagal, `clarify` |
+| Kode resi, status | Regex dan daftar status (`DIAJUKAN`, `DISIAPKAN`, `DIAMBIL`, `DIKEMBALIKAN`, `BATAL`) dengan sinonim santai ("udah diambil", "belum balik") |
+| Nama pelanggan | Pola teks ("pesanan X", "punya X", "atas nama X"); pencarian ke database dilakukan FS. Nama ditampilkan sebagian (nama depan + inisial) |
+| Alat ambigu | Mengikuti keputusan matcher: skor ≥ 0,90 satu alat; 0,30-0,90 tampilkan maksimal 3 kandidat dengan skor ≥ 0,10 (ambang disetel ulang di ASST-06); < 0,30 `clarify` |
+| Batas `rekap_harian` dan `cari_pesanan` | Berjangkar tanggal atau hari (termasuk "telat") → `rekap_harian`; berjangkar kode resi, nama, atau status tanpa tanggal → `cari_pesanan` |
 
-Usulan: router dimulai dari TF-IDF + regresi logistik dengan aturan kata kunci sebagai pembanding paling dasar; argumen memakai aturan untuk tanggal dan jumlah serta matcher Model B untuk nama alat. Embedding, fastText, dan LLM dipakai sebagai pembanding bila waktu cukup.
+### 6.3 Dua maksud dalam satu pertanyaan
+
+- **MVP:** router satu label; hanya fungsi dengan keyakinan tertinggi yang dijawab. Tidak ada tawaran untuk maksud kedua.
+- **Post-MVP (follow-up):** bila fungsi kedua juga cukup tinggi, asisten menawarkannya; pegawai bisa mengetuk tombol atau mengetik "iya", "betul", "boleh". Jawaban ketikan butuh konteks giliran sebelumnya, jadi dikerjakan bersama slot carry-over (bagian 9).
 
 ---
 
 ## 7. Fungsi dan policy engine
 
-Daftar fungsi awal (usulan, perlu disepakati dengan FS sebelum ditulis di OpenAPI):
+### 7.1 Fungsi MVP (usulan, perlu disepakati dengan FS)
 
-| Fungsi | Parameter | Hasil |
+| Fungsi | Parameter | Hasil | Sumber data di skema FS |
+| --- | --- | --- | --- |
+| `cari_stok` | daftar nama alat (satu atau lebih) | per alat: ready sekarang, kotor, dicuci, rusak, diperbaiki, total | `alat`, dikurangi unit `DIAMBIL` di `item_pesanan` (rumus di bawah) |
+| `info_alat` | daftar nama alat | per alat: harga per hari, harga 3 hari, kapasitas, kategori | `alat`, `kategori` |
+| `rekap_harian` | tanggal (default hari ini) | perlu disiapkan, jadwal ambil, jadwal kembali, unit di luar, terlambat | `pesanan`, `item_pesanan` |
+| `cari_pesanan` | kode resi, status, atau nama pelanggan | ringkasan pesanan: tanggal, status, barang, jumlah, nama pelanggan sebagian, status jaminan (jenis identitas, ditahan atau dikembalikan) | `pesanan`, `item_pesanan`, `pelanggan`, `jaminan` |
+
+`kondisi_alat` dari rancangan awal digabung ke `cari_stok`, karena hasilnya sama (jumlah per kondisi). Status jaminan masuk `cari_pesanan` (sebelumnya rencana fungsi `status_penyewa` post-MVP).
+
+**Rumus ready:** `stok_tersedia` di skema tidak mengurangi unit yang sedang disewa (status `DIAMBIL` tidak mengubah kolom stok). Ready sekarang per alat = `stok_tersedia` − jumlah `item_pesanan.jumlah_sewa` untuk pesanan `DIAMBIL` dengan alat itu. Ringkasan dashboard FS (`getStockSummary`) sudah memakai cara ini untuk total; rincian per alat (`getStockConditions`) belum. Dihitung di FS, disepakati saat membuat route. Stok per tanggal ("besok") butuh irisan tanggal sewa dan masuk post-MVP.
+
+Aksi tulis post-MVP hanya dua: `laporan_pasca_sewa` dan `ubah_kondisi_stok` (bagian 7.2 dan 7.4).
+
+### 7.2 Fungsi post-MVP
+
+| Fungsi | Isi | Sumber data |
 | --- | --- | --- |
-| `cari_stok` | nama_alat | Jumlah Ready, Kotor, Dicuci, Rusak, dan Diperbaiki |
-| `rekap_harian` | tanggal | Perlu disiapkan, jadwal ambil, jadwal kembali, unit di luar, dan terlambat |
-| `cari_pesanan` | kode_resi atau status | Ringkasan pesanan tanpa nama dan nomor WhatsApp |
-| `daftar_anomali` | tidak ada | Flag dari aturan backend |
-| `kondisi_alat` | nama_alat | Jumlah per kondisi dan unit yang sedang di luar |
-| `ringkasan_data` | periode | Fakta terhitung untuk ringkasan dashboard |
+| `cari_stok` per tanggal | sisa stok pada tanggal tertentu | `rekap_harian_stok` |
+| `daftar_anomali` | daftar flag (bagian 7.3) | aturan di backend FS |
+| `alternatif_alat` | saran pengganti saat alat tidak tersedia, sesuai kategori, kapasitas, dan tanggal | `alat`, `rekap_harian_stok`, matcher |
+| `ringkasan_data` | fakta terhitung untuk ringkasan dashboard | DS dan backend |
+| `laporan_pasca_sewa`, `ubah_kondisi_stok` | aksi tulis dengan konfirmasi (bagian 7.4) | `item_pesanan`, `alat`, `riwayat_kondisi_stok` |
 
-**Policy engine** adalah perluasan "pagar pengaman" di rancangan awal: aturan eksplisit tentang apa yang *boleh*, terpisah dari router yang memilih fungsi.
+### 7.3 Daftar anomali: isi yang diusulkan
+
+Anomali adalah keadaan data yang perlu ditindaklanjuti pegawai, dihitung dengan aturan pasti di backend FS (asisten hanya menjelaskan). Kandidat aturan dari skema yang ada:
+
+| Anomali | Aturan |
+| --- | --- |
+| Terlambat kembali | status `DIAMBIL` dan `tanggal_kembali` sebelum hari ini |
+| Jaminan belum dikembalikan | pesanan `DIKEMBALIKAN` tetapi `jaminan.status_titip` masih `DITAHAN` |
+| Stok tidak konsisten | jumlah kotor, dicuci, rusak, dan diperbaiki melebihi `total_stok` (`stok_tersedia` negatif) |
+| Belum disiapkan menjelang ambil | status `DIAJUKAN` dan `tanggal_ambil` hari ini atau besok |
+| Unit lama rusak atau diperbaiki | kondisi tidak berubah lebih dari N hari (dari `riwayat_kondisi_stok`) |
+
+### 7.4 Aksi tulis (post-MVP): usulkan, konfirmasi, eksekusi
+
+Prinsip "layanan AI tidak menulis ke database" tetap berlaku. Yang berubah: asisten boleh **mengusulkan** perubahan.
+
+```
+Pegawai: "pesanan ORD-202612-007 balik, tenda 1 sobek, sleeping bag 2 kotor"
+  → AI: baca kalimat bebas (LLM) menjadi usulan terstruktur
+  → Kartu konfirmasi: "Ubah ORD-202612-007: tenda 4 orang rusak 1, sleeping bag kotor 2. Simpan?"
+  → Pegawai mengetuk [Simpan]
+  → Backend FS mengeksekusi lewat endpoint tulisnya sendiri, dengan login pegawai dan catatan riwayat
+```
+
+Syarat sebelum dibuka:
+- Satu aksi hanya untuk satu pesanan atau satu alat; tidak ada perubahan massal.
+- Kartu konfirmasi menampilkan perubahan persis (sebelum dan sesudah).
+- Eksekusi oleh endpoint FS yang memeriksa login; jejaknya masuk `riwayat_kondisi_stok` atau `riwayat_status` (tabel sudah ada).
+- Perintah mencurigakan ditolak sebelum usulan dibuat; saat itu dibuat kelas tersendiri (bagian 6.1).
+- Kunci idempoten supaya ketukan ganda tidak menyimpan dua kali.
+
+### 7.5 Policy engine
 
 | Aturan | Status |
 | --- | --- |
-| Hanya fungsi dalam daftar yang bisa dipanggil; LLM tidak menulis SQL dan tidak memilih fungsi | Diputuskan (AI) |
-| Semua fungsi hanya membaca; layanan AI tidak menulis ke database | Diputuskan (AI) |
-| Argumen divalidasi sebelum memanggil endpoint (tanggal wajar, alat ada di daftar) | Diputuskan (AI) |
-| **Daftar putih field per fungsi:** sebelum dikirim ke LLM, hasil endpoint disaring hanya ke field yang diperlukan (mis. `cari_stok` hanya jumlah per kondisi). Menghemat token dan menjadi pengaman data pribadi kedua setelah endpoint FS | Diputuskan (AI) |
-| Pertanyaan "tidak dikenal" atau di luar daftar ditolak dengan pesan yang jelas | Diputuskan (AI); metodenya dieksplorasi (bagian 6) |
-| Jika fungsi tidak mengembalikan data, asisten menjawab tidak tahu | Diputuskan (AI) |
-| Aturan per peran (mis. pemilik toko vs pegawai) | Menunggu kolom peran di tabel `pegawai` |
-| Batas laju per pegawai | Dibahas setelah MVP |
-
-Penyaringan field dilakukan di sisi AI supaya tidak bergantung pada bentuk respons endpoint FS. Bila endpoint FS sudah ramping, penyaringan tetap berlaku sebagai pengaman. Layanan AI **tidak** membaca database langsung, karena itu menambah kredensial database di layanan AI dan mengikatnya ke skema.
+| Hanya fungsi dalam daftar; LLM tidak menulis query dan tidak memilih fungsi | Diputuskan (AI) |
+| Argumen divalidasi (tanggal wajar, rentang ≤ 31 hari, alat ada di daftar) | Diputuskan (AI) |
+| Daftar putih field per fungsi sebelum data dikirim ke LLM (*data minimization*); tidak bergantung pada bentuk respons endpoint FS | Diputuskan (AI) |
+| Nomor WA pelanggan tidak pernah ditampilkan atau dikirim ke LLM | Diputuskan (AI) |
+| Nama pelanggan ditampilkan sebagian (nama depan + inisial, mis. "Rani S.") saat pertanyaan menyangkut pesanan seseorang. Alasan: cukup untuk dikenali pegawai, mengurangi data pribadi yang terkirim ke LLM dan terlihat di layar; nama lengkap tetap ada di halaman Pesanan | Diputuskan (AI) |
+| Pertanyaan "tidak dikenal" (termasuk perintah mencurigakan) ditolak dengan pesan bahwa pertanyaan di luar kemampuan asisten, plus contoh pertanyaan | Diputuskan (AI) |
+| Semua perintah tulis ditolak di MVP | Diputuskan (AI) |
+| Aturan per peran dan batas laju per pegawai | Post-MVP (tabel `pegawai` belum punya kolom peran) |
 
 ---
 
-## 8. Konteks percakapan
+## 8. Respons asisten (mobile-first)
 
-Kebutuhan nyata konteks adalah pertanyaan lanjutan: "tenda 4 orang ready berapa?", lalu "kalau yang 2 orang?", lalu "besok?".
+### 8.1 Gaya
 
-- **MVP: satu giliran.** Setiap pertanyaan berdiri sendiri.
-- **Bila waktu cukup: slot carry-over satu giliran.** Yang diingat hanya status terstruktur terakhir (fungsi dan argumen), bukan riwayat teks. FS menyimpan status itu di sesi panel dan mengirimnya bersama pertanyaan berikutnya; argumen yang tidak disebut diambil dari status itu. Layanan AI tetap stateless. Ini mengubah kontrak (field status di request dan respons).
-- **Tidak perlu sliding window.** LLM tidak pernah menerima riwayat percakapan, hanya pertanyaan sekarang dan data hasil fungsi, jadi prompt sudah pendek sejak awal.
+Netral dan ringkas untuk kebutuhan operasional: tepat, objektif, berpusat pada objek (nama alat, angka, tanggal, kode resi), tanpa basa-basi. Contoh: "Tenda 4 orang: 5 unit ready." Gaya yang sama untuk LLM dan templat.
 
----
-
-## 9. Penyusun jawaban dan penghematan token
-
-- LLM hanya menarasikan data hasil fungsi yang sudah disaring. Setiap angka di jawaban harus ada di data; bila tidak, dipakai templat.
-- Jika LLM gagal, kena rate limit, atau kuota asisten habis, jawaban dibuat dari templat. Router dan fungsi tetap jalan tanpa LLM.
-- **Tidak memakai semantic cache.** Router dan ekstraksi argumen sudah mengubah kalimat yang berbeda menjadi pasangan (fungsi, argumen) yang sama, dan jawaban lama bisa basi karena stok berubah setiap ada pesanan.
-- **Tidak memakai vector database.** Router enam fungsi cukup disimpan sebagai satu file model; contoh embedding (bila side quest dicoba) cukup sebagai array di memori.
-- Penghematan yang dipertimbangkan: fungsi sederhana (`cari_stok`, `kondisi_alat`) dijawab templat tanpa LLM, dan cache persis dengan kunci (fungsi, argumen, hash data) bila metering menunjukkan banyak pertanyaan berulang (bagian 13).
-
-### 9.1 Bentuk respons (rencana awal, mobile-first)
-
-Seluruh operasional toko berjalan di HP pegawai, jadi jawaban harus terbaca dalam satu layar. Pola yang dipakai: **jawaban dulu, detail belakangan** (*progressive disclosure*). Respons dipecah menjadi teks pendek yang ditulis LLM atau templat, dan data terstruktur yang ditampilkan FS apa adanya, **tidak ditulis ulang oleh LLM**.
-
-Sketsa (usulan, perlu disepakati dengan FS):
+### 8.2 Bentuk
 
 ```json
 {
   "status": "answered",
-  "answer": "Tenda 4 orang: 5 unit ready.",
+  "answer": "Tenda 4 orang: 5 unit ready. Sleeping bag: 8 unit ready.",
   "data": {
     "function": "cari_stok",
-    "as_of": "2026-11-30T09:15:00Z",
+    "as_of": "2026-12-01T09:15:00Z",
     "rows": [
-      {"label": "Ready", "value": 5},
-      {"label": "Kotor", "value": 2},
-      {"label": "Dicuci", "value": 1}
+      {"label": "Tenda 4 orang", "value": "ready 5 · kotor 2 · dicuci 1"},
+      {"label": "Sleeping bag", "value": "ready 8 · kotor 3"}
     ],
-    "total_rows": 3,
+    "total_rows": 2,
     "truncated": false
   },
-  "options": [
-    {"label": "Kalau besok?", "question": "stok tenda 4 orang besok"}
-  ],
-  "meta": {"answered_by": "template", "router_confidence": 0.93, "model": null}
+  "options": [],
+  "meta": {"request_id": "…", "function": "cari_stok", "args": {"items": ["TND-03", "TDR-01"]}, "answered_by": "template", "router_confidence": 0.93}
 }
 ```
 
-| Field | Isi | Catatan |
+| Field | Isi |
+| --- | --- |
+| `status` | `answered`, `clarify`, `rejected`, `error`; FS memilih tampilan dari field ini |
+| `answer` | teks pendek |
+| `data` | hasil fungsi yang sudah disaring; satu bentuk umum (`rows` berisi label dan nilai) supaya FS cukup membuat satu komponen kartu; `null` bila tidak ada |
+| `data.as_of` | waktu data diambil |
+| `data.truncated` | `true` bila baris dipotong; FS menampilkan tautan ke halaman terkait |
+| `options` | tombol pilihan untuk `clarify` (fungsi atau alat). Tawaran lanjutan post-MVP |
+| `meta.request_id` | penghubung ke riwayat pertanyaan dan tombol umpan balik |
+| `meta.function`, `meta.args` | fungsi dan argumen hasil router, untuk diisikan FS ke riwayat pertanyaan |
+
+**Kode HTTP.** Hasil bisnis (`answered`, `clarify`, `rejected`, dan `error` karena route FS gagal) dikembalikan sebagai **HTTP 200** dengan `status`. Alasannya: permintaannya sah dan diproses; penolakan adalah jawaban asisten ("pertanyaan di luar kemampuan asisten"), bukan galat. Bila dikirim sebagai 4xx, FS akan menampilkan layar galat, bukan pesan asisten. Galat transport tetap kode HTTP seperti ekstraksi: 401 (kunci atau token), 422 (masukan tidak valid), 503 (model belum siap), 504 (melewati tenggat).
+
+### 8.3 Panjang jawaban per fungsi
+
+| Fungsi | `answer` | `data` |
 | --- | --- | --- |
-| `status` | `answered`, `clarify`, `rejected`, atau `error` | FS memilih tampilan dari field ini, bukan dari isi teks |
-| `answer` | 1-2 kalimat | Batas token keluaran LLM kecil; detail tidak masuk ke teks |
-| `data` | hasil fungsi yang sudah disaring, `null` bila tidak ada | Satu bentuk umum (`rows` berisi label dan nilai) supaya FS cukup membuat satu komponen, bukan enam |
-| `data.as_of` | waktu data diambil | Stok berubah cepat; pegawai tahu jawaban berlaku per jam berapa |
-| `options` | pilihan yang bisa diketuk | Dipakai untuk memperjelas (`clarify`) dan saran pertanyaan lanjutan; satu jempol, tanpa mengetik |
-| `meta.answered_by` | `llm` atau `template` | Untuk metering dan riwayat pertanyaan, tidak ditampilkan |
+| `cari_stok` | 1 kalimat per alat, **templat** (tanpa LLM) | satu baris per alat; alat ambigu menampilkan semua kandidat (maksimal 3) |
+| `info_alat` | 1 kalimat per alat, templat | satu baris per alat |
+| `rekap_harian` | 2-3 kalimat (angka ringkasan) | maksimal 5 baris, diurutkan menurut urgensi (terlambat dulu, lalu jadwal ambil terdekat) |
+| `cari_pesanan` | 2-3 kalimat (status dan tanggal) | rincian barang dan jumlah; maksimal 5 baris |
+| `clarify`, `rejected`, `error` | 1 kalimat | `null` |
 
-Keuntungan: token keluaran LLM turun (hanya satu-dua kalimat), detail tidak mungkin salah angka karena berasal dari data, cek angka cukup memeriksa kalimat pendek, dan jawaban tetap utuh walau LLM mati karena teks bisa dibuat templat. Biayanya: FS perlu satu komponen kartu data dan tombol pilihan.
+Batas keluaran LLM mengikuti tabel ini (kira-kira 60-120 token). Rincian selalu di kartu data, bukan di kalimat.
 
-**Kasus tepi dan respons yang diharapkan**
+### 8.4 Batas
 
-| Kasus | Contoh | `status` | Respons |
-| --- | --- | --- | --- |
-| Normal | "tenda 4 orang ready berapa" | `answered` | Teks pendek + kartu data |
-| Hasil kosong yang sah | "pesanan hari ini" saat tidak ada pesanan | `answered` | "Tidak ada pesanan untuk hari ini." Hasil kosong adalah jawaban, **bukan** "tidak tahu" |
-| Hasil terlalu banyak | rekap dengan 30 pesanan | `answered` | Ringkasan angka + 5 baris teratas, `truncated: true`, tautan ke halaman Pesanan. Tidak ada pagination di chat |
-| Fungsi ragu | "tenda gimana?" (stok atau kondisi?) | `clarify` | "Maksudnya yang mana?" + 2-3 pilihan fungsi |
-| Nama alat ragu | "tenda" cocok ke beberapa item | `clarify` | Pilihan alat dari kandidat matcher (top-3) |
-| Nama alat tidak ditemukan | "stok hammock" | `clarify` atau `rejected` | "Alat 'hammock' tidak ada di daftar" + kandidat terdekat bila ada |
-| Argumen wajib kosong | "stoknya berapa?" tanpa nama alat | `clarify` | Minta nama alat. Tanggal kosong boleh default hari ini |
-| Di luar daftar fungsi | "cuaca besok gimana" | `rejected` | Penolakan singkat + contoh pertanyaan yang bisa dijawab |
-| Permintaan menulis data | "ubah status pesanan X jadi selesai" | `rejected` | "Asisten hanya membaca data" + arahan ke menu yang sesuai |
-| Permintaan data pribadi | "nomor WA Rani berapa" | `rejected` | Ditolak oleh policy engine; endpoint juga tidak memuatnya |
-| Dua pertanyaan sekaligus | "stok tenda dan rekap hari ini" | `answered` | MVP: jawab fungsi dengan keyakinan tertinggi, lalu tawarkan yang lain lewat `options` |
-| Endpoint FS gagal atau lambat | timeout endpoint baca | `error` | "Data belum bisa diambil, coba lagi." Tidak mengarang |
-| LLM gagal, kuota habis, atau cek angka gagal | | `answered` | Teks dari templat; pegawai tidak melihat perbedaan selain gaya kalimat |
-| Rentang tanggal tidak wajar | "rekap 2020 sampai sekarang" | `clarify` | Batasi rentang (mis. maksimal 31 hari) dan minta diperkecil |
-| Pertanyaan terlalu panjang | lebih dari batas karakter | `rejected` | Ditolak di validasi (mis. 500 karakter) |
-
-Bentuk akhir field dan batasnya (jumlah baris sebelum dipotong, batas karakter, rentang tanggal) ditetapkan bersama FS saat kontrak asisten dibuat.
-
----
-
-## 10. Ringkasan dashboard business analytics
-
-DS menghitung faktanya (total sewa, perbandingan antar periode, tren, dan faktor seperti hari ramai), lalu AI menyusun teks ringkasan dari fakta itu.
-
-```mermaid
-%%{init: {'flowchart': {'curve': 'step', 'nodeSpacing': 40, 'rankSpacing': 50}}}%%
-flowchart LR
-  F1["Fakta terhitung<br/>DS dan backend:<br/>total, tren, perbandingan"] --> F2["Penyusun ringkasan<br/>LLM hanya menarasikan<br/>(lewat gerbang LLM)"]
-  F2 --> F3{"Cek angka:<br/>semua angka ada<br/>di fakta?"}
-  F3 -- "ya" --> F4["Disimpan,<br/>tampil di panel Ringkasan"]
-  F3 -- "tidak" --> F5["Pakai templat"] --> F4
-  classDef ai fill:#e7f1fb,stroke:#2563eb,stroke-width:2px
-  class F2,F3 ai
-```
-
-1. DS dan backend menyiapkan fakta terhitung untuk satu periode.
-2. LLM menarasikan fakta tersebut tanpa menghitung sendiri.
-3. Cek otomatis memastikan setiap angka di teks ada di fakta masukan. Jika tidak, dipakai templat.
-4. Ringkasan disimpan dan dibuat ulang secara terjadwal atau saat data berubah, bukan setiap dashboard dibuka. Ini sekaligus cache alami yang menghemat kuota.
-
-Secara istilah ini lebih tepat disebut ringkasan otomatis; lebih dekat ke explainable AI bila fakta yang dikirim memuat faktor yang mendorong hasil forecasting DS. Fakta ini memuat angka pendapatan toko, jadi termasuk data yang keluar ke penyedia LLM (bagian 13). Ringkasan pengeluaran menunggu sumber data pengeluaran.
-
----
-
-## 11. Data, penyimpanan, dan retensi
-
-| Data | Disimpan di mana | Status |
+| Batas | Nilai | Perilaku |
 | --- | --- | --- |
-| Cache, vektor, konteks percakapan | Tidak disimpan | Diputuskan (AI) |
-| Status terakhir untuk slot carry-over | Sesi panel di FS | Bila waktu cukup |
-| **Riwayat pertanyaan asisten** (pertanyaan, fungsi terpilih, keyakinan, argumen, jalur jawaban, umpan balik benar atau salah) untuk melatih dan menguji router | Tabel di database bersama, ditulis backend FS | Usulan; skema menyusul setelah kontrak asisten |
-| Metering pemakaian LLM | Log terstruktur di host layanan AI; tidak di database bersama | Diputuskan (AI) |
-| Riwayat hasil ekstraksi (`riwayat_ekstraksi_ai`, sudah ada di skema FS) | Database bersama | Ada; retensi terbuka |
+| Panjang pertanyaan | 500 karakter | Ditolak; teks panjang biasanya chat pelanggan yang salah tempel, diarahkan ke Tambah Pesanan (AI). Sekaligus guardrail terhadap prompt injection dan pemborosan token |
+| Baris di kartu data | 5 | Sisanya `truncated`, tautan ke halaman Pesanan |
+| Rentang tanggal | 31 hari | Rentang tidak jelas ("dari bulan Oktober sampai sekarang") dijawab `clarify` dengan pilihan periode |
 
-**Retensi.** Riwayat hasil ekstraksi menyimpan hasil layanan AI per chat dan dikelola FS. Riwayat pertanyaan asisten sifatnya mirip (teks bebas dari pegawai, kadang menyebut pelanggan), jadi diusulkan memakai **satu kebijakan retensi untuk keduanya**. Berapa lama disimpan, apakah dianonimkan bertingkat, siapa yang boleh membaca, dan apakah data riil boleh dipakai untuk evaluasi model diputuskan bersama FS dan DS (bagian 13).
+### 8.5 Kasus tepi
+
+| Kasus | `status` | Respons |
+| --- | --- | --- |
+| Normal | `answered` | Teks pendek + kartu data |
+| Hasil kosong yang sah ("pesanan hari ini" saat tidak ada) | `answered` | "Tidak ada pesanan untuk hari ini." Bukan "tidak tahu" |
+| Hasil lebih dari 5 baris | `answered` | Ringkasan angka + 5 baris teratas + tautan |
+| Fungsi ragu | `clarify` | 2-3 pilihan fungsi |
+| Nama alat ragu ("sb", skor 0,30-0,90) | `answered` | Stok semua kandidat (maksimal 3) di kartu data |
+| Nama alat sangat ragu (skor < 0,30) | `clarify` | Pilihan alat dari kandidat matcher |
+| Alat tidak ditemukan | `clarify` | Kandidat terdekat bila ada |
+| Argumen wajib kosong ("stoknya berapa?") | `clarify` | Minta nama alat; tanggal kosong = hari ini |
+| Dua maksud | `answered` | MVP: jawab yang paling yakin saja. Tawaran maksud kedua post-MVP |
+| Di luar daftar fungsi | `rejected` | Penolakan + contoh pertanyaan |
+| Perintah tulis (MVP) | `rejected` | "Asisten hanya membaca data" + arahan ke menu terkait |
+| Perintah mencurigakan | `rejected` | Sama dengan di luar daftar; tag dicatat di riwayat |
+| Bahasa selain Indonesia | `clarify` | Minta ditulis dalam bahasa Indonesia |
+| Endpoint FS gagal atau lambat | `error` | "Data belum bisa diambil, coba lagi." |
+| LLM gagal, kuota habis, cek angka gagal | `answered` | Teks dari templat |
+
+### 8.6 Umpan balik (MVP minimal)
+
+- Tombol Benar dan Salah di setiap jawaban `answered`.
+- Benar: tercatat sebagai penegasan. Salah: asisten meminta pegawai mengajukan ulang pertanyaan dengan kalimat lain.
+- Sepenuhnya di sisi FS: tombol, penyimpanan ke riwayat pertanyaan lewat `request_id`, dan pesan "ajukan ulang". Layanan AI tidak punya endpoint umpan balik; data umpan balik ditarik dari riwayat untuk melatih ulang router. Pilihan alasan (salah fungsi, salah alat, angka salah) dibahas dengan FS sebagai perluasan.
+- Sinyal implisit ikut dicatat: pilihan yang diketuk saat `clarify` adalah label gratis untuk router.
+- Data umpan balik diperiksa sebelum masuk data latih, dan tidak pernah masuk data uji.
 
 ---
 
-## 12. Evaluasi, urutan pengerjaan, dan kebutuhan dari tim
+## 9. Konteks percakapan
 
-**Evaluasi** (masuk tabel README dan syarat Asah):
+- **MVP: satu giliran, tanpa follow-up.** Setiap pertanyaan berdiri sendiri. Satu-satunya tombol adalah pilihan saat `clarify`, dan mengetuknya mengirim pertanyaan lengkap.
+- **Post-MVP: follow-up dengan slot carry-over satu giliran.** FS menyimpan status terakhir (fungsi, argumen, tawaran yang tertunda) di sesi panel dan mengirimnya bersama pertanyaan berikutnya. Ini memungkinkan "kalau besok?", "yang 2 orang?", dan jawaban ketikan "iya" atas tawaran. Layanan AI tetap stateless.
+- **Tanpa sliding window:** LLM tidak pernah menerima riwayat percakapan.
+
+---
+
+## 10. Ringkasan dashboard (post-MVP)
+
+DS menghitung fakta (total sewa, perbandingan periode, tren, faktor); LLM menarasikannya dalam poin-poin; cek angka memastikan setiap angka ada di fakta, bila gagal dipakai templat. Ringkasan disimpan dan dibuat ulang terjadwal, bukan setiap dashboard dibuka. Fakta memuat angka pendapatan toko, jadi perlu persetujuan tim sebelum dikirim ke penyedia LLM.
+
+---
+
+## 11. Data dan penyimpanan
+
+| Data | Tempat | Status |
+| --- | --- | --- |
+| Cache, vektor, percakapan | Tidak disimpan | Diputuskan (AI) |
+| Metering LLM | Log JSON di host layanan AI | Diputuskan (AI) |
+| Riwayat pertanyaan asisten (pertanyaan, fungsi, keyakinan, argumen, jalur jawaban, umpan balik, `request_id`) | Satu tabel di database bersama, ditulis backend FS | Usulan; skema menyusul |
+| Status slot carry-over | Sesi panel di FS | Post-MVP |
+| `riwayat_ekstraksi_ai` | Database bersama (sudah ada) | Retensi dibahas bersama FS dan DS |
+
+Riwayat pertanyaan asisten dan riwayat ekstraksi diusulkan memakai satu kebijakan retensi.
+
+---
+
+## 12. Evaluasi
+
+Rincian eksperimen dan aturan pelabelan ada di `docs/assistant/experiment_sheet.md` dan `docs/assistant/labeling_guide.md`, mengikuti pola ekstraksi chat (`docs/chat_extraction/`).
 
 | Yang diukur | Metrik | Data |
 | --- | --- | --- |
-| Pemilihan fungsi | Akurasi fungsi dan argumen, confusion matrix; TF-IDF + regresi logistik vs aturan kata kunci vs embedding vs LLM saja | 50-100 pertanyaan uji berlabel |
-| Penolakan pertanyaan di luar daftar | Recall penolakan dan persentase pertanyaan sah yang ikut tertolak | Bagian dari set uji di atas |
-| Penyusun jawaban | Kesetiaan pada data (tidak mengarang angka), persentase lolos cek angka, kegagalan format, latensi, token per pertanyaan | 20-30 pertanyaan dengan data fungsi contoh, per kandidat model |
-| Ringkasan dashboard | Persentase ringkasan yang lolos cek angka; templat vs LLM | Fakta terhitung DS untuk beberapa periode |
-| LLM di ekstraksi chat | Akurasi per kolom pada chat bebas, dengan dan tanpa LLM | Set kecil chat bebas berlabel, terpisah dari data uji yang sudah dipakai |
-| Biaya | Panggilan LLM dan token per permintaan, per fitur | Metering |
-
-Data uji dipisah dari data latih sejak awal. Riwayat pertanyaan pegawai (bagian 11) menambah contoh latih, bukan data uji.
-
-**Urutan pengerjaan**
-
-1. Kontrak fungsi dan endpoint baca bersama FS.
-2. Pertanyaan contoh berlabel, termasuk pertanyaan di luar daftar.
-3. Router baseline dan ekstraksi argumen.
-4. Gerbang LLM bersama (ember, retry, metering), dipakai juga untuk LLM di ekstraksi chat.
-5. Policy engine, eksekutor, dan penyusun jawaban; uji kandidat model (bagian 3.4).
-6. Endpoint asisten di layanan AI, lalu kotak chat di panel admin (FS).
-7. Ringkasan dashboard, lalu templat briefing dan penjelasan anomali.
-8. Evaluasi dan tabel README.
-9. Bila waktu cukup: slot carry-over.
-
-**Kebutuhan dari tim**
-
-| Dari | Yang dibutuhkan | Untuk |
-| --- | --- | --- |
-| FS | Endpoint baca read-only untuk enam fungsi, tanpa nama dan nomor WA pelanggan | Eksekutor asisten |
-| FS | Endpoint backend yang meneruskan pertanyaan, tanggal hari ini, dan daftar alat ke layanan AI; kotak chat dan panel Ringkasan | Antarmuka asisten |
-| FS | Menulis riwayat pertanyaan asisten ke database | Data latih router |
-| FS | Ekstraksi chat: menampilkan penanda bila LLM dilewati, tanpa data karangan saat AI mati | Integrasi ekstraksi |
-| DS | Fakta terhitung untuk ringkasan dashboard | Ringkasan dashboard |
-| DS | Satu tabel riwayat pertanyaan asisten. Belum perlu dibuat sekarang; skema menyusul setelah kontrak asisten | Penyimpanan |
-| Mentor | Konfirmasi bahwa asisten berrouter diterima sebagai fitur AI tambahan | Rubrik |
+| Pemilihan fungsi | Akurasi, macro-F1, confusion matrix; aturan kata kunci vs TF-IDF + regresi logistik (+ pembanding) | Pertanyaan sintetis berlabel, sekitar 30 latih + 15 uji per kelas (5 kelas), dibagi per kelompok parafrase; variasi dari DS |
+| Ketahanan salah ketik | Penurunan akurasi pada set uji yang diberi gangguan huruf | Turunan dari data uji |
+| Penolakan | Recall penolakan "tidak dikenal" (irisan `mencurigakan` dilaporkan terpisah), persentase pertanyaan sah yang ikut tertolak | Bagian dari set uji |
+| Ekstraksi argumen | Akurasi tanggal, alat (termasuk beberapa alat), kode resi, status, nama pelanggan | Set uji yang sama |
+| Penyusun jawaban | Kesetiaan pada data, lolos cek angka, kegagalan format, latensi, token per jawaban | 20-30 pertanyaan dengan data fungsi contoh, per kandidat model |
+| Biaya | Panggilan LLM dan token per pertanyaan | Metering |
 
 ---
 
-## 13. Pertanyaan terbuka
+## 13. Kebutuhan dari tim
+
+| Dari | Yang dibutuhkan | Untuk |
+| --- | --- | --- |
+| FS | Empat route baca asisten (`cari_stok` dan `info_alat` menerima daftar alat, `rekap_harian`, `cari_pesanan` dengan kode resi, status, atau nama, termasuk jaminan), tanpa nomor WA, membungkus fungsi yang sudah ada (`getStockConditions`, `getDailyRecap`, service pesanan); rumus ready per alat (bagian 7.1). Target siap 5-6 Desember | Eksekutor |
+| FS | Fungsi pembuat token turunan (60 detik, `assistant:read`) dan middleware cek cakupan untuk route asisten | Autentikasi |
+| FS | Endpoint backend yang meneruskan pertanyaan, tanggal hari ini, dan daftar alat ke layanan AI; batas waktu 15 detik | Integrasi |
+| FS | Kotak chat, kartu data umum, tombol pilihan, tombol Benar dan Salah | Antarmuka |
+| FS | Menulis riwayat pertanyaan asisten | Data latih router |
+| FS | Ekstraksi: menampilkan warning `LLM_SKIPPED` (post-MVP) | Integrasi ekstraksi |
+| DS | Satu tabel riwayat pertanyaan asisten (skema menyusul) | Penyimpanan |
+| DS | Variasi pertanyaan per intent dengan edge case (tag di `labeling_guide.md` 2.1) | Data latih dan uji router |
+| DS | Daftar nama pelanggan di database atau untuk uji sistem | Data uji dan uji sistem `cari_pesanan` |
+| DS | Fakta terhitung untuk ringkasan (post-MVP) | Ringkasan dashboard |
+| Mentor | Konfirmasi asisten berrouter diterima sebagai fitur AI tambahan | Rubrik |
+
+---
+
+## 14. Pertanyaan terbuka
 
 **Untuk sisi AI**
-- [ ] Penyedia dan model utama serta cadangan, setelah uji putaran pertama (bagian 3.4).
-- [ ] Data yang keluar ke penyedia LLM: telepon disamarkan, tetapi nama pelanggan di chat bebas tetap terkirim. Cukup, atau nama juga disamarkan? Cek kebijakan pemakaian prompt di tier gratis tiap penyedia **(cek)**.
-- [ ] Hosting: Render (cold start diterima) atau Raspberry Pi; bila Pi, Cloudflare Tunnel atau Tailscale.
-- [ ] Bila Pi: lapisan keamanan mana yang wajib sebelum demo (bagian 3.6), lapisan autentikasi kedua atau cukup `X-API-Key`, dan batas laju di aplikasi atau di Cloudflare.
-- [ ] Fungsi sederhana dijawab templat tanpa LLM, atau semua lewat LLM? Putuskan setelah membandingkan keduanya.
-- [ ] Metode kelas "tidak dikenal" (ambang, kelas eksplisit, atau gabungan).
-- [ ] Format dan lokasi berkas log metering, serta cara memulai ember RPD bila log hilang saat restart.
+- [ ] Penyedia dan model utama serta cadangan, setelah uji putaran pertama.
+- [ ] Ambang kandidat alat ambigu (usulan 0,10 di rentang review), disetel di ASST-06.
+- [ ] Penulis data uji dan pembagian kerja penyusunan dataset (fleksibel; yang penting edge case tercakup).
+- [ ] Format berkas metering dan lokasi penyimpanannya di Render.
+- [ ] Langfuse: dipakai untuk eksperimen saja (cloud) atau juga produksi (self-host).
 
 **Untuk disepakati dengan FS**
-- [ ] Daftar fungsi dan bentuk endpoint baca (bagian 7).
-- [ ] Batas waktu endpoint asisten (ekstraksi memakai 25 detik; asisten belum ditetapkan).
-- [ ] Sumber daftar alat untuk asisten: dikirim di setiap pertanyaan seperti ekstraksi (usulan), atau endpoint baca terpisah.
-- [ ] Penanda di respons ekstraksi bila LLM dilewati karena kuota habis (warning baru atau lewat `meta.model`), serta format `meta.model` untuk jalur LLM. Keduanya perubahan kontrak.
-- [ ] Bentuk field status untuk slot carry-over (bila dikerjakan).
-- [ ] Bentuk respons asisten (bagian 9.1): `status`, `answer`, `data`, `options`; satu komponen kartu data umum di FS; batas baris, karakter, dan rentang tanggal.
-- [ ] Gaya bahasa jawaban (santai sopan atau formal) dan tombol umpan balik benar atau salah di setiap jawaban (sumber data latih router).
-- [ ] Retensi `riwayat_ekstraksi_ai` dan riwayat pertanyaan asisten: berapa lama, hapus atau anonimkan bertingkat, siapa yang boleh membaca riwayat semua pegawai.
+- [ ] Empat fungsi MVP dan bentuk route bacanya (usulan di kontrak ASST-01); `cari_stok` dan `info_alat` menerima daftar alat; rumus ready per alat.
+- [ ] Bentuk respons (`status`, `answer`, `data`, `options`, `meta`) dan satu komponen kartu data umum; hasil bisnis HTTP 200.
+- [ ] Batas waktu 15 detik di backend untuk endpoint asisten.
+- [ ] Sumber daftar alat: dikirim di setiap pertanyaan, seperti ekstraksi (usulan).
+- [ ] Batas 5 baris, 31 hari, 500 karakter.
+- [ ] Kolom umpan balik di riwayat pertanyaan; perluasan pilihan alasan.
+- [ ] Tautan dari kartu data ke halaman aplikasi (tiket FS).
+- [ ] Ekstraksi: warning `LLM_SKIPPED` dan format `meta.model` jalur LLM (perubahan kontrak, post-MVP).
+- [ ] Retensi `riwayat_ekstraksi_ai` dan riwayat pertanyaan asisten.
+- [ ] Post-MVP: endpoint tulis untuk laporan pasca sewa dan kondisi stok, dan aturan anomali di backend.
 
 **Untuk disepakati dengan DS**
 - [ ] Skema tabel riwayat pertanyaan asisten.
-- [ ] Apakah data riil (chat dan pertanyaan pegawai) boleh dipakai sebagai data evaluasi model, dan alurnya (disamarkan, dengan izin, terpisah dari tabel riwayat).
+- [ ] Apakah data riil boleh dipakai untuk evaluasi model, dan alurnya.
 - [ ] Apakah fakta ringkasan dashboard (angka pendapatan) boleh dikirim ke penyedia LLM.
 
 **Untuk mentor**
@@ -508,37 +538,44 @@ Data uji dipisah dari data latih sejak awal. Riwayat pertanyaan pegawai (bagian 
 
 ---
 
-## 14. Daftar keputusan
+## 15. Daftar keputusan
 
 | Tanggal | Keputusan | Status |
 | --- | --- | --- |
-| 2026-11-28 | Urutan kerja AI: MVP asisten dulu, lalu model pencocokan v3 setelah eksplorasi TF-IDF dan kamus alias selesai | Diputuskan (AI) |
-| 2026-11-29 | LLM di ekstraksi chat hanya untuk chat bebas yang gagal diparse; review tetap ke pegawai | Diputuskan (AI) |
-| 2026-11-29 | Kuota habis: ekstraksi langsung memakai hasil lokal tanpa menunggu | Diputuskan (AI) |
-| 2026-11-29 | Nomor telepon disamarkan sebelum chat dikirim ke LLM; telepon diisi pegawai | Diputuskan (AI) |
-| 2026-11-29 | Kandidat penyedia: Cloudflare Workers AI dan Gemini API free tier | Diputuskan (AI); model final menunggu uji |
-| 2026-11-29 | Satu gerbang LLM untuk ekstraksi dan asisten, dengan jatah per fitur dan metering | Diputuskan (AI) |
-| 2026-11-29 | Hosting gratis, hanya untuk demo; cold start diterima bila di Render | Diputuskan (AI) |
-| 2026-11-29 | Tanpa modul RAG, semantic cache, atau vector database di MVP | Diputuskan (AI) |
-| 2026-11-29 | Aturan pengaman dijadikan policy engine, termasuk daftar putih field per fungsi | Diputuskan (AI) |
-| 2026-11-29 | Konteks: satu giliran di MVP; slot carry-over bila waktu cukup; tanpa sliding window | Diputuskan (AI) |
-| 2026-11-29 | Riwayat pertanyaan asisten disimpan untuk melatih router, ditulis backend FS | Usulan |
-| 2026-11-30 | Respons asisten mobile-first: teks pendek + data terstruktur + pilihan yang bisa diketuk, dengan status `answered`/`clarify`/`rejected`/`error` | Usulan (rencana awal) |
-| 2026-11-30 | Metering hanya untuk layanan AI (berdampingan dengan ember gerbang LLM), disimpan sebagai log, tidak di database bersama | Diputuskan (AI) |
-| 2026-11-29 | Kelas "tidak dikenal" menjadi bahan eksplorasi dan aturan penolakan | Diputuskan (AI) |
-| 2026-11-29 | Batas laju per pegawai dibahas setelah MVP | Diputuskan (AI) |
-
----
-
-## 15. Kandidat alur lanjutan (setelah MVP)
-
-Alur berantai yang bisa dibangun di atas fungsi yang sama, tetap hanya membaca dan keluarannya draf:
-
-| Kandidat | Langkah | Alat baca yang dibutuhkan | Catatan |
-| --- | --- | --- | --- |
-| Alternatif saat barang tidak tersedia | cek stok, cari pengganti serupa, tampilkan kandidat | stok per tanggal, katalog | Memanfaatkan matcher; paling sempit dan paling bernilai. Cocok untuk barang `not_found` atau nonaktif di ekstraksi |
-| Draf balasan WhatsApp | draf pesanan, cek stok, susun balasan | stok per tanggal | Teks pelanggan masuk ke LLM; perlu pengaman prompt injection |
-| Briefing pagi dan penjelasan anomali | rekap harian, daftar anomali, ringkas | rekap harian, anomali | Sudah masuk sebagai templat di MVP |
-| Saran tindak lanjut stok | baca kondisi alat, usul tugas | kondisi alat | Hanya usul, tidak mengubah status |
-
-Syarat mulai: MVP asisten berjalan dan terevaluasi, endpoint baca yang dibutuhkan tersedia, dan kuota LLM masih cukup menurut metering.
+| 2026-11-28 | Urutan kerja AI: MVP asisten dulu, lalu model pencocokan v3 | Diputuskan (AI) |
+| 2026-11-29 | LLM di ekstraksi hanya untuk chat bebas; review tetap ke pegawai; kuota habis langsung pakai hasil lokal | Diputuskan (AI) |
+| 2026-11-29 | Telepon disamarkan sebelum dikirim ke LLM | Diputuskan (AI) |
+| 2026-11-29 | Satu gerbang LLM untuk ekstraksi dan asisten, jatah per fitur | Diputuskan (AI) |
+| 2026-11-29 | Tanpa modul RAG, semantic cache, vector database, sliding window | Diputuskan (AI) |
+| 2026-11-29 | Policy engine dengan daftar putih field per fungsi | Diputuskan (AI) |
+| 2026-11-30 | Metering hanya di layanan AI sebagai log, tidak di database bersama | Diputuskan (AI) |
+| 2026-11-30 | Gaya jawaban netral ringkas | Diputuskan (AI) |
+| 2026-11-30 | Respons mobile-first: `status`, `answer`, `data`, `options` | Usulan |
+| 2026-12-01 | Nama pelanggan dikirim apa adanya ke LLM; penyedia tanpa pelatihan dari prompt diutamakan; di jawaban asisten nama ditampilkan sebagian | Diputuskan (AI) |
+| 2026-12-01 | Render sebagai hosting utama; Pi eksplorasi; Render ditinjau ulang bila embedding dipakai | Diputuskan (AI) |
+| 2026-12-01 | Kelas "tidak dikenal" (ambang vs kelas eksplisit dibandingkan) dan kelas "perintah mencurigakan" | Diputuskan (AI); kelas mencurigakan digabung 2026-12-02 |
+| 2026-12-01 | Ambang router disetel dengan validasi silang out-of-fold | Diputuskan (AI) |
+| 2026-12-01 | Pertanyaan berlabel sintetis yang dibuat natural | Diputuskan (AI) |
+| 2026-12-01 | Panjang jawaban bergantung fungsi (bagian 8.3) | Diputuskan (AI) |
+| 2026-12-01 | Fokus bahasa Indonesia (santai, singkatan, salah ketik kecil); jawaban selalu bahasa Indonesia; Jawa, Inggris, campuran tidak didukung | Diputuskan (AI) |
+| 2026-12-01 | Ember RPD per hari penyedia, dibangun ulang dari metering saat start, awal konservatif 40% bila log hilang | Diputuskan (AI) |
+| 2026-12-01 | `/docs`, `/redoc`, `/openapi.json` dimatikan di produksi | Diputuskan (AI) |
+| 2026-12-01 | Eksperimen resmi memakai satu kunci API dan nama model berversi tetap | Diputuskan (AI) |
+| 2026-12-01 | Batas waktu asisten: 15 detik di backend, tenggat internal 8-10 detik | Usulan |
+| 2026-12-01 | `cari_stok` menerima daftar alat; matcher dibantu kamus alias | Usulan |
+| 2026-12-01 | MVP tanpa follow-up: dua maksud dijawab yang paling yakin saja; tawaran lanjutan dan jawaban "iya" post-MVP | Diputuskan (AI) |
+| 2026-12-01 | Umpan balik minimal: Benar dan Salah; Salah meminta pertanyaan diulang | Usulan |
+| 2026-12-01 | Aksi tulis post-MVP dengan pola usulkan, konfirmasi, eksekusi oleh FS | Diputuskan (AI); endpoint tulis usulan ke FS |
+| 2026-12-01 | Fungsi MVP: `cari_stok`, `rekap_harian`, `cari_pesanan`; `kondisi_alat` digabung ke `cari_stok` | Diganti 2026-12-02 (empat fungsi) |
+| 2026-12-02 | Layanan AI memanggil route baca FS dengan token turunan buatan FS (60 detik, `assistant:read`), sejak awal, tanpa adapter | Diputuskan (AI); bentuk token disepakati dengan FS |
+| 2026-12-02 | Fungsi MVP: empat fungsi baca dasar (`cari_stok`, `info_alat`, `rekap_harian`, `cari_pesanan` + jaminan); menggantikan usulan tiga fungsi | Diputuskan (AI); route disepakati FS |
+| 2026-12-02 | `cari_pesanan` bisa lewat nama pelanggan; nama ditampilkan sebagian (nama depan + inisial) | Diputuskan (AI) |
+| 2026-12-02 | `cari_stok` dan `info_alat` dijawab templat; alat ambigu menampilkan maksimal 3 kandidat (rentang review matcher, skor ≥ 0,10, disetel di ASST-06) | Diputuskan (AI) |
+| 2026-12-02 | `meta.function` dan `meta.args` di respons; hasil bisnis HTTP 200, galat transport kode HTTP | Diputuskan (AI) |
+| 2026-12-02 | Kontrak `POST /v1/assistant/ask` di kontrak AI 0.4.0; route baca FS sebagai usulan terpisah | Usulan |
+| 2026-12-02 | Integrasi FS termasuk MVP; uji pra-MVP lewat curl dengan server tiruan, deploy dan uji di sistem 7-8 Desember | Diputuskan (AI) |
+| 2026-12-02 | Perintah mencurigakan digabung ke `tidak_dikenal` di MVP (tag di data, irisan di evaluasi) | Diputuskan (AI) |
+| 2026-12-02 | Nama pelanggan bukan sinyal router: nama beragam di data latih, nama dari database untuk uji | Diputuskan (AI) |
+| 2026-12-02 | Batas fungsi: berjangkar tanggal → `rekap_harian`; kode resi, nama, status → `cari_pesanan` | Diputuskan (AI) |
+| 2026-12-02 | Total dihitung di kode, LLM tidak berhitung | Diputuskan (AI) |
+| 2026-12-02 | Umpan balik sepenuhnya di FS, tanpa endpoint AI | Diputuskan (AI) |
