@@ -1,5 +1,6 @@
 """
-Data Loader untuk eksplorasi model
+Pemuat data untuk eksperimen pencocokan nama alat.
+
 Berkas yang dibaca:
 - data/catalog/catalog_snapshot.json   katalog hasil scripts/export_catalog.py
 - data/pairs/pairs_v1.jsonl            pasangan raw_name -> item_id (scripts/make_pairs.py)

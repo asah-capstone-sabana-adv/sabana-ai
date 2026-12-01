@@ -37,7 +37,7 @@ def get_app_version() -> str:
         with open(pyproject_path, "rb") as f:
             pyproject_data = tomllib.load(f)
             return pyproject_data.get("project", {}).get("version", "0.1.0")
-    except Exception:
+    except Exception: # noqa: BLE001
         return "0.1.0"  # fallback version if pyproject.toml is not found or cannot be read
 
 APP_VERSION = get_app_version()

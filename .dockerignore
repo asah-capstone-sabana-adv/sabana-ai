@@ -11,4 +11,4 @@ tests
 notebooks
 .pytest_cache
 .ruff_cache
-app/model
+research/
