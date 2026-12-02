@@ -1,49 +1,55 @@
-"""THIS IS USED TO BE:Chatbot router: Simple generative AI using LangChain for text-to-response."""
-"""SOON TO BE: AI assistant chat router, will be recreated with this similar pattern"""
+# app/routers/assistant.py
+import uuid
+from typing import Annotated
 
-import os
+from fastapi import APIRouter, Depends, Header
 
-from dotenv import load_dotenv
-from fastapi import APIRouter, HTTPException
-from langchain_core.prompts import PromptTemplate
-from langchain_groq import ChatGroq
-from pydantic import BaseModel
-
-load_dotenv()
-
-llm = ChatGroq(
-    model="gemma2-9b-it",
-    api_key = os.getenv("GROQ_API_KEY")
+from app.schemas.assistant import (
+    AnsweredBy,
+    AskMeta,
+    AskRequest,
+    AskResponse,
+    AssistantStatus,
 )
-
-prompt = PromptTemplate(
-    input_variables=["question"],
-    template="Jawab pertanyaan berikut dengan jelas dan ringkas:\nPertanyaan: {question}"
-)
-
-chain = prompt | llm
+from app.schemas.errors import ErrorResponse
+from app.security import require_api_key
 
 router = APIRouter(
-    prefix="/chatbot",
-    tags=["chatbot"],
-    responses={404: {"description": "Not found"}}
+    prefix="/v1",
+    tags=["Assistant"],
+    dependencies=[Depends(require_api_key)],  # every route here needs X-API-Key
 )
 
-class ChatRequest(BaseModel):
-    question: str
 
-class ChatResponse(BaseModel):
-    answer: str
-
-@router.post("/ask", response_model=ChatResponse, summary="Ask chatbot a question")
-async def ask_question(request: ChatRequest):
-    """
-    Ask a question to the generative AI chatbot.
-    """
-    try:
-        result = chain.invoke({"question": request.question})
-        # Extract the string content from the AIMessage object
-        answer = getattr(result, "content", str(result))
-        return ChatResponse(answer=answer)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+@router.post(
+    "/assistant/ask",
+    response_model=AskResponse,
+    summary="Jawab pertanyaan pegawai tentang data operasional toko",
+    responses={
+        400: {"model": ErrorResponse},
+        401: {"model": ErrorResponse},
+        422: {"model": ErrorResponse},
+        500: {"model": ErrorResponse},
+        503: {"model": ErrorResponse},
+        504: {"model": ErrorResponse},
+    },
+)
+def ask(
+    body: AskRequest,
+    x_request_id: Annotated[str | None, Header()] = None,
+) -> AskResponse:
+    """Fixed template answer until the router, arguments, and FS client are wired in."""
+    request_id = x_request_id or str(uuid.uuid4())
+    return AskResponse(
+        status=AssistantStatus.ANSWERED,
+        answer="Asisten belum aktif.",
+        data=None,
+        options=[],
+        meta=AskMeta(
+            request_id=request_id,
+            function=None,
+            args={},
+            answered_by=AnsweredBy.TEMPLATE,
+            router_confidence=None,
+        ),
+    )
