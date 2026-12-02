@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=env_file, env_file_encoding="utf-8", extra="ignore")
     ai_api_key: SecretStr = Field(min_length=32, validation_alias="AI_API_KEY")
     model_dir: Path = Field(default=APP_DIR / "model", validation_alias="MODEL_DIR")
+    enable_docs : bool = Field(default=False, validation_alias="ENABLE_DOCS")
 
 @lru_cache
 def get_settings() -> Settings:

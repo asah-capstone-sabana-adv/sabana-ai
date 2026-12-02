@@ -6,7 +6,7 @@ from app.config import get_settings
 from app.errors import register_error_handlers
 from app.logger import logger
 from app.matching.ranker import get_ranker
-from app.routers import extract, health
+from app.routers import assistant, extract, health
 
 
 @asynccontextmanager
@@ -31,12 +31,19 @@ async def lifespan(app:FastAPI):
     # shutdown
     logger.info("Application is shutting down...")
 
+settings = get_settings()
+docs = settings.enable_docs
+
 app = FastAPI(
     title="Sabana Ai service",
     description="AI service API for sabana hiking gear rental.",
     version="1.0.0",
-    lifespan=lifespan
+    lifespan=lifespan,
+    docs_url="/docs" if docs else None,
+    redoc_url="/redoc" if docs else None,
+    openapi_url="/openapi.json" if docs else None
 )
 register_error_handlers(app)
 app.include_router(health.router)
 app.include_router(extract.router)
+app.include_router(assistant.router)
