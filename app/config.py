@@ -5,10 +5,14 @@ from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 env_file=Path(__file__).resolve().parents[1] / ".env"
+APP_DIR = Path(__file__).resolve().parent
+# or maybe Path(__file__).resolve().parents[1] / "model"  # sabana-ai/app/model
 
 class Settings(BaseSettings):
+    """Settings for the application."""
     model_config = SettingsConfigDict(env_file=env_file, env_file_encoding="utf-8", extra="ignore")
     ai_api_key: SecretStr = Field(min_length=32, validation_alias="AI_API_KEY")
+    model_dir: Path = Field(default=APP_DIR / "model", validation_alias="MODEL_DIR")
 
 @lru_cache
 def get_settings() -> Settings:

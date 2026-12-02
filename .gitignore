@@ -1,5 +1,5 @@
 docs/dump
-model
+/model/
 .env
 .venv
 __pycache__
@@ -8,3 +8,4 @@ __pycache__
 
 logs/
 *.log
+research/predictions/*.jsonl

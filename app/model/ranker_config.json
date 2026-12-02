@@ -1,0 +1,26 @@
+{
+  "locked_on": "2026-11-25",
+  "code_commit": "b87e750",
+  "classifier": "hgb",
+  "classifier_params": {"max_iter": 100, "random_state": 42},
+  "feature_version": "v2",
+  "feature_names": ["fuzzy_score", "rank", "gap_to_top", "token_set", "partial",
+                    "word_overlap", "len_ratio", "q_has_num", "c_has_cap", "num_match"],
+  "candidate_top_k": 10,
+  "t_auto": 0.90,
+  "t_review": 0.30,
+  "selected_on": {
+    "method": "OOF 5-fold StratifiedGroupKFold(train+val), seed 42",
+    "n_rows": 1644,
+    "rule_t_auto": "R2: tengah dataran wrong_auto <= min + 0.005 di bawah batas review 0.30",
+    "rule_t_review": "terkecil yang membuat review <= 0.30 di setiap lipatan OOF, toleransi satu baris"
+  },
+  "oof_at_lock": {
+    "wrong_auto_rate": 0.012,
+    "review_rate": 0.285,
+    "not_found_recall": 0.883,
+    "false_rejection_rate": 0.051
+  },
+  "final_model_trained_on": "train",
+  "test_touched": true
+}

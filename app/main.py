@@ -5,6 +5,7 @@ from fastapi import FastAPI
 from app.config import get_settings
 from app.errors import register_error_handlers
 from app.logger import logger
+from app.matching.ranker import get_ranker
 from app.routers import extract, health
 
 
@@ -18,6 +19,13 @@ async def lifespan(app:FastAPI):
     except Exception as e:
         logger.critical(f"Error loading settings: {e}")
         raise
+    
+    try:
+        ranker = get_ranker()
+        logger.info(f"Ranker loaded: {ranker.version}, t_auto={ranker.t_auto}, t_review={ranker.t_review}, top_k={ranker.top_k}")
+    except Exception: # noqa: BLE001
+        logger.opt(exception=True).critical("Gagal memuat ranker; layanan tetap jalan dengan readiness DOWN")
+    
     yield
 
     # shutdown

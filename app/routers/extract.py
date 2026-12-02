@@ -6,7 +6,9 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header
 
-from app.schemas.errors import ErrorResponse
+from app.errors import AppError
+from app.matching.ranker import ranker_loaded, get_ranker
+from app.schemas.errors import ErrorCode, ErrorResponse
 from app.schemas.extract import (
     CandidateItem,
     DraftOrderItem,
@@ -17,6 +19,7 @@ from app.schemas.extract import (
     ItemFlag,
     OrderDraft,
 )
+from app.services.extractor import extract_draft
 from app.security import require_api_key
 
 MODEL_VERSION = "extract-0.1"
@@ -27,7 +30,7 @@ router = APIRouter(
     dependencies=[Depends(require_api_key)],  # every route here needs X-API-Key
 )
 
-
+"""UNUSED: mock draft for testing, not used in production"""
 def build_mock_draft(body: ExtractOrderRequest) -> OrderDraft:
     """
     Fixed draft that shows every item state to the backend team:
@@ -111,10 +114,17 @@ def extract_order(
     body: ExtractOrderRequest,
     x_request_id: Annotated[str | None, Header()] = None,
 ) -> ExtractOrderResponse:
+    if not ranker_loaded():
+        raise AppError(
+            503,
+            ErrorCode.AI_UNAVAILABLE,
+            "Model pencocokan alat belum siap"
+        )
+    ranker = get_ranker()
     started = time.perf_counter()
     request_id = x_request_id or str(uuid.uuid4())
 
-    draft = build_mock_draft(body)
+    draft = extract_draft(body, ranker)
 
     elapsed_ms = int((time.perf_counter() - started) * 1000)
     return ExtractOrderResponse(
@@ -122,7 +132,7 @@ def extract_order(
             draft=draft,
             meta=ExtractionMeta(
                 request_id=request_id,
-                model=MODEL_VERSION,
+                model=f"rule-parser+{ranker.version}",
                 catalog_version=body.catalog_version,
                 processing_time_ms=elapsed_ms,
             ),
