@@ -1,0 +1,31 @@
+{
+  "variant": "hybrid",
+  "c": 10.0,
+  "t_clarify": 0.7,
+  "policy": [
+    "write_guard",
+    "order_code_rule",
+    "reject_out_of_scope",
+    "clarify_below_threshold"
+  ],
+  "folds": 5,
+  "seeds": [
+    42,
+    7,
+    13
+  ],
+  "max_false_reject": 0.05,
+  "max_clarify": 0.25,
+  "train_rows": 156,
+  "oof_metrics": {
+    "n_sah": 123,
+    "benar": 0.935,
+    "salah_jawab": 0.0081,
+    "clarify": 0.0407,
+    "tolak_keliru": 0.0163,
+    "luar_ditolak": 0.7576,
+    "luar_dijawab": 0.1818,
+    "tulis_lolos": 0
+  },
+  "test_touched": false
+}
