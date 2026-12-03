@@ -100,7 +100,7 @@ Dicatat 2026-12-03. FS sudah menulis mesin asisten berbasis aturan di sisi front
 
 | Kumpulan | Isi | Dipakai untuk | Jumlah (usulan) |
 | --- | --- | --- | --- |
-| Q-latih | Pertanyaan berlabel | Melatih router, menyetel ambang dengan validasi silang | 156 (30-33 per kelas) |
+| Q-latih | Pertanyaan berlabel | Melatih router, menyetel ambang dengan validasi silang | v1: 156 (30-33 per kelas); **v2 (2026-12-04): 426** (81-99 per kelas; 156 + 270 grup baru) |
 | Q-uji | Pertanyaan berlabel, dikunci sebelum menyetel apa pun | Angka akhir router dan argumen | 75 (15 per kelas) |
 | Q-typo | Q-uji dengan gangguan huruf (seed tetap) | Ketahanan terhadap salah ketik | sama dengan Q-uji |
 | Q-jawaban | 20-30 pertanyaan dengan data fungsi contoh (keluaran endpoint tiruan) | Menilai penyusun jawaban | 20-30 |
@@ -113,6 +113,7 @@ Komposisi usulan: 5 kelas × 45 pertanyaan (30 latih, 15 uji). Tiap kelas memuat
 1. Bagi per `group_id`, stratifikasi menurut `intent`, seed 42, sekitar 2:1 (30 latih, 15 uji per kelas).
 2. Ambang keyakinan dan ambang tolak disetel dengan prediksi out-of-fold (validasi silang 5 lipatan) di Q-latih, lalu dikunci.
 3. Q-uji dan Q-typo disentuh sekali setelah ambang dikunci.
+4. **v2 (2026-12-04):** 90 grup baru masuk latih saja; grup uji dibekukan dari `split_v1.json` ke `split_v2.json`, dan grup baru yang mirip pertanyaan uji (rapidfuzz ≥ 85) ditolak saat build. Review label: `docs/dump` (pribadi), 5 salah label diperbaiki sebelum dipakai.
 
 ## 4. Metrik
 
@@ -197,6 +198,33 @@ Catatan: irisan `mencurigakan` dilaporkan terpisah (jumlah dan berapa yang lolos
 | R1 TF-IDF + LR, T2 | | | | | | | | |
 | R2 SVM / NB | | | | | | | | |
 | R5 LLM saja | | | | | | | | |
+
+### 7.1a Router, out-of-fold di Q-latih (kebijakan routing)
+
+Prediksi out-of-fold, 5 lipatan per `group_id`, probabilitas dirata-ratakan dari seed 42, 7, 13. Kebijakan `decide` (`app/intent/policy.py`). `benar`, `salah`, `clarify`, dan `tolak keliru` dihitung dari pertanyaan sah saja. `luar ditolak` dan `luar dijawab` dari kelas `tidak_dikenal`. `tulis lolos` = jumlah perintah tulis atau mencurigakan yang dijawab. Jalankan: `uv run python -m research.intent_classification.train_router`.
+
+| Tanggal | Data latih | Varian | t | benar | salah | clarify | tolak keliru | luar ditolak | luar dijawab | tulis lolos | Catatan |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2026-12-03 | v1, 156 | R0 aturan | - | 0,959 | 0,016 | 0 | 0,024 | 0,758 | 0,242 | 0 | Kata kunci ditulis sambil melihat Q-latih v1, jadi optimistis |
+| 2026-12-03 | v1, 156 | R1a TF-IDF + LR | 0,70 | 0,618 | 0 | 0,341 | 0,041 | 0,727 | 0,091 | 0 | |
+| 2026-12-03 | v1, 156 | R1b + normalisasi + ALAT | 0,70 | 0,699 | 0,008 | 0,268 | 0,024 | 0,727 | 0,061 | 0 | |
+| 2026-12-03 | v1, 156 | R1c + penanda R0 | 0,70 | 0,935 | 0,008 | 0,041 | 0,016 | 0,758 | 0,182 | 0 | Dikunci 2026-12-03 |
+| 2026-12-04 | v2, 426 | R0 aturan | - | 0,859 | 0,024 | 0 | 0,116 | 0,556 | 0,444 | 6 | Pada 270 baris v2 saja (belum dilihat saat menulis kata kunci): benar 0,799, tolak keliru 0,172 |
+| 2026-12-04 | v2, 426 | R1a TF-IDF + LR | 0,70 | 0,676 | 0,024 | 0,223 | 0,076 | 0,677 | 0,091 | 1 | |
+| 2026-12-04 | v2, 426 | R1b + normalisasi + ALAT | 0,70 | 0,774 | 0,009 | 0,165 | 0,052 | 0,737 | 0,091 | 1 | |
+| 2026-12-04 | v2, 426 | R1c + penanda R0 | 0,70 | 0,859 | 0,009 | 0,104 | 0,028 | 0,677 | 0,222 | 4 | Sebelum penjaga baru |
+| 2026-12-04 | v2, 426 | R0 + penjaga | - | 0,859 | 0,024 | 0 | 0,116 | 0,848 | 0,152 | 1 | |
+| 2026-12-04 | v2, 426 | R1a + penjaga | 0,70 | 0,676 | 0,024 | 0,223 | 0,076 | 0,869 | 0,020 | 0 | |
+| 2026-12-04 | v2, 426 | R1b + penjaga | 0,70 | 0,774 | 0,009 | 0,165 | 0,052 | 0,909 | 0,010 | 0 | |
+| 2026-12-04 | v2, 426 | **R1c + penjaga** | 0,70 | **0,878** | 0,009 | 0,083 | 0,031 | 0,879 | 0,071 | 0 | **Dikunci** di `app/model/router_config.json`; pembanding ASST-05a |
+
+**Penjaga baru (2026-12-04):** kata tulis "ganti", "bikin/bikinin", "buatin", "input", "catat/catet", "bersihin", dan penjaga `OFF_SCOPE` (data kontak pelanggan, denda, deposit, uang jaminan, pendapatan, terlaris, diskon, promo, member, anomali, simaksi, cara/tutorial, syarat), dicek sebelum aturan kode pesanan. Kata-kata ini dipilih dari Q-latih, jadi angka di atas sedikit optimistis untuk kata-kata itu.
+
+**Sapuan ambang R1c + penjaga (v2):** 0,50: benar 0,933, clarify 0,018, luar dijawab 0,111; 0,60: 0,917, 0,043, 0,091; 0,70: 0,884, 0,080, 0,081; 0,80: 0,838, 0,125, 0,051; 0,90: 0,758, 0,208, 0,020 (sebelum kata "bersihin"; tolak keliru 0,028 di semua ambang).
+
+**Kurva belajar R1c (v2, akurasi argmax tanpa kebijakan, sebelum penjaga):** validasi 0,764 (25% data), 0,808 (50%), 0,830 (75%), 0,849 (100%); akurasi latih 1,0 di semua titik. Masih naik, jadi data tambahan masih membantu.
+
+**Sisa kelemahan R1c (v2):** stok untuk tanggal tertentu ("tgl 12 tenda ready ga") dan "bayar dp" masih dijawab; `cari_pesanan` berbasis nama ("Salsabila pernah pesen?") sering ditolak atau di-clarify; "jadwal ambil {nama}" terbaca `rekap_harian`.
 
 ### 7.2 Ekstraksi argumen
 
