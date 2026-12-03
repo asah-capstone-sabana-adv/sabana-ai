@@ -1,0 +1,51 @@
+name: CI
+
+# Job `test` menjalankan lint dan pytest pada setiap push ke main dan pada PR yang menargetkan main.
+# Job `automerge` menggabung PR yang lolos `test` bila PR berlabel `automerge`.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, ready_for_review]
+    branches: [main]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install uv
+
+      - name: Install dependencies
+        run: uv sync --group dev
+
+      # `app` dan `notebooks` belum bebas galat ruff, jadi lint dibatasi ke direktori yang sudah bersih.
+      - name: Lint
+        run: uv run ruff check tests scripts research
+
+      - name: Test
+        run: uv run pytest -q
+
+  automerge:
+    needs: test
+    runs-on: ubuntu-latest
+    # Hanya PR non-draf dari repo yang sama dengan label `automerge`; PR dari fork tidak digabung otomatis.
+    if: >
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.draft == false &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      contains(github.event.pull_request.labels.*.name, 'automerge')
+    steps:
+      - name: Merge PR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: gh pr merge "$PR_URL" --merge --delete-branch
