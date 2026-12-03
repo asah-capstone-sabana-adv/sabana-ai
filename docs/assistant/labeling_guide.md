@@ -138,6 +138,7 @@ Mengikuti aturan tanggal di `docs/chat_extraction/labeling_guide.md` 4.2 (urutan
 | batal, cancel | `BATAL` |
 
   "Selesai" tidak dipetakan: ambigu, dan status di sistem bersifat deterministik.
+- **Status diisi bila pertanyaan menanyakan apakah pesanan berstatus itu**, juga bila ada kode resi atau nama: "ORD-202612-007 udah diambil belum" dan "Yoga udah balikin belum" mengisi `order_status` (`DIAMBIL`, `DIKEMBALIKAN`) bersama `order_code` atau `customer_name`. **Status tidak diisi bila yang ditanyakan tanggal**: "kapan Yoga balikin" hanya mengisi `customer_name`. Dalam satu grup parafrase, status boleh berbeda per parafrase (2026-12-04).
 - `customer_name` disalin seperti tertulis (huruf kapital dibiarkan), tanpa kata pengiring ("pesanan", "atas nama", "si").
 - **Nama di data latih dibuat sangat beragam**, idealnya satu nama muncul satu kali, supaya router tidak menghafal nama sebagai sinyal `cari_pesanan`. **Nama di data uji** diambil dari daftar nama di database atau untuk uji sistem (dari DS), supaya uji end-to-end menemukan pesanan sungguhan.
 

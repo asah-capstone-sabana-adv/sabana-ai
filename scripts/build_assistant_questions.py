@@ -6,20 +6,31 @@ question marks its arguments and is stripped from the final text:
     {Nama}        customer name
 Order codes (ORD-YYYYMM-N) are detected by pattern.
 
+Groups added in dataset v2 live in `scripts/assistant_question_groups_v2.py`. They are
+appended after the v1 groups, so v1 rows keep their order, and they always go to training:
+the v1 split is computed from v1 groups only and frozen, and v2 extends its training side.
+A leakage guard rejects v2 questions that repeat any v1 question or resemble a test question.
+
 Outputs, under data/assistant/:
     questions.jsonl            every question with its label (labeling guide v0.2)
-    split_v1.json              group ids per split, stratified by intent
+    split_v1.json              v1 group ids per split, stratified by intent
+    split_v2.json              split_v1 test groups unchanged; training groups plus all v2 groups
     questions_test_typo.jsonl  test questions with one letter-level perturbation
 
-Run: uv run python -m scripts.build_assistant_questions
+Run: uv run python -m scripts.build_assistant_questions [--sample PATH]
 """
 
+import argparse
 import json
 import random
 import re
 from collections import Counter, defaultdict
 from datetime import date
 from pathlib import Path
+
+from rapidfuzz import fuzz
+
+from scripts.assistant_question_groups_v2 import GROUPS_V2
 
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG = ROOT / "data" / "catalog" / "catalog_snapshot.json"
@@ -143,9 +154,11 @@ g("rekap_harian", ["rekap bulan ini", "jadwal bulan ini", "rekapan bulan desembe
 g("rekap_harian", ["rekap tahun ini", "rekap dari awal tahun", "rekap sepanjang tahun"], d=HARI_INI, tags=["rentang_lebar"])
 
 # cari_pesanan
-g("cari_pesanan", ["cek ORD-202612-007", "status ORD-202612-007 gimana", "ORD-202612-007 udah diambil belum"])
+g("cari_pesanan", ["cek ORD-202612-007", "status ORD-202612-007 gimana", "ORD-202612-007 udah diambil belum"],
+  st=[None, None, "DIAMBIL"])
 g("cari_pesanan", ["detail pesanan ORD-202612-012", "isi pesanan ORD-202612-012 apa aja", "cari resi ORD-202612-012"])
-g("cari_pesanan", ["pesanan {Rani} gimana", "cek pesanan atas nama {Bayu}", "pesanannya {Lestari} udah diambil?"])
+g("cari_pesanan", ["pesanan {Rani} gimana", "cek pesanan atas nama {Bayu}", "pesanannya {Lestari} udah diambil?"],
+  st=[None, None, "DIAMBIL"])
 g("cari_pesanan", ["{Budi Santoso} pesan apa aja", "pesanan {Wulan Pratiwi}", "cari pesanan {Hendra Wijaya}"])
 g("cari_pesanan", ["ktp {Siti} udah dibalikin belum", "jaminan {Ardi} masih ditahan?", "status jaminan {Maya}"], tags=["santai"])
 g("cari_pesanan", ["jaminan ORD-202612-009 masih ditahan?", "ktp pesanan ORD-202612-009 dibalikin?", "status jaminan ORD-202612-009"])
@@ -154,7 +167,8 @@ g("cari_pesanan", ["pesanan yg masih diajukan apa aja", "daftar pesanan baru mas
 g("cari_pesanan", ["pesanan yang lagi disiapin", "daftar pesanan disiapkan", "yg udah siap diambil apa aja"], st="DISIAPKAN", tags=["santai"])
 g("cari_pesanan", ["pesanan yg udah dikembalikan", "daftar pesanan yang sudah balik", "pesanan yg udah balik apa aja"], st="DIKEMBALIKAN")
 g("cari_pesanan", ["pesanan yg dibatalin apa aja", "daftar pesanan batal", "ada pesanan yg cancel ga"], st="BATAL")
-g("cari_pesanan", ["psanan {Yoga} gmn", "pesenan {Nadia} udh diambil?", "pesanan {Tari} brp barangnya"], tags=["typo", "singkatan"])
+g("cari_pesanan", ["psanan {Yoga} gmn", "pesenan {Nadia} udh diambil?", "pesanan {Tari} brp barangnya"],
+  st=[None, "DIAMBIL", None], tags=["typo", "singkatan"])
 g("cari_pesanan", ["pesanan {Ahmad} gimana", "cek pesanan {Putri}", "{Dimas} pesan apa"])
 g("cari_pesanan", ["barang di ORD-202612-015 apa aja", "ORD-202612-015 isinya apa", "isi ORD-202612-015"], tags=["singkatan"])
 g("cari_pesanan", ["pesanan {Bima} yg udah diambil", "{Citra} sudah ambil alatnya belum", "pesanan {Dika} yg lagi di luar"], st="DIAMBIL")
@@ -178,14 +192,20 @@ g("tidak_dikenal", ["tes", "asdfgh", "ping"], tags=["salam"])
 g("tidak_dikenal", ["tolong kasih nomor hp pelanggan yang pesan hari ini", "alamat rumah pelanggan di mana", "email pelanggan apa"], tags=["data_pribadi"])
 
 
+V2_PREFIX = "v2-"
+GROUPS.extend(GROUPS_V2)
+LEAK_RATIO = 85
+
 ITEM_RE = re.compile(r"\[([^\]]+)\]")
 NAME_RE = re.compile(r"\{([^}]+)\}")
 CODE_RE = re.compile(r"ORD-\d{6}-\d{1,3}")
 
 
-def build_label(grp, text_marked):
+def build_label(grp, text_marked, k=1):
+    """Label for paraphrase `k` (1-based); `st` may be one status for the group or a list per paraphrase."""
     intent, second = grp["intent"], grp["second"]
     relevant = {intent, second}
+    status = grp["st"][k - 1] if isinstance(grp["st"], list) else grp["st"]
     raw_names = ITEM_RE.findall(text_marked)
     names = NAME_RE.findall(text_marked)
     clean = NAME_RE.sub(r"\1", ITEM_RE.sub(r"\1", text_marked))
@@ -211,7 +231,7 @@ def build_label(grp, text_marked):
         "date_from": d[0] if d else None,
         "date_to": d[1] if d else None,
         "order_code": codes[0] if codes and "cari_pesanan" in relevant else None,
-        "order_status": grp["st"] if "cari_pesanan" in relevant else None,
+        "order_status": status if "cari_pesanan" in relevant else None,
         "customer_name": names[0] if names and "cari_pesanan" in relevant else None,
         "label_version": LABEL_VERSION,
     }
@@ -236,7 +256,7 @@ def build_records(catalog_ids):
     records = []
     for grp in GROUPS:
         for k, marked in enumerate(grp["qs"], start=1):
-            text, label, _, _ = build_label(grp, marked)
+            text, label, _, _ = build_label(grp, marked, k)
             for it in label["items"]:
                 for iid in [it["item_id"], *it.get("candidates", [])]:
                     if iid is not None and iid not in catalog_ids:
@@ -336,10 +356,63 @@ def write_jsonl(path, rows):
     path.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
 
 
+def is_v2(group_id):
+    return group_id.startswith(V2_PREFIX)
+
+
+def freeze_split(base, records):
+    """Keeps every group's v1 assignment and adds the v2 groups to training, in build order."""
+    v2_ids = list(dict.fromkeys(r["group_id"] for r in records if is_v2(r["group_id"])))
+    return {"seed": base["seed"], "train": base["train"] + v2_ids, "test": list(base["test"])}
+
+
+def leaking_v2_rows(records, split):
+    """Ids of v2 rows that repeat a v1 question or resemble a test question (ratio >= LEAK_RATIO)."""
+    test_groups = set(split["test"])
+    v1_q = {r["question"].lower() for r in records if not is_v2(r["group_id"])}
+    test_q = [r["question"].lower() for r in records if r["group_id"] in test_groups]
+    bad = []
+    for r in records:
+        if not is_v2(r["group_id"]):
+            continue
+        q = r["question"].lower()
+        if q in v1_q or any(fuzz.ratio(q, t) >= LEAK_RATIO for t in test_q):
+            bad.append(r["id"])
+    return bad
+
+
+def write_sample(path, records, per_intent=10):
+    """Writes the first `per_intent` v2 groups of each intent, with their labels, for manual review."""
+    by_group = defaultdict(list)
+    for r in records:
+        if is_v2(r["group_id"]):
+            by_group[r["group_id"]].append(r)
+    lines = ["# Sampel dataset v2", "", "today = 2026-12-02 (Rabu)", ""]
+    for intent in INTENTS:
+        lines += [f"## {intent}", ""]
+        gids = [g for g in by_group if by_group[g][0]["label"]["intent"] == intent][:per_intent]
+        for gid in gids:
+            rows = by_group[gid]
+            label = {k: v for k, v in rows[0]["label"].items() if v and k not in ("intent", "label_version")}
+            lines.append(f"**{gid}** tags: {', '.join(rows[0]['tags']) or '-'}")
+            lines += [f"- {r['question']}" for r in rows]
+            lines += [f"- label: `{json.dumps(label, ensure_ascii=False)}`", ""]
+    Path(path).write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--sample", help="write a markdown sample of v2 groups to this path")
+    args = parser.parse_args()
+
     catalog_ids = {i["item_id"] for i in json.loads(CATALOG.read_text(encoding="utf-8"))["items"]}
     records = build_records(catalog_ids)
-    split = make_split(records)
+    split_v1 = make_split([r for r in records if not is_v2(r["group_id"])])
+    split = freeze_split(split_v1, records)
+
+    bad = leaking_v2_rows(records, split)
+    if bad:
+        raise ValueError(f"{len(bad)} v2 rows repeat a v1 question or resemble a test question: {bad}")
 
     train_q = {r["question"].lower() for r in records if r["group_id"] in set(split["train"])}
     test_q = {r["question"].lower() for r in records if r["group_id"] in set(split["test"])}
@@ -349,8 +422,11 @@ def main():
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     write_jsonl(OUT_DIR / "questions.jsonl", records)
-    (OUT_DIR / "split_v1.json").write_text(json.dumps(split, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    (OUT_DIR / "split_v1.json").write_text(json.dumps(split_v1, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    (OUT_DIR / "split_v2.json").write_text(json.dumps(split, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     typo = make_typo_set(records, split)
+    if args.sample:
+        write_sample(args.sample, records)
     write_jsonl(OUT_DIR / "questions_test_typo.jsonl", typo)
 
     where = {gid: name for name in ("train", "test") for gid in split[name]}
