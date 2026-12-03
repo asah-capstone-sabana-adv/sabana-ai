@@ -1,13 +1,17 @@
 name: CI
 
-# Job `test` menjalankan lint dan pytest pada setiap push ke main dan pada PR yang menargetkan main.
+# Job `test` menjalankan lint dan pytest pada setiap push ke branch mana pun dan pada PR yang menargetkan main.
 # Job `automerge` menggabung PR yang lolos `test` bila PR berlabel `automerge`.
 on:
   push:
-    branches: [main]
+    branches: ['**']
   pull_request:
     types: [opened, synchronize, reopened, labeled, ready_for_review]
     branches: [main]
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: write
@@ -27,9 +31,9 @@ jobs:
       - name: Install dependencies
         run: uv sync --group dev
 
-      # `app` dan `notebooks` belum bebas galat ruff, jadi lint dibatasi ke direktori yang sudah bersih.
+      # `notebooks` belum bebas galat ruff, jadi lint dibatasi ke direktori yang sudah bersih.
       - name: Lint
-        run: uv run ruff check tests scripts research
+        run: uv run ruff check app tests scripts research
 
       - name: Test
         run: uv run pytest -q
@@ -40,6 +44,7 @@ jobs:
     # Hanya PR non-draf dari repo yang sama dengan label `automerge`; PR dari fork tidak digabung otomatis.
     if: >
       github.event_name == 'pull_request' &&
+      github.event.pull_request.base.ref == 'main' &&
       github.event.pull_request.draft == false &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       contains(github.event.pull_request.labels.*.name, 'automerge')
