@@ -10,6 +10,7 @@ from sklearn.pipeline import FeatureUnion, Pipeline
 from sklearn.preprocessing import FunctionTransformer
 
 from app.intent.features import cue_matrix, prep_normalized, prep_plain
+from research.intent_classification.candidates import CANDIDATES
 
 
 def make_r1(variant, c=10.0):
@@ -39,3 +40,4 @@ VARIANTS = {
     R1B: lambda: make_r1("norm"),
     R1C: lambda: make_r1("hybrid"),
 }
+VARIANTS.update(CANDIDATES)
