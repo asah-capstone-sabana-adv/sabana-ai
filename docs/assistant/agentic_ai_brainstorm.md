@@ -284,6 +284,7 @@ Penilaian di bawah berasal dari cara kerja tiap metode, belum dari hasil ukur. R
 
 - **MVP:** router satu label; hanya fungsi dengan keyakinan tertinggi yang dijawab. Tidak ada tawaran untuk maksud kedua.
 - **Post-MVP (follow-up):** bila fungsi kedua juga cukup tinggi, asisten menawarkannya; pegawai bisa mengetuk tombol atau mengetik "iya", "betul", "boleh". Jawaban ketikan butuh konteks giliran sebelumnya, jadi dikerjakan bersama slot carry-over (bagian 9).
+- **Beberapa permintaan dalam satu pesan (POST-20, prioritas paling rendah):** mis. "Yoga udah balikin belum? terus sleeping bag polar tebal ada ga? ORD-... udah kembali?" dipecah menjadi segmen, dan setiap segmen dirouting serta dieksekusi. Pemecahan tetap deterministik (aturan, bukan LLM yang merencanakan), sesuai prinsip tanpa agen penuh. Butuh pemecah segmen, batas jumlah permintaan per pesan, aturan status gabungan bila sebagian segmen `clarify` atau `error`, dan kontrak baru (`data` menjadi daftar kartu) yang mengubah tampilan FS. Dikerjakan hanya bila minimal separuh kandidat post-MVP lain sudah selesai.
 
 ---
 
@@ -628,3 +629,4 @@ Rincian eksperimen dan aturan pelabelan ada di `docs/assistant/experiment_sheet.
 | 2026-12-04 | Antarmodul asisten memakai bentuk data di `app/schemas/assistant_internal.py`; nama pelanggan dipendekkan di `fs_client`, jadi nama lengkap tidak sampai ke templat maupun LLM asisten (keputusan 2026-12-01 tetap berlaku untuk ekstraksi chat) | Diputuskan (AI) |
 | 2026-12-04 | Jawaban LLM (bagian 8.7): teks biasa, suhu 0, tanpa markdown dan baris baru, kata bilangan dilarang, cek angka sebelum dipakai | Diputuskan (AI) |
 | 2026-12-04 | Urutan penyedia LLM: Cloudflare, Groq, lalu Gemini sebagai pilihan terakhir; eksperimen memakai Cloudflare dan Groq; Zero Data Retention dinyalakan di Groq | Diputuskan (AI) |
+| 2026-12-04 | Beberapa permintaan dalam satu pesan dicatat sebagai POST-20, prioritas paling rendah (setelah minimal separuh kandidat post-MVP lain selesai); MVP tetap satu maksud per pesan | Diputuskan (AI) |
