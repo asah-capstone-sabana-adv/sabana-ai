@@ -51,7 +51,7 @@ class DataCard(BaseModel):
 
 class Option(BaseModel):
     label: str
-    question: str = Field(description="Teks pertanyaan yang dikirim bila tombol diketuk.")
+    query: str = Field(description="Teks pertanyaan yang dikirim bila tombol diketuk.")
 
 
 class AskMeta(BaseModel):

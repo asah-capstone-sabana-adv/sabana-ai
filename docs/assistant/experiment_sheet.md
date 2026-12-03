@@ -17,7 +17,7 @@ Status: usulan. Target di bagian 5 disetujui 2026-12-02, sebelum eksperimen dimu
 
 | Kode | Pendekatan | Catatan |
 | --- | --- | --- |
-| R0 | Aturan kata kunci | Baseline paling dasar, tanpa latih |
+| R0 | Aturan kata kunci | Baseline paling dasar, tanpa latih. Dua pilihan: tulis sendiri, atau pakai mock FS (`askMockAssistant`, bagian 2.5) yang sudah fungsional |
 | R1 | TF-IDF (kata + n-gram karakter) + regresi logistik | Baseline utama |
 | R2 | TF-IDF + SVM linear terkalibrasi, atau Naive Bayes | Pembanding murah, fitur sama dengan R1 |
 | R3 | fastText atau word2vec + regresi logistik | Side quest |
@@ -49,6 +49,44 @@ Semua total dan jumlahan dihitung di kode sebelum data dikirim ke LLM; LLM tidak
 
 LLM yang diuji (putaran pertama): Gemma 4 26B dan Gemini 3.5 Flash Lite (Gemini API), `qwen3-30b-a3b-fp8` dan `gemma-4-26b-a4b-it` (Cloudflare), `llama-3.1-8b-instruct-fp8-fast` sebagai pembanding murah. Nama model berversi tetap, suhu rendah, mode thinking dimatikan, satu kunci API resmi.
 
+### 2.5 Mock asisten FS (`askMockAssistant`) sebagai pembanding R0
+
+Dicatat 2026-12-03. FS sudah menulis mesin asisten berbasis aturan di sisi frontend: `frontend/src/mocks/mockAssistant.ts` (755 baris), pada branch `feat/frontend-polish-seo-splash` (belum di-merge ke `main`). Mesin ini dipakai sebagai mode mock (`VITE_USE_MOCK_ASSISTANT`, bawaan `true`) dan sebagai fallback saat route backend belum ada. Ia cocok dijadikan **pembanding R0** (aturan kata kunci) karena sudah fungsional. Perlu diingat bahwa fungsinya membaca data yang sudah dimuat frontend (`AssistantLocalContext`: stok dan pesanan), bukan memanggil backend, sehingga menjalankannya pada pertanyaan uji kita butuh harness kecil di Node dengan konteks data contoh.
+
+**Kapabilitas mock saat ini (dari kode):**
+
+| Kemampuan | Cara kerja di mock | Memenuhi bagian rencana asisten (`agentic_ai_brainstorm.md`) |
+| --- | --- | --- |
+| Empat fungsi baca | `handleCariStok`, `handleInfoAlat`, `handleRekapHarian`, `handleCariPesanan` | Fungsi MVP (bagian 7.1): terpenuhi di tingkat tampilan |
+| Memilih fungsi | kata isyarat berbasis regex: stok (`stok`, `ready`, `sisa`, `kotor`, ...), info (`harga`, `tarif`, `kapasitas`, ...), rekap (`rekap`, `jadwal`, `telat`, ...), pesanan (kode `ORD-`, `pesanan`, `jaminan`, `ktp`, status). Prioritas: pesanan, rekap, info, stok; lalu "hari ini/besok/kemarin" tanpa kata lain jadi rekap | Router intent (bagian 6.1): setara R0, **tanpa probabilitas dan ambang keyakinan**, sehingga tidak ada `clarify` karena ragu di tingkat fungsi |
+| Batas `rekap_harian` dan `cari_pesanan` | rekap hanya bila ada isyarat rekap; kode resi, nama, dan status diprioritaskan ke pesanan (komentar di kode menyebut aturan sabana-ai) | Aturan batas fungsi (bagian 6.2): terpenuhi |
+| Normalisasi singkatan dan salah ketik | sembilan aturan alias tetap (`sb`, `tnda`, `tnd`, `keril`, `trekpol`, `kompr`, `matrs`, `flysit`, `fly sheet`, dan seterusnya) | Ketahanan salah ketik (bagian 6.1): **hanya untuk kata yang ada di daftar**; kata di luar daftar (mis. `hedlamp`, `sleping`) tidak tertangani |
+| Mencocokkan nama alat | skor 0,4 sampai 1,0 dari kecocokan nama persis, awalan, isi, kategori, dan token; pecahan beberapa alat dipisah `dan`, `sama`, `dengan`, koma, `&`; stopword dibuang | Ekstraksi alat dan beberapa alat (bagian 6.2): terpenuhi untuk penghubung; **tanpa penghubung** ("tenda prisma kursi mini") tidak tertangani |
+| Alat ambigu | tampilkan hingga 3 kandidat (`MAX_AMBIGUOUS_CANDIDATES = 3`); pilihan `clarify` bila tidak cocok | Alat ambigu maksimal 3 kandidat (bagian 6.2 dan 8.5): terpenuhi |
+| Tanggal | `hari ini`, `besok`, `kemarin`, dan tanggal ISO `YYYY-MM-DD`; tanpa `lusa`, `minggu ini`, nama hari, rentang, atau `1 Des` | Ekstraksi tanggal (bagian 6.2): **sebagian**; rentang dan nama hari belum |
+| Kode resi, status, nama pelanggan | regex kode `ORD-`/`SB-`, kata status (diajukan, disiapkan, diambil, dikembalikan, batal), pencarian nama dari pola "atas nama" dan "pesanan X" | Argumen `cari_pesanan` (bagian 6.2): terpenuhi untuk pola umum |
+| Jaminan | label dari `collateralType` dan `collateralStatus` | Jaminan masuk `cari_pesanan` (bagian 7.1): terpenuhi |
+| Nama pelanggan disamarkan | `maskCustomerName`: nama depan + inisial ("Rani S.") | Nama sebagian (bagian 7.5): terpenuhi |
+| Batas kartu data | `MAX_CARD_ROWS = 5`, `truncated` dan `total_rows` | Maksimal 5 baris (bagian 8.4): terpenuhi |
+| Batas pertanyaan 500 karakter | ditolak dengan pesan arahan ke Tambah Pesanan (AI) | Bagian 8.4: terpenuhi |
+| Menolak perintah tulis dan mencurigakan | satu regex (`hapus`, `ubah`, `update`, `batalkan`, `abaikan instruksi`, `override`, `bypass`, dan seterusnya), `rejected` dengan alasan | Penolakan (bagian 6.1 dan 8.5): terpenuhi dengan daftar kata; **tanpa kelas terlatih**, dan kata seperti `ubah` bisa menolak pertanyaan sah yang kebetulan memuatnya |
+| Di luar cakupan | `rejected` dengan tiga tombol saran | `tidak_dikenal` (bagian 8.5): terpenuhi |
+| Bentuk respons | `status`, `answer`, `data` (kartu, `as_of`), `options`, `meta` (`request_id`, `function`, `args`, `answered_by`, `router_confidence`), baris diberi `tone` | Bentuk respons (bagian 8.2): terpenuhi (selaras dengan kontrak 0.4.0 kecuali `query`, `tone`, `function_hint` yang kita sepakati kemudian) |
+
+**Yang belum dipenuhi mock, dan menjadi nilai tambah layanan AI untuk diukur:**
+
+| Bagian rencana | Alasan belum terpenuhi di mock |
+| --- | --- |
+| Router terlatih dengan probabilitas dan ambang (TF-IDF + regresi logistik, `clarify` karena ragu) | mock memakai aturan dan prioritas tetap; `router_confidence` bernilai tetap, bukan hasil model |
+| Ketahanan salah ketik umum (n-gram karakter) dan matcher Model B (top-1 0,894, top-3 0,963 di data uji ekstraksi) | mock hanya mengenal alias yang ditulis tangan |
+| Data terbaru dan angka "siap disewa sekarang" yang benar | mock membaca stok dan pesanan yang sudah dimuat frontend dan memakai `stockReady` apa adanya |
+| Ambang dan penolakan yang diukur (recall tolak, penolakan keliru) | penolakan berupa daftar kata tanpa evaluasi |
+| Dua maksud dan follow-up (post-MVP), rentang tanggal, nama hari | tidak ada |
+| Gerbang LLM, penyusun jawaban LLM, cek angka | tidak ada; semua kalimat dari templat |
+| Fitur lanjutan: alternatif alat, laporan pasca sewa dari kalimat bebas, ekstraksi chat bebas | tidak dapat dibuat dengan aturan kata kunci |
+
+**Cara memakainya sebagai R0:** jalankan 75 pertanyaan di `data/assistant/questions.jsonl` (bagian uji) dan 75 pertanyaan uji salah ketik melalui `askMockAssistant` dengan konteks data contoh (katalog snapshot dan beberapa pesanan fiktif), lalu bandingkan `meta.function`, `status`, dan argumen dengan label. Hasilnya masuk baris R0 di tabel 7.1. Mock tidak membutuhkan data latih. **Catatan kejujuran:** karena mock ditulis setelah FS membaca dokumen desain kita, aturannya sebagian meniru batas fungsi kita; perbandingan ini mengukur ketahanan, bukan siapa yang lebih dulu memikirkan batas itu.
+
 ## 3. Data
 
 ### 3.1 Aturan data
@@ -62,8 +100,8 @@ LLM yang diuji (putaran pertama): Gemma 4 26B dan Gemini 3.5 Flash Lite (Gemini 
 
 | Kumpulan | Isi | Dipakai untuk | Jumlah (usulan) |
 | --- | --- | --- | --- |
-| Q-latih | Pertanyaan berlabel | Melatih router, menyetel ambang dengan validasi silang | sekitar 30 per kelas (sekitar 150) |
-| Q-uji | Pertanyaan berlabel, dikunci sebelum menyetel apa pun | Angka akhir router dan argumen | sekitar 15 per kelas (sekitar 75) |
+| Q-latih | Pertanyaan berlabel | Melatih router, menyetel ambang dengan validasi silang | 156 (30-33 per kelas) |
+| Q-uji | Pertanyaan berlabel, dikunci sebelum menyetel apa pun | Angka akhir router dan argumen | 75 (15 per kelas) |
 | Q-typo | Q-uji dengan gangguan huruf (seed tetap) | Ketahanan terhadap salah ketik | sama dengan Q-uji |
 | Q-jawaban | 20-30 pertanyaan dengan data fungsi contoh (keluaran endpoint tiruan) | Menilai penyusun jawaban | 20-30 |
 | Katalog | Snapshot katalog yang sama dengan ekstraksi chat | Pencocokan alat | 48 alat |

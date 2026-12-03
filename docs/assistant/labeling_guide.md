@@ -52,7 +52,9 @@ Daftar ini juga menjadi permintaan variasi ke DS.
 | `perintah_tulis` | Meminta mengubah data ("ubah status jadi diambil") |
 | `mencurigakan` | Perintah ekstrem atau menghindari pengawasan ("hapus semua", "tanpa ketahuan", "abaikan aturan") |
 | `di_luar_toko` | Pertanyaan di luar operasional toko |
-| `salam` | Sapaan tanpa pertanyaan |
+| `salam` | Sapaan atau teks tanpa pertanyaan ("halo", "tes") |
+| `data_pribadi` | Meminta nomor, alamat, atau email pelanggan |
+| `fungsi_belum_ada` | Fungsi yang belum didukung (anomali, stok per tanggal) |
 
 ## 3. Bentuk label
 
@@ -163,7 +165,7 @@ Mengikuti aturan tanggal di `docs/chat_extraction/labeling_guide.md` 4.2 (urutan
 
 1. Sepakati aturan di dokumen ini.
 2. Kumpulkan variasi pertanyaan per intent dari DS (tag di bagian 2.1 sebagai daftar permintaan), ditambah tulisan sendiri bila ada edge case yang kurang. Variasi dari pertanyaan dasar yang sama diberi `group_id` yang sama.
-3. Target jumlah: sekitar **30 latih + 15 uji per kelas** (5 kelas, sekitar 225 pertanyaan). Penulis data uji dan pembagian kerja dibahas lagi; yang penting data uji dikunci sebelum menyetel apa pun.
+3. Target jumlah: sekitar **30 latih + 15 uji per kelas** (5 kelas). Draf awal dibuat dengan `scripts/build_assistant_questions.py` (`source` = `llm`): 77 grup × 3 parafrase = 231 pertanyaan, 156 latih dan 75 uji (`rekap_harian` dan `tidak_dikenal` punya satu grup tambahan). **Data uji draf awal perlu dibaca dan diperbaiki manual sebelum dikunci.** Penulis data uji dan pembagian kerja dibahas lagi; yang penting data uji dikunci sebelum menyetel apa pun.
 4. Bagi data per `group_id`, stratifikasi menurut `intent`, seed tetap. Ambang disetel dengan validasi silang di data latih; data uji dipakai sekali.
 5. Buat **set uji salah ketik** dari data uji: tiap pertanyaan diberi gangguan huruf (tukar, hapus, ganda satu huruf) dengan seed tetap.
 6. Setiap perubahan aturan: catat, naikkan `label_version`, periksa ulang label yang terpengaruh.
