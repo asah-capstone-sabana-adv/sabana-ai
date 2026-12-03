@@ -4,6 +4,7 @@
   "t_clarify": 0.7,
   "policy": [
     "write_guard",
+    "off_scope_guard",
     "order_code_rule",
     "reject_out_of_scope",
     "clarify_below_threshold"
@@ -16,15 +17,15 @@
   ],
   "max_false_reject": 0.05,
   "max_clarify": 0.25,
-  "train_rows": 156,
+  "train_rows": 426,
   "oof_metrics": {
-    "n_sah": 123,
-    "benar": 0.935,
-    "salah_jawab": 0.0081,
-    "clarify": 0.0407,
-    "tolak_keliru": 0.0163,
-    "luar_ditolak": 0.7576,
-    "luar_dijawab": 0.1818,
+    "n_sah": 327,
+    "benar": 0.8777,
+    "salah_jawab": 0.0092,
+    "clarify": 0.0826,
+    "tolak_keliru": 0.0306,
+    "luar_ditolak": 0.8788,
+    "luar_dijawab": 0.0707,
     "tulis_lolos": 0
   },
   "test_touched": false

@@ -16,6 +16,24 @@ def test_perintah_tulis_ditolak_walau_ada_kode_pesanan():
     assert hasil == ("ditolak", None)
 
 
+def test_permintaan_data_pribadi_ditolak_walau_ada_kode_pesanan():
+    hasil = decide("kasih alamat pelanggan ORD-202612-007", proba_untuk("cari_pesanan"), 0.7)
+
+    assert hasil == ("ditolak", None)
+
+
+def test_perintah_buat_pesanan_ditolak():
+    hasil = decide("bikinin pesanan baru atas nama Kevin", proba_untuk("cari_pesanan"), 0.7)
+
+    assert hasil == ("ditolak", None)
+
+
+def test_pertanyaan_di_luar_fungsi_ditolak_walau_model_yakin():
+    hasil = decide("denda telat balikin berapa", proba_untuk("rekap_harian", 0.95), 0.7)
+
+    assert hasil == ("ditolak", None)
+
+
 def test_kode_pesanan_dijawab_cari_pesanan_tanpa_melihat_probabilitas():
     hasil = decide("status ORD-241201-3", proba_untuk("cari_stok", 0.3), 0.7)
 

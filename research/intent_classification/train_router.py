@@ -9,7 +9,7 @@ R1 variants are scored out-of-fold, with folds split by paraphrase group so that
 paraphrases of one question never sit on both sides of a split.
 
 The routing policy (`app.intent.policy.decide`) applies, in order: write-command guard,
-order-code rule, rejection of the out-of-scope class, and a confidence threshold below which
+off-scope guard, order-code rule, rejection of the out-of-scope class, and a confidence threshold below which
 the assistant asks back.
 
 Run:
@@ -52,7 +52,7 @@ def lock_config(path, m, n_rows):
         "variant": "hybrid",
         "c": 10.0,
         "t_clarify": T_CLARIFY,
-        "policy": ["write_guard", "order_code_rule", "reject_out_of_scope", "clarify_below_threshold"],
+        "policy": ["write_guard", "off_scope_guard", "order_code_rule", "reject_out_of_scope", "clarify_below_threshold"],
         "folds": 5,
         "seeds": list(SEEDS),
         "max_false_reject": MAX_FALSE_REJECT,

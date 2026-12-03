@@ -2,12 +2,21 @@
 
 import numpy as np
 
-from app.intent.features import INFO, INTENTS, ORDER, ORDER_CODE, RECAP, STOCK, WRITE
+from app.intent.features import (
+    INFO,
+    INTENTS,
+    OFF_SCOPE,
+    ORDER,
+    ORDER_CODE,
+    RECAP,
+    STOCK,
+    WRITE,
+)
 
 
 def r0_predict(question):
-    """Keyword rules with fixed priority: write, order code, recap, order, info, stock."""
-    if WRITE.search(question):
+    """Keyword rules with fixed priority: write, off-scope, order code, recap, order, info, stock."""
+    if WRITE.search(question) or OFF_SCOPE.search(question):
         return "tidak_dikenal"
     if ORDER_CODE.search(question):
         return "cari_pesanan"
@@ -25,10 +34,11 @@ def r0_predict(question):
 def decide(question, proba_row, t_clarify):
     """Routing policy for one question: ("ditolak", None), ("clarify", None) or ("dijawab", intent).
 
-    Order: write-command guard, order-code rule, rejection of the out-of-scope class at any
-    confidence, then the confidence threshold below which the assistant asks back.
+    Order: write-command guard, off-scope guard (checked before the order-code rule so that
+    "alamat pelanggan ORD-..." is rejected), order-code rule, rejection of the out-of-scope class
+    at any confidence, then the confidence threshold below which the assistant asks back.
     """
-    if WRITE.search(question):
+    if WRITE.search(question) or OFF_SCOPE.search(question):
         return "ditolak", None
     if ORDER_CODE.search(question):
         return "dijawab", "cari_pesanan"
