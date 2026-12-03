@@ -36,7 +36,7 @@ Titik temu AI 1 dan AI 2 hanya ASST-05a (setelah P3), ASST-11 dengan model asli 
 
 | ID | Tugas | Target |
 | --- | --- | --- |
-| P1 | Pecah `train_router.py` menjadi modul di `research/intent_classification/`; preprocess, penanda, dan `decide` di `app/services/router_intent.py` | 4 Des |
+| P1 | Pecah `train_router.py` menjadi modul di `research/intent_classification/`; preprocess dan penanda di `app/intent/features.py`, `decide` di `app/intent/policy.py` (pola sama dengan `app/matching/`). **Selesai 2026-12-04** | 4 Des |
 | P2 | Dataset v2, total sekitar 500 pertanyaan. Semua tambahan masuk data latih dan berupa kelompok pertanyaan baru; 75 pertanyaan uji tetap | 4 Des |
 | P3 | Jalankan ulang out-of-fold, cek ambang, dan kunci ulang `router_config.json` | 5 Des |
 
@@ -66,7 +66,7 @@ Kolom "Bisa mulai" menunjukkan kapan pekerjaan bisa dimulai (dengan tiruan bila 
 | ASST-03 | Lembar eksperimen (`experiment_sheet.md`) | Diperbarui 2026-12-02 | AI 1 | selesai | | 2 Des |
 | ASST-04 | Set pertanyaan berlabel (`data/assistant/`) | Draf v1 selesai 2026-12-02 (231 pertanyaan); lanjut sebagai P2 | AI 1 | selesai | | 2 Des |
 | ASST-05a | Eksplorasi router (tabel di atas) | Angka per kandidat di lembar eksperimen | AI 1, AI 2 | setelah P3 | | 6 Des |
-| ASST-05b | Pilih pemenang, kunci ambang, uji data uji sekali, simpan artefak model, sambungkan `router_intent.py` | Modul router + artefak + angka uji | AI 1 | setelah ASST-05a | | 6 Des |
+| ASST-05b | Pilih pemenang, kunci ambang, uji data uji sekali, simpan artefak model dan pemuatnya (`app/intent/router.py`), sambungkan lewat `app/services/router_intent.py` | Modul router + artefak + angka uji | AI 1 | setelah ASST-05a | | 6 Des |
 | ASST-06 | Ekstraksi argumen ke `AssistantArgs`: tanggal dan rentang, beberapa alat (matcher Model B, kandidat ambigu maks 3, maks 5 alat), kode resi, status, nama pelanggan | Modul + tes | AI 1 | sekarang | | 5 Des |
 | ASST-07 | Policy engine: daftar putih fungsi, validasi argumen, batas 500 karakter, 31 hari, dan 5 alat, tolak perintah tulis | Modul + tes | AI 1 | sekarang, dengan `AssistantArgs` tiruan | ASST-06 | 6 Des |
 | ASST-08 | `fs_client.py`: route FS yang sudah ada (`GET /items/{id}`, `/orders`, `/orders/{id}`, `/recaps/daily`) dengan httpx (dipindah ke dependensi utama), timeout 3 detik, alamat dari env; token diteruskan dan tidak masuk log; daftar putih field dan **penyamaran nama** ("Rani S.") sesaat setelah respons diterima; rumus ready di satu fungsi (mengurangi pesanan `DIAMBIL` dan `DISIAPKAN`, ambil halaman berikutnya bila lebih dari 100); keluaran `StockResult`, `OrderSearchResult`, `RecapResult`; server tiruan dan tes kontrak | Modul + tiruan + tes | AI 1 | sekarang | | 5 Des |
