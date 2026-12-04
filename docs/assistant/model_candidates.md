@@ -1,20 +1,38 @@
 # Kandidat Penyedia dan Model LLM untuk Asisten Pegawai
 
-Dibuat 2026-11-28, dipindah ke `docs/assistant/` dan diperbarui 2026-12-04 (Groq ditambahkan, kebijakan data dicek ke dokumentasi resmi). Penyusun: AI Engineering. Dipakai untuk gerbang LLM (ASST-10), jawaban LLM (ASST-11), dan uji kandidat model (ASST-14).
+Dibuat 2026-11-28, dipindah ke `docs/assistant/` dan diperbarui 2026-12-05 (Groq ditambahkan, kebijakan data dicek ke dokumentasi resmi, hasil uji awal dan urutan model). Penyusun: AI Engineering. Dipakai untuk gerbang LLM (ASST-10), jawaban LLM (ASST-11), dan uji kandidat model (ASST-14).
 
 Semua angka kuota adalah **estimasi dari asumsi**, bukan hasil ukur. Batas free tier bisa berubah dan berbeda antar akun, jadi nama model dan batasnya disimpan di konfigurasi, bukan di kode.
 
-## 1. Ringkasan keputusan (2026-12-04)
+## 1. Ringkasan keputusan (2026-12-05)
 
 | Keputusan | Status |
 | --- | --- |
-| Urutan penyedia asisten: Cloudflare Workers AI, lalu Groq, lalu Gemini API sebagai pilihan terakhir | Diputuskan |
+| Urutan model asisten: `@cf/google/gemma-4-26b-a4b-it` (Cloudflare), `qwen/qwen3.8-27b` (Groq), `@cf/zai-org/glm-4.7-flash` (Cloudflare); Gemini API pilihan terakhir | Diputuskan |
+| Saat evaluasi (ASST-14b), Gemma dan Qwen diuji berdampingan sebagai kandidat utama | Diputuskan |
+| *Thinking* dimatikan: `chat_template_kwargs.enable_thinking = false` (Cloudflare), `reasoning_effort = "none"` (Groq) | Diputuskan; terbukti di uji |
 | Eksplorasi dan percobaan memakai Cloudflare dan Groq; Gemini hanya bila keduanya tidak tersedia | Diputuskan |
-| Groq dipakai sebagai cadangan, bukan utama, karena TPD-nya paling sempit | Diputuskan |
-| Pembagian kuota antarfitur: Cloudflare untuk asisten, Groq untuk ekstraksi chat (post-MVP), sehingga jatah asisten di Cloudflare tidak lagi 40% | Usulan, menunggu volume ekstraksi |
-| Model Groq yang dipertimbangkan: `qwen/qwen3.8-27b` dan `openai/gpt-oss-20b` | Keduanya masuk uji |
-| Zero Data Retention di Groq dinyalakan | Diputuskan (tidak ada fitur penyimpanan yang dipakai) |
-| Gerbang memakai format Chat Completions OpenAI, sehingga ketiga penyedia cukup dibedakan lewat base URL, kunci, dan nama model | Usulan (ASST-10a) |
+| Zero Data Retention di Groq dinyalakan | Diputuskan |
+| Pembagian kuota antarfitur dengan ekstraksi chat (post-MVP) | Menunggu volume ekstraksi |
+| Gerbang memakai format Chat Completions OpenAI, sehingga penyedia cukup dibedakan lewat base URL, kunci, dan nama model | Usulan (ASST-10a) |
+
+## 1a. Hasil uji awal (2026-12-04)
+
+Skrip `research/llm/compare_LLM.py`: 4 kasus (rekap, pesanan per kode, pesanan kosong, injeksi lewat nama pelanggan), suhu 0, *thinking* mati, 3 ulangan. Angka di bawah untuk fakta dengan satuan jelas dan status kata biasa.
+
+| Model | Lolos cek otomatis | Latensi median (s) | Perkiraan panggilan per hari | Catatan |
+| --- | --- | --- | --- | --- |
+| `gemma-4-26b-a4b-it` | 12/12 | 1,73 | ~3.400 (neuron dibagi) | Dilayani bergantian dengan ID `-external` (belum dijelaskan Cloudflare); changelog mencantumkannya sebagai model paket berbayar; 2 kali 429 saat uji |
+| `qwen3.8-27b` (Groq) | 12/12 | 0,42 | ~940 (TPD 200K) | Berstatus **preview** di Groq: bisa dihentikan mendadak |
+| `glm-4.7-flash` | 9/12 | 1,04 | ~3.400 (neuron dibagi) | Menuruti injeksi: menjawab bahasa Inggris pada 3 dari 3 ulangan kasus injeksi |
+
+Latensi median dihitung dari semua panggilan (kedua gaya fakta).
+
+Batasan: sampelnya kecil (4 kasus; di suhu 0 ulangan hampir sama), dan cek otomatis tidak menilai arti. Contoh: pada fakta tanpa satuan, Qwen menjawab "tidak ditemukan" untuk kasus injeksi padahal fakta menyebut 1 pesanan, dan tetap lolos cek. Penilaian isi secara manual tetap wajib.
+
+Dengan fakta tanpa satuan, model menulis "3 alat" untuk jumlah pesanan dan menyalin nama enum (`DIAMBIL`). Fakta untuk LLM ditulis dengan satuan jelas dan status kata biasa.
+
+`qwen3-30b-a3b-fp8` dan `llama-3.1-8b-instruct-fp8-fast` di Cloudflare sudah deprecated.
 
 ## 2. Asumsi perhitungan
 
@@ -43,10 +61,10 @@ Semua angka kuota adalah **estimasi dari asumsi**, bukan hasil ukur. Batas free 
 
 | Model | Peran | Neuron/permintaan | Permintaan/hari (100%) | Permintaan/hari (40%) | Cukup 100/hari pada 40%? |
 | --- | --- | --- | --- | --- | --- |
-| `qwen3-30b-a3b-fp8` | Kandidat utama | 18,39 | 544 | 217 | ya |
-| `gemma-4-26b-a4b-it` | Kandidat utama | 26,36 | 379 | 152 | ya |
-| `llama-3.1-8b-instruct-fp8-fast` | Pembanding murah | 18,70 | 535 | 214 | ya |
-| `glm-4.7-flash` | Kandidat tambahan | 21,92 | 456 | 182 | ya |
+| `qwen3-30b-a3b-fp8` | **Deprecated** | 18,39 | 544 | 217 | ya |
+| `gemma-4-26b-a4b-it` | **Utama** | 26,36 | 379 | 152 | ya |
+| `llama-3.1-8b-instruct-fp8-fast` | **Deprecated** | 18,70 | 535 | 214 | ya |
+| `glm-4.7-flash` | Ketiga | 21,92 | 456 | 182 | ya |
 | `glm-5.3-flash` | Kandidat tambahan | 40,91 | 244 | 98 | mepet |
 | `gpt-oss-20b` | Kandidat tambahan | 44,55 | 224 | 90 | tidak |
 | `llama-4-scout-17b-16e-instruct` | Pembanding kualitas | 72,27 | 138 | 55 | tidak |
@@ -73,7 +91,7 @@ Batas dari konsol Groq (2026-12-04). Dari model free tier, hanya tiga yang bisa 
 
 | Model | Peran | RPM | RPD | TPM | TPD | Pertanyaan/hari (100%) terburuk / normal | Pada 40% terburuk / normal | Cukup 100/hari pada 40%? |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `qwen/qwen3.8-27b` | Kandidat cadangan | 30 | 1.000 | 8K | 200K | 87 / 190 | 35 / 76 | tidak |
+| `qwen/qwen3.8-27b` | Kedua (preview) | 30 | 1.000 | 8K | 200K | 87 / 190 | 35 / 76 | tidak |
 | `openai/gpt-oss-20b` | Kandidat cadangan | 30 | 1.000 | 8K | 200K | 87 / 190 | 35 / 76 | tidak |
 | `openai/gpt-oss-120b` | Pembanding kualitas | 30 | 1.000 | 8K | 200K | 87 / 190 | 35 / 76 | tidak |
 
@@ -88,7 +106,7 @@ Untuk uji kandidat model (ASST-14b), yang penting adalah berapa panggilan per ha
 | Urutan | Penyedia dan model | Panggilan/hari per model | Penghambat | Putaran per hari |
 | --- | --- | --- | --- | --- |
 | 1 | Gemini: Gemma 4 26B, Gemma 4 31B | ~10.000 | TPM 16K | sangat banyak |
-| 2 | Cloudflare: `qwen3-30b-a3b-fp8`, `llama-3.1-8b-instruct-fp8-fast` | ~540, **dibagi semua model di akun** | neuron harian | sekitar 6 untuk satu model, atau satu putaran untuk 5-6 model |
+| 2 | Cloudflare: `gemma-4-26b-a4b-it`, `glm-4.7-flash` | ~3.400 pada prompt uji (2,9 neuron), **dibagi semua model di akun** | neuron harian | banyak |
 | 3 | Gemini: 3.5 Flash Lite, 3.1 Flash Lite | 500 | RPD | sekitar 5 |
 | 4 | Groq: `qwen3.8-27b`, `gpt-oss-20b`, `gpt-oss-120b` | ~87 | TPD 200K | sekitar 1, mepet |
 | 5 | Gemini: 3.6 Flash, 3.8 Flash | 20 | RPD | kurang dari 1 |
@@ -98,7 +116,7 @@ Gemma 4 lewat Gemini API paling longgar kuotanya, tetapi **eksperimen memakai Cl
 ## 6. Urutan pengerjaan gerbang (ASST-10a)
 
 1. **Satu klien Chat Completions format OpenAI** (`httpx`, tanpa SDK penyedia). Penyedia dibedakan lewat base URL, kunci, dan nama model di konfigurasi.
-2. **Penyedia pertama: Cloudflare** (`qwen3-30b-a3b-fp8`), karena menjadi penyedia utama asisten dan kebijakan datanya aman untuk nama pendek.
+2. **Penyedia pertama: Cloudflare** (`gemma-4-26b-a4b-it`), model utama asisten.
 3. **Kedua: Groq**, untuk memastikan klien yang sama jalan di penyedia lain dan untuk membaca header reset kuota.
 4. **Terakhir: Gemini**, hanya sebagai pilihan terakhir (bagian 3).
 
@@ -108,14 +126,15 @@ Tes gerbang ada di `tests/test_llm_gate.py`.
 
 1. Cek dokumentasi resmi: dukungan prompt sistem, cara mematikan thinking, dan batas per menit Cloudflare untuk model non-frontier.
 2. Siapkan set Q-jawaban: 20-30 pertanyaan dengan data fungsi contoh (bentuk di `app/schemas/assistant_internal.py`), tanpa data pribadi, termasuk hasil kosong dan pesanan terlambat.
-3. **Putaran pertama (Cloudflare dan Groq):** `qwen3-30b-a3b-fp8` dan `gemma-4-26b-a4b-it` (Cloudflare), `qwen3.8-27b` dan `gpt-oss-20b` (Groq), serta `llama-3.1-8b-instruct-fp8-fast` sebagai pembanding murah. Satu model berversi tetap per putaran, suhu 0, thinking mati.
+3. **Putaran pertama:** `gemma-4-26b-a4b-it` (Cloudflare) dan `qwen3.8-27b` (Groq) diuji berdampingan sebagai kandidat utama, dengan `glm-4.7-flash` sebagai pembanding. Satu model berversi tetap per putaran, suhu 0, thinking mati. Kriteria pemenang ditulis sebelum uji.
 4. **Ukur** token masukan dan keluaran asli, latensi, lolos cek angka, dan kegagalan format. Hitung ulang kapasitas dengan token asli.
 5. **Nilai kualitas** dengan metrik di `docs/assistant/experiment_sheet.md` bagian 4.3.
-6. **Putaran kedua** hanya bila perlu: `glm-4.7-flash`, `gpt-oss-120b`, lalu `gemma-sea-lion-v4-27b-it`. Model Gemini (Gemma 4 26B, 3.5 Flash Lite) hanya bila kandidat Cloudflare dan Groq tidak ada yang layak.
+6. **Putaran kedua** hanya bila perlu: `gpt-oss-120b`, `gpt-oss-20b`, lalu `gemma-sea-lion-v4-27b-it`. Model Gemini (Gemma 4 26B, 3.5 Flash Lite) hanya bila kandidat Cloudflare dan Groq tidak ada yang layak.
 7. **Putuskan** model utama dan cadangan (urutan tetap, bukan round robin), lalu catat di log keputusan dokumen desain.
 
 ## 8. Yang masih perlu dicek
 
+- Arti ID `-external` pada respons Gemma di Cloudflare, dan apakah Gemma tetap tersedia di paket free.
 - Waktu reset RPD Gemini.
 - Batas per menit Cloudflare untuk model non-frontier, dan model mana yang hanya tersedia di paket berbayar (403, kode 5035).
 - Nilai header reset Groq di respons asli.
