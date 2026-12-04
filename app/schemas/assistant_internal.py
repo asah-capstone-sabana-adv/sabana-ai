@@ -46,6 +46,11 @@ class ItemMatch(BaseModel):
         max_length=3,
         description="One id when the match is sure, two or three when ambiguous, empty when not found.",
     )
+    weak_candidates: list[str] = Field(
+        default_factory=list,
+        max_length=3,
+        description="Closest ids when item_ids is empty but some catalog items scored below the review threshold.",
+    )
 
 
 class AssistantArgs(BaseModel):
@@ -54,6 +59,9 @@ class AssistantArgs(BaseModel):
     items: list[ItemMatch] = Field(default_factory=list, description="cari_stok and info_alat.")
     date_from: date | None = Field(default=None, description="rekap_harian.")
     date_to: date | None = None
+    date_unclear: bool = Field(
+        default=False, description="A date range was mentioned but could not be read (e.g. 'dari Oktober sampai sekarang')."
+    )
     order_code: str | None = Field(default=None, description="cari_pesanan, as typed.")
     order_status: OrderStatus | None = None
     customer_name: str | None = Field(default=None, description="Search text only; never shown in an answer.")
