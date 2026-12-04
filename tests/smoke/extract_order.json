@@ -1,0 +1,31 @@
+{
+  "chat_text": "Halo mas, mau sewa tenda dome kapasitas 4 orang x1 buat besok sampai 1 Desember. Sama SB 2 biji sama sepatu ya atas nama Siti Rahma 089876543210.",
+  "today": "2026-11-28",
+  "catalog_version": "2026-11-14T09:30:00Z",
+  "catalog": [
+    {
+      "item_id": "TND-01",
+      "name": "Tenda Dome Kapasitas 4 Orang",
+      "category": "Tenda",
+      "capacity": "4 Orang",
+      "price_per_day": 50000,
+      "price_3day": 120000
+    },
+    {
+      "item_id": "SLB-01",
+      "name": "Sleeping Bag Polar Bulu Tebal",
+      "category": "Alat Tidur",
+      "capacity": null,
+      "price_per_day": 15000,
+      "price_3day": 35000
+    },
+    {
+      "item_id": "SHO-01",
+      "name": "Sepatu Hiking",
+      "category": "Sepatu",
+      "capacity": null,
+      "price_per_day": 20000,
+      "price_3day": 50000
+    }
+  ]
+}

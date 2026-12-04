@@ -1,7 +1,8 @@
 name: CI
 
 # Job `test` menjalankan lint dan pytest pada setiap push ke branch mana pun dan pada PR yang menargetkan main.
-# Job `automerge` menggabung PR yang lolos `test` bila PR berlabel `automerge`.
+# Job `smoke` membangun image Docker, menjalankannya, lalu memanggil health dan endpoint utama.
+# Job `automerge` menggabung PR yang lolos `test` dan `smoke` bila PR berlabel `automerge`.
 on:
   push:
     branches: ['**']
@@ -38,8 +39,59 @@ jobs:
       - name: Test
         run: uv run pytest -q
 
-  automerge:
+  smoke:
     needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Kunci sekali pakai per run; kunci asli hanya ada di Render dan berkas .env lokal.
+      - name: Generate API key
+        run: echo "AI_API_KEY=ci-$(openssl rand -hex 16)" >> "$GITHUB_ENV"
+
+      - name: Build image
+        run: docker build -t sabana-ai:ci .
+
+      - name: Start container
+        run: docker run -d --name ai -p 8001:8001 -e AI_API_KEY sabana-ai:ci
+
+      - name: Wait for readiness
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:8001/health/ready; then exit 0; fi
+            sleep 2
+          done
+          exit 1
+
+      - name: Call endpoints
+        run: |
+          # check <status yang diharapkan> <path> <berkas body> [argumen curl tambahan]
+          check() {
+            local expected=$1 path=$2 body=$3
+            shift 3
+            local got
+            got=$(curl -s -o /dev/null -w '%{http_code}' -X POST "http://localhost:8001$path" \
+              -H 'Content-Type: application/json' --data @"$body" "$@")
+            echo "POST $path -> $got (diharapkan $expected)"
+            test "$got" = "$expected"
+          }
+          check 200 /v1/extract-order tests/smoke/extract_order.json -H "X-API-Key: $AI_API_KEY"
+          check 200 /v1/assistant/ask tests/smoke/assistant_ask.json -H "X-API-Key: $AI_API_KEY"
+          check 401 /v1/assistant/ask tests/smoke/assistant_ask.json
+
+      - name: Image must not contain research code
+        run: |
+          if docker exec ai python -c 'import research' 2>/dev/null; then
+            echo "research/ ikut ke image; periksa .dockerignore"
+            exit 1
+          fi
+
+      - name: Container logs on failure
+        if: failure()
+        run: docker logs ai || true
+
+  automerge:
+    needs: [test, smoke]
     runs-on: ubuntu-latest
     # Hanya PR non-draf dari repo yang sama dengan label `automerge`; PR dari fork tidak digabung otomatis.
     if: >
