@@ -18,6 +18,16 @@ Candidates owned by AI 2:
 """
 
 
+def make_fasttext_supervised():
+    """R6: fastText supervised classifier (AI 1, ASST-05a F2)."""
+    raise NotImplementedError
+
+
+def make_fasttext_vectors_lr():
+    """R7: mean of pretrained cc.id vectors + logistic regression (AI 1, ASST-05a F1, comparison only)."""
+    raise NotImplementedError
+
+
 def make_svm():
     raise NotImplementedError
 
