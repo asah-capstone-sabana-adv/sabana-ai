@@ -1,93 +1,527 @@
 """Tests for the FS client (`app/services/fs_client.py`, ASST-08).
 
-FS is replaced by `httpx.MockTransport` serving JSON fixtures from `tests/fixtures/fs/`, which
-copy the FS response shapes including sensitive fields, so the whitelist can be checked.
-Remove the module-level skip when ASST-08 starts.
+FS is replaced by `httpx.MockTransport`. Response shapes come from `tests/fixtures/fs/`, which
+copy the FS shapes including sensitive fields, so the whitelist can be checked.
+
+The first five classes test the pure functions on their own; the rest test `FsClient`.
 """
 
+import copy
+import json
+import logging
+from datetime import date
+from pathlib import Path
+
+import httpx
 import pytest
 
-pytestmark = pytest.mark.skip(reason="ASST-08: FS client not implemented yet")
+from app.logger import logger
+from app.schemas.assistant_internal import OrderStatus
+from app.services.fs_client import (
+    FsClient,
+    FsError,
+    FsErrorKind,
+    _FsOrder,
+    compute_ready,
+    filter_by_name,
+    shorten_name,
+    to_order_result,
+    urgency_key,
+)
+
+FIXTURES = Path(__file__).parent / "fixtures" / "fs"
+BASE_URL = "http://fs.test/api/v1"
+TOKEN = "token-asisten-RAHASIA"
+TODAY = date(2026, 12, 5)
+NOT_FOUND = {"code": "NOT_FOUND", "message": "tidak ada"}
+SENSITIVE = ("Zulaikha Pratiwi", "Pratiwi", "081234567890", "WILAYAH-RAHASIA", "987654", "CATATAN", "PETUGAS-RAHASIA")
 
 
+def load(name: str) -> dict:
+    return json.loads((FIXTURES / name).read_text(encoding="utf-8"))
+
+
+def order_json(**changes) -> dict:
+    """The order of `order_detail.json` with some fields replaced."""
+    order = copy.deepcopy(load("order_detail.json")["data"])
+    order.update(changes)
+    return order
+
+
+def fs_order(**changes) -> _FsOrder:
+    return _FsOrder.model_validate(order_json(**changes))
+
+
+def named(*names: str) -> list[_FsOrder]:
+    return [fs_order(id=f"ORD-202612-{n:04}", customer_name=name) for n, name in enumerate(names, 1)]
+
+
+def holding(item_id: str, quantity: int, status: str = "DIAMBIL") -> dict:
+    return order_json(status=status, items=[{"item_id": item_id, "item_name": "alat", "quantity": quantity}])
+
+
+def orders_page(orders: list[dict], total_pages: int = 1, total_items: int | None = None) -> dict:
+    total = len(orders) if total_items is None else total_items
+    return {"data": orders, "pagination": {"page": 1, "limit": 100, "total_items": total, "total_pages": total_pages}}
+
+
+class FakeFs:
+    """Mock FS backend. Route keys are paths below the base URL; the order list is keyed as
+    "/orders?<status>&<page>". A value is a JSON body, a ready response, or an exception."""
+
+    def __init__(self, routes: dict):
+        self.routes = routes
+        self.requests: list[httpx.Request] = []
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(request)
+        path = request.url.path.removeprefix("/api/v1")
+        if path == "/orders":
+            params = request.url.params
+            path = f"/orders?{params.get('status', '')}&{params.get('page', '1')}"
+        answer = self.routes.get(path)
+        if answer is None:
+            return httpx.Response(404, json=NOT_FOUND)
+        if isinstance(answer, Exception):
+            raise answer
+        if isinstance(answer, httpx.Response):
+            return answer
+        return httpx.Response(200, json=answer)
+
+    @property
+    def client(self) -> FsClient:
+        return FsClient(httpx.AsyncClient(transport=httpx.MockTransport(self)), BASE_URL)
+
+    @property
+    def paths(self) -> list[str]:
+        return [request.url.path.removeprefix("/api/v1") for request in self.requests]
+
+
+def stock_routes(taken: list[dict], preparing: list[dict] = ()) -> dict:
+    return {
+        "/items/TND-03": load("item_tnd03.json"),
+        "/orders?DIAMBIL&1": orders_page(list(taken)),
+        "/orders?DISIAPKAN&1": orders_page(list(preparing)),
+    }
+
+
+# Pure functions
+class TestComputeReady:
+    @pytest.mark.parametrize(
+        "stok_tersedia, disewa, disiapkan, expected",
+        [(10, 3, 2, 5), (4, 0, 0, 4), (5, 5, 0, 0), (2, 3, 1, 0), (0, 0, 0, 0)],
+    )
+    def test_rumus_ready(self, stok_tersedia, disewa, disiapkan, expected):
+        assert compute_ready(stok_tersedia, disewa, disiapkan) == expected
+
+
+class TestShortenName:
+    @pytest.mark.parametrize(
+        "full_name, expected",
+        [
+            ("Rani Saputri", "Rani S."),
+            ("Budi Santoso Wijaya", "Budi W."),
+            ("Rani", "Rani"),
+            ("  rani  saputri ", "rani s."),
+            ("", ""),
+            ("   ", ""),
+        ],
+    )
+    def test_nama_dipendekkan(self, full_name, expected):
+        assert shorten_name(full_name) == expected
+
+
+class TestToOrderResult:
+    def test_field_dipetakan(self):
+        result = to_order_result(fs_order(), TODAY)
+
+        assert (result.order_id, result.status, result.customer_short) == ("ORD-202612-0007", "DIAMBIL", "Zulaikha P.")
+        assert (result.pickup_date, result.return_date) == (date(2026, 12, 1), date(2026, 12, 3))
+        assert [(line.item_name, line.quantity) for line in result.lines] == [
+            ("Tenda Contoh 4P", 2),
+            ("Sleeping Bag Contoh", 1),
+        ]
+        assert (result.collateral_type, result.collateral_status) == ("KTP", "DITAHAN")
+
+    def test_tanpa_jaminan_dan_barang(self):
+        """Recap orders carry neither items nor collateral."""
+        recap_order = load("recap_daily.json")["data"]["groups"]["disiapkan"][0]
+
+        result = to_order_result(_FsOrder.model_validate(recap_order), TODAY)
+
+        assert (result.lines, result.collateral_type, result.collateral_status) == ([], None, None)
+
+    @pytest.mark.parametrize(
+        "status, return_date, expected",
+        [
+            ("DIAMBIL", "2026-12-03", 2),
+            ("DIAMBIL", "2026-12-05", None),
+            ("DIAMBIL", "2026-12-06", None),
+            ("DIKEMBALIKAN", "2026-12-01", None),
+            ("DISIAPKAN", "2026-12-01", None),
+        ],
+    )
+    def test_days_late(self, status, return_date, expected):
+        result = to_order_result(fs_order(status=status, return_date=return_date), TODAY)
+
+        assert result.days_late == expected
+
+    def test_tanpa_data_pribadi(self):
+        dumped = to_order_result(fs_order(), TODAY).model_dump_json()
+
+        assert [text for text in SENSITIVE if text in dumped] == []
+
+
+class TestFilterByName:
+    @staticmethod
+    def names(query: str, *candidates: str) -> list[str]:
+        return [order.customer_name for order in filter_by_name(named(*candidates), query)]
+
+    def test_awal_kata(self):
+        assert self.names("rani", "Rani Saputri", "Maharani Putri", "Budi") == ["Rani Saputri"]
+
+    def test_awal_kata_nama_belakang(self):
+        assert self.names("SAPUT", "Rani Saputri", "Budi Santoso") == ["Rani Saputri"]
+
+    def test_semua_kata_harus_cocok(self):
+        assert self.names("rani sap", "Rani Saputri", "Rani Wijaya") == ["Rani Saputri"]
+
+    def test_potongan_bebas_bila_awal_kata_kosong(self):
+        assert self.names("rani", "Maharani Putri", "Budi") == ["Maharani Putri"]
+
+    def test_potongan_bebas_semua_kata(self):
+        assert self.names("hara tri", "Maharani Putri", "Maharani Dewi") == ["Maharani Putri"]
+
+    def test_urutan_dipertahankan(self):
+        assert self.names("rani", "Rani Wijaya", "Budi", "Rani Saputri") == ["Rani Wijaya", "Rani Saputri"]
+
+    @pytest.mark.parametrize("query", ["12", "(", "r.ni"])
+    def test_bukan_nama_dibuang(self, query):
+        """FS also matches phone numbers and codes; regex characters are plain text."""
+        assert self.names(query, "Rani Saputri", "Budi") == []
+
+
+class TestUrgencyKey:
+    def test_terlambat_dulu_lalu_pengambilan_terdekat(self):
+        orders = [
+            fs_order(id="AMBIL-8", status="DISIAPKAN", pickup_date="2026-12-08"),
+            fs_order(id="TELAT-2", status="DIAMBIL", return_date="2026-12-03"),
+            fs_order(id="AMBIL-6", status="DISIAPKAN", pickup_date="2026-12-06"),
+            fs_order(id="TELAT-5", status="DIAMBIL", return_date="2026-11-30"),
+        ]
+
+        results = sorted((to_order_result(order, TODAY) for order in orders), key=urgency_key)
+
+        assert [result.order_id for result in results] == ["TELAT-5", "TELAT-2", "AMBIL-6", "AMBIL-8"]
+
+    def test_tanggal_tindakan_berikutnya(self):
+        """A rented order is placed by its return date, a waiting order by its pickup date."""
+        rows = [
+            ("AMBIL-12", "DIAJUKAN", "2026-12-12", "2026-12-14"),
+            ("SEWA-PANJANG", "DIAMBIL", "2026-11-20", "2026-12-20"),
+            ("AMBIL-BESOK", "DISIAPKAN", "2026-12-06", "2026-12-08"),
+            ("BALIK-HARI-INI", "DIAMBIL", "2026-12-01", "2026-12-05"),
+            ("TELAT", "DIAMBIL", "2026-11-28", "2026-12-02"),
+        ]
+        orders = [fs_order(id=i, status=s, pickup_date=p, return_date=r) for i, s, p, r in rows]
+
+        results = sorted((to_order_result(order, TODAY) for order in orders), key=urgency_key)
+
+        assert [result.order_id for result in results] == [
+            "TELAT", "BALIK-HARI-INI", "AMBIL-BESOK", "AMBIL-12", "SEWA-PANJANG",
+        ]
+
+    def test_arsip_di_bawah_aktif_dengan_urutan_masuk(self):
+        """Returned and cancelled orders go below active ones and keep the order FS sent."""
+        orders = [
+            fs_order(id="KEMBALI-NOV", status="DIKEMBALIKAN", pickup_date="2026-11-08"),
+            fs_order(id="AKTIF", status="DISIAPKAN", pickup_date="2026-12-06"),
+            fs_order(id="BATAL-OKT", status="BATAL", pickup_date="2026-10-04"),
+            fs_order(id="KEMBALI-DES", status="DIKEMBALIKAN", pickup_date="2026-12-01"),
+        ]
+
+        results = sorted((to_order_result(order, TODAY) for order in orders), key=urgency_key)
+
+        assert [result.order_id for result in results] == ["AKTIF", "KEMBALI-NOV", "BATAL-OKT", "KEMBALI-DES"]
+
+
+# FsClient
 class TestStok:
-    def test_ready_dikurangi_disewa_dan_disiapkan(self):
-        """ready = stok_tersedia - DIAMBIL quantity - DISIAPKAN quantity."""
+    @pytest.mark.asyncio
+    async def test_ready_dikurangi_disewa_dan_disiapkan(self):
+        fs = FakeFs(stock_routes(taken=[holding("TND-03", 2), holding("SB-01", 9)],
+                                 preparing=[holding("TND-03", 1, "DISIAPKAN")]))
 
-    def test_ready_tidak_negatif(self):
-        """More units in orders than in stock: ready is 0."""
+        stock = (await fs.client.get_stock(["TND-03"], TOKEN))["TND-03"]
 
-    def test_alat_404_tidak_masuk_hasil(self):
-        """An unknown item is left out; the other items are still returned."""
+        assert (stock.name, stock.ready, stock.disewa, stock.disiapkan) == ("Tenda Contoh 4P", 5, 2, 1)
+        assert (stock.total, stock.kotor, stock.dicuci, stock.rusak, stock.diperbaiki) == (12, 1, 1, 1, 1)
 
-    def test_semua_halaman_pesanan_dibaca(self):
-        """DIAMBIL orders spread over two pages are all counted."""
+    @pytest.mark.asyncio
+    async def test_ready_tidak_negatif(self):
+        fs = FakeFs(stock_routes(taken=[holding("TND-03", 20)]))
 
-    def test_halaman_gagal_jadi_galat(self):
-        """A failing second page raises FsError instead of returning a too-high ready."""
+        assert (await fs.client.get_stock(["TND-03"], TOKEN))["TND-03"].ready == 0
 
-    def test_lebih_dari_lima_halaman_incomplete(self):
-        """More than MAX_PAGES pages raises FsError(INCOMPLETE)."""
+    @pytest.mark.asyncio
+    async def test_alat_404_tidak_masuk_hasil(self):
+        fs = FakeFs(stock_routes(taken=[]))
+
+        assert list(await fs.client.get_stock(["TND-03", "XXX-99"], TOKEN)) == ["TND-03"]
+
+    @pytest.mark.asyncio
+    async def test_semua_halaman_pesanan_dibaca(self):
+        routes = stock_routes(taken=[])
+        routes["/orders?DIAMBIL&1"] = orders_page([holding("TND-03", 2)], total_pages=2)
+        routes["/orders?DIAMBIL&2"] = orders_page([holding("TND-03", 3)], total_pages=2)
+        fs = FakeFs(routes)
+
+        stock = (await fs.client.get_stock(["TND-03"], TOKEN))["TND-03"]
+
+        assert stock.disewa == 5
+        lists = [request.url.params for request in fs.requests if request.url.path.endswith("/orders")]
+        assert all((p["include_details"], p["limit"]) == ("true", "100") for p in lists)
+
+    @pytest.mark.asyncio
+    async def test_halaman_gagal_jadi_galat(self):
+        """A partial order list would give a too-high ready."""
+        routes = stock_routes(taken=[])
+        routes["/orders?DIAMBIL&1"] = orders_page([holding("TND-03", 2)], total_pages=2)
+        routes["/orders?DIAMBIL&2"] = httpx.Response(503)
+
+        with pytest.raises(FsError) as caught:
+            await FakeFs(routes).client.get_stock(["TND-03"], TOKEN)
+
+        assert caught.value.kind == FsErrorKind.UNAVAILABLE
+
+    @pytest.mark.asyncio
+    async def test_lebih_dari_lima_halaman_incomplete(self):
+        routes = stock_routes(taken=[])
+        for number in range(1, 8):
+            routes[f"/orders?DIAMBIL&{number}"] = orders_page([], total_pages=7)
+
+        with pytest.raises(FsError) as caught:
+            await FakeFs(routes).client.get_stock(["TND-03"], TOKEN)
+
+        assert caught.value.kind == FsErrorKind.INCOMPLETE
+
+    @pytest.mark.asyncio
+    async def test_tanpa_alat_tidak_memanggil_fs(self):
+        fs = FakeFs({})
+
+        assert await fs.client.get_stock([], TOKEN) == {}
+        assert fs.requests == []
+
+    @pytest.mark.asyncio
+    async def test_lebih_dari_lima_alat_ditolak(self):
+        with pytest.raises(ValueError):
+            await FakeFs({}).client.get_stock(["a", "b", "c", "d", "e", "f"], TOKEN)
 
 
 class TestPesananPerKode:
-    def test_kode_lengkap_ditemukan(self):
-        """ORD-202612-0007 found on the first call."""
+    @pytest.mark.asyncio
+    async def test_kode_lengkap_ditemukan(self):
+        fs = FakeFs({"/orders/ORD-202612-0007": load("order_detail.json")})
 
-    def test_kode_pendek_diisi_nol(self):
-        """ORD-202612-007 returns 404, then ORD-202612-0007 is found."""
+        result = await fs.client.get_order("ORD-202612-0007", TOKEN, TODAY)
 
-    def test_kode_tidak_ada_hasil_kosong(self):
-        """Both calls 404: orders [] and total 0, no error."""
+        assert (result.total, result.orders[0].order_id) == (1, "ORD-202612-0007")
+        assert len(fs.requests) == 1
 
-    def test_tanpa_jaminan(self):
-        """An order JSON without the collateral key gives collateral_type None."""
+    @pytest.mark.asyncio
+    async def test_kode_pendek_diisi_nol(self):
+        fs = FakeFs({"/orders/ORD-202612-0007": load("order_detail.json")})
+
+        result = await fs.client.get_order(" ord-202612-007 ", TOKEN, TODAY)
+
+        assert result.total == 1
+        assert fs.paths == ["/orders/ORD-202612-007", "/orders/ORD-202612-0007"]
+
+    @pytest.mark.asyncio
+    async def test_kode_tidak_ada_hasil_kosong(self):
+        result = await FakeFs({}).client.get_order("ORD-202612-999", TOKEN, TODAY)
+
+        assert (result.orders, result.total) == ([], 0)
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("code", ["..", "ORD/../items", "ORD-1?limit=100", ""])
+    async def test_teks_aneh_tidak_dikirim(self, code):
+        fs = FakeFs({})
+
+        assert (await fs.client.get_order(code, TOKEN, TODAY)).total == 0
+        assert fs.requests == []
 
 
 class TestPesananPerNama:
-    def test_cocok_nomor_hp_saja_dibuang(self):
-        """q matches the phone number but not the name: the order is dropped."""
+    @staticmethod
+    def fs_with(*orders: dict, status: str = "") -> FakeFs:
+        return FakeFs({f"/orders?{status}&1": orders_page(list(orders))})
 
-    def test_cocok_awal_kata(self):
-        """"Rani" matches "Rani Saputri" but not "Maharani"."""
+    @pytest.mark.asyncio
+    async def test_cocok_nomor_hp_saja_dibuang(self):
+        fs = self.fs_with(order_json(customer_name="Budi Santoso"))
 
-    def test_lebih_dari_lima_dipotong_terlambat_dulu(self):
-        """Seven matches: five shown, total 7, late orders first."""
+        result = await fs.client.search_orders(TOKEN, TODAY, customer_name="1234")
+
+        assert (result.orders, result.total) == ([], 0)
+
+    @pytest.mark.asyncio
+    async def test_cocok_awal_kata(self):
+        fs = self.fs_with(order_json(customer_name="Maharani Putri"), order_json(customer_name="Rani Saputri"))
+
+        result = await fs.client.search_orders(TOKEN, TODAY, customer_name="Rani")
+
+        assert [order.customer_short for order in result.orders] == ["Rani S."]
+
+    @pytest.mark.asyncio
+    async def test_lebih_dari_lima_dipotong_terlambat_dulu(self):
+        orders = [order_json(id=f"AMBIL-{n}", status="DISIAPKAN", pickup_date=f"2026-12-{n:02}") for n in range(6, 12)]
+        orders.append(order_json(id="TELAT", status="DIAMBIL", return_date="2026-12-01"))
+
+        result = await self.fs_with(*orders).client.search_orders(TOKEN, TODAY, customer_name="zulaikha")
+
+        assert result.total == 7
+        assert [order.order_id for order in result.orders] == ["TELAT", "AMBIL-6", "AMBIL-7", "AMBIL-8", "AMBIL-9"]
+
+    @pytest.mark.asyncio
+    async def test_nama_dan_status_dikirim(self):
+        fs = self.fs_with(order_json(), status="DIAMBIL")
+
+        await fs.client.search_orders(TOKEN, TODAY, status=OrderStatus.DIAMBIL, customer_name=" Zulaikha ")
+
+        params = fs.requests[0].url.params
+        assert (params["q"], params["status"], params["include_details"]) == ("Zulaikha", "DIAMBIL", "true")
 
 
 class TestPesananPerStatus:
-    def test_total_dari_pagination(self):
-        """total comes from pagination.total_items; one page of five is read."""
+    @pytest.mark.asyncio
+    async def test_status_aktif_semua_halaman_diurutkan(self):
+        first = [order_json(id=f"AMBIL-{n}", status="DIAMBIL", return_date=f"2026-12-{n:02}") for n in range(6, 11)]
+        late = order_json(id="TELAT", status="DIAMBIL", return_date="2026-12-01")
+        fs = FakeFs({
+            "/orders?DIAMBIL&1": orders_page(first, total_pages=2),
+            "/orders?DIAMBIL&2": orders_page([late], total_pages=2),
+        })
+
+        result = await fs.client.search_orders(TOKEN, TODAY, status=OrderStatus.DIAMBIL)
+
+        assert (result.total, len(result.orders), result.orders[0].order_id) == (6, 5, "TELAT")
+
+    @pytest.mark.asyncio
+    async def test_status_arsip_satu_halaman_urutan_fs(self):
+        orders = [order_json(id=f"BARU-{n}", status="DIKEMBALIKAN", pickup_date=f"2026-11-{30 - n}") for n in range(5)]
+        fs = FakeFs({"/orders?DIKEMBALIKAN&1": orders_page(orders, total_pages=20, total_items=98)})
+
+        result = await fs.client.search_orders(TOKEN, TODAY, status=OrderStatus.DIKEMBALIKAN)
+
+        assert result.total == 98
+        assert [order.order_id for order in result.orders] == [f"BARU-{n}" for n in range(5)]
+        assert len(fs.requests) == 1
+        assert fs.requests[0].url.params["limit"] == "5"
+
+    @pytest.mark.asyncio
+    async def test_tanpa_status_dan_nama_ditolak(self):
+        with pytest.raises(ValueError):
+            await FakeFs({}).client.search_orders(TOKEN, TODAY, customer_name="  ")
 
 
 class TestRekap:
-    def test_ringkasan_dan_grup(self):
-        """Summary totals and the four groups are read; late orders sorted first."""
+    @pytest.mark.asyncio
+    async def test_ringkasan_dan_grup(self):
+        fs = FakeFs({"/recaps/daily": load("recap_daily.json")})
+
+        recap = await fs.client.get_recap(date(2026, 12, 5), TOKEN, TODAY)
+
+        assert fs.requests[0].url.params["date"] == "2026-12-05"
+        assert (recap.recap_date, recap.total_disiapkan, recap.total_diambil) == (date(2026, 12, 5), 1, 1)
+        assert (recap.total_dikembalikan, recap.total_terlambat) == (0, 2)
+        assert [order.customer_short for order in recap.disiapkan] == ["Zulaikha P."]
+        assert [order.order_id for order in recap.terlambat] == ["ORD-202612-0001", "ORD-202612-0003"]
+
+    @pytest.mark.asyncio
+    async def test_route_hilang_jadi_galat(self):
+        with pytest.raises(FsError) as caught:
+            await FakeFs({}).client.get_recap(TODAY, TOKEN, TODAY)
+
+        assert caught.value.kind == FsErrorKind.UNAVAILABLE
 
 
 class TestSaringan:
-    def test_tanpa_data_pribadi(self):
-        """Results never contain phone numbers, notes, costs, or full customer names."""
+    @pytest.mark.asyncio
+    async def test_hasil_tanpa_data_pribadi(self):
+        fs = FakeFs({
+            "/orders/ORD-202612-0007": load("order_detail.json"),
+            "/orders?&1": orders_page([order_json()]),
+            "/recaps/daily": load("recap_daily.json"),
+        })
+        client = fs.client
 
-    def test_nama_dipendekkan(self):
-        """shorten_name cases from the spec table."""
+        results = [
+            await client.get_order("ORD-202612-0007", TOKEN, TODAY),
+            await client.search_orders(TOKEN, TODAY, customer_name="Zulaikha"),
+            await client.get_recap(TODAY, TOKEN, TODAY),
+        ]
 
-    def test_days_late(self):
-        """DIAMBIL two days past return: 2; DIKEMBALIKAN or not yet due: None."""
+        dumped = "".join(result.model_dump_json() for result in results)
+        assert "Zulaikha P." in dumped
+        assert [text for text in SENSITIVE if text in dumped] == []
 
 
 class TestGalat:
-    def test_401_auth(self):
-        """401 or 403 raises FsError(AUTH)."""
+    @staticmethod
+    async def error_of(answer) -> FsError:
+        with pytest.raises(FsError) as caught:
+            await FakeFs({"/orders/ORD-1": answer}).client.get_order("ORD-1", TOKEN, TODAY)
+        return caught.value
 
-    def test_422_invalid(self):
-        """422 raises FsError(INVALID)."""
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "status, kind",
+        [(401, "auth"), (403, "auth"), (400, "invalid"), (422, "invalid"), (429, "unavailable"),
+         (500, "unavailable"), (503, "unavailable")],
+    )
+    async def test_status_http(self, status, kind):
+        error = await self.error_of(httpx.Response(status, json={"code": "X"}))
 
-    def test_timeout_unavailable(self):
-        """Timeout, 5xx, or broken JSON raises FsError(UNAVAILABLE)."""
+        assert (error.kind, error.status_code) == (kind, status)
 
-    def test_header_token_terkirim(self):
-        """Every request carries Authorization: Bearer <token>."""
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("failure", [httpx.ReadTimeout("lambat"), httpx.ConnectError("putus")])
+    async def test_jaringan_unavailable(self, failure):
+        assert (await self.error_of(failure)).kind == FsErrorKind.UNAVAILABLE
 
-    def test_token_dan_nama_tidak_masuk_log(self):
-        """Neither the token nor the customer name appears in log output."""
+    @pytest.mark.asyncio
+    async def test_json_rusak_unavailable(self):
+        assert (await self.error_of(httpx.Response(200, content=b"<html>"))).kind == FsErrorKind.UNAVAILABLE
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("body", [{"data": {"id": "ORD-1"}}, {"oops": 1}, []])
+    async def test_bentuk_berubah_unavailable(self, body):
+        assert (await self.error_of(httpx.Response(200, json=body))).kind == FsErrorKind.UNAVAILABLE
+
+    @pytest.mark.asyncio
+    async def test_header_token_terkirim(self):
+        fs = FakeFs(stock_routes(taken=[]))
+
+        await fs.client.get_stock(["TND-03"], TOKEN)
+
+        assert len(fs.requests) == 3
+        assert all(request.headers["authorization"] == f"Bearer {TOKEN}" for request in fs.requests)
+
+    @pytest.mark.asyncio
+    async def test_token_dan_nama_tidak_masuk_log(self, caplog):
+        messages: list[str] = []
+        sink = logger.add(messages.append, level="DEBUG")
+        try:
+            with caplog.at_level(logging.DEBUG):
+                found = FakeFs({"/orders?&1": orders_page([order_json()])})
+                await found.client.search_orders(TOKEN, TODAY, customer_name="Zulaikha")
+                broken = FakeFs({"/orders?&1": {"data": [{"customer_name": "Zulaikha"}]}})
+                with pytest.raises(FsError):
+                    await broken.client.search_orders(TOKEN, TODAY, customer_name="Zulaikha")
+        finally:
+            logger.remove(sink)
+
+        logged = "".join(str(message) for message in messages) + caplog.text
+        assert "fs GET /orders" in logged
+        assert "Zulaikha" not in logged and TOKEN not in logged

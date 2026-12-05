@@ -11,15 +11,22 @@ Request query strings are not logged either, because `q` may hold a customer nam
 Errors raise `FsError`; a valid empty result (no order found) is not an error.
 """
 
+import asyncio
+import logging
+import re
+import time
 from datetime import date
 from enum import StrEnum
+from urllib.parse import quote
 
 import httpx
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, ValidationError
 
+from app.logger import logger
 from app.schemas.assistant_internal import (
     CollateralStatus,
     CollateralType,
+    OrderLine,
     OrderResult,
     OrderSearchResult,
     OrderStatus,
@@ -27,18 +34,27 @@ from app.schemas.assistant_internal import (
     StockResult,
 )
 
+# httpx logs full request URLs at INFO level, and `q` may hold a customer name.
+logging.getLogger("httpx").setLevel(logging.WARNING)
+
 TIMEOUT_S = 3.0
 PAGE_LIMIT = 100
 MAX_PAGES = 5
 MAX_ITEMS = 5
 SHOWN_ORDERS = 5
+CODE_SEQUENCE_DIGITS = 4
+
+# Statuses that still need work: every page is read so the most urgent orders can be picked.
+ACTIVE_STATUSES = frozenset({OrderStatus.DIAJUKAN, OrderStatus.DISIAPKAN, OrderStatus.DIAMBIL})
+
+_CODE_CHARS_RE = re.compile(r"[A-Z0-9-]+")
 
 
 class FsErrorKind(StrEnum):
-    AUTH = "auth"
-    INVALID = "invalid"
-    UNAVAILABLE = "unavailable"
-    INCOMPLETE = "incomplete"
+    AUTH = "auth"                # 401, 403: expired, wrong, or out-of-scope token
+    INVALID = "invalid"          # 400, 422: our parameters are wrong
+    UNAVAILABLE = "unavailable"  # timeout, connection error, 429, 5xx, unreadable response
+    INCOMPLETE = "incomplete"    # more order pages than MAX_PAGES
 
 
 class FsError(Exception):
@@ -85,19 +101,154 @@ class _FsOrder(_FsModel):
     collateral: _FsCollateral | None = None
 
 
+# Response envelopes.
+class _FsPagination(_FsModel):
+    total_items: int
+    total_pages: int
+
+
+class _FsItemBody(_FsModel):
+    data: _FsItem
+
+
+class _FsOrderBody(_FsModel):
+    data: _FsOrder
+
+
+class _FsOrderPage(_FsModel):
+    data: list[_FsOrder]
+    pagination: _FsPagination
+
+
+class _FsRecapSummary(_FsModel):
+    total_disiapkan: int
+    total_diambil: int
+    total_dikembalikan: int
+    total_terlambat: int
+
+
+class _FsRecapGroups(_FsModel):
+    disiapkan: list[_FsOrder]
+    diambil: list[_FsOrder]
+    dikembalikan: list[_FsOrder]
+    terlambat: list[_FsOrder]
+
+
+class _FsRecap(_FsModel):
+    summary: _FsRecapSummary
+    groups: _FsRecapGroups
+
+
+class _FsRecapBody(_FsModel):
+    data: _FsRecap
+
+
+# Pure functions: FS records to internal shapes.
 def compute_ready(stok_tersedia: int, disewa: int, disiapkan: int) -> int:
-    """Units that can be rented now; agreed with FS on 2026-12-04."""
-    raise NotImplementedError
+    """Units that can be rented now: stock on hand minus units in DIAMBIL and DISIAPKAN orders,
+    never below zero. Formula agreed with FS on 2026-12-04."""
+    return max(0, stok_tersedia - disewa - disiapkan)
 
 
 def shorten_name(full_name: str) -> str:
-    """First word plus the initial of the last word ("Rani Saputri" -> "Rani S."); one word stays as is."""
-    raise NotImplementedError
+    """First word plus the initial of the last word ("Rani Saputri" -> "Rani S."); one word
+    stays as is, extra spaces are removed, a blank name gives ""."""
+    parsed = full_name.strip().split()
+    if not parsed:
+        return ""
+    if len(parsed) == 1:
+        return parsed[0]
+    return f"{parsed[0]} {parsed[-1][0]}."
 
 
 def to_order_result(order: _FsOrder, today: date) -> OrderResult:
-    """Whitelisted FS order -> OrderResult with a short name and days_late."""
-    raise NotImplementedError
+    """Whitelisted FS order -> OrderResult with a short name.
+
+    days_late is the number of days from return_date to today for a DIAMBIL order that is past
+    its return date, otherwise None. The FS field `is_overdue` is not used because FS bases it
+    on the UTC date.
+    """
+    return OrderResult(
+        order_id=order.id,
+        status=order.status,
+        pickup_date=order.pickup_date,
+        return_date=order.return_date,
+        customer_short=shorten_name(order.customer_name),
+        lines=[OrderLine(item_id=line.item_id, item_name=line.item_name, quantity=line.quantity) for line in order.items],
+        collateral_type=order.collateral.type if order.collateral else None,
+        collateral_status=order.collateral.status if order.collateral else None,
+        days_late=(today - order.return_date).days if order.status == OrderStatus.DIAMBIL and today > order.return_date else None,
+    )
+
+
+def filter_by_name(orders: list[_FsOrder], query: str) -> list[_FsOrder]:
+    """Orders whose customer name matches `query`, in the given order; case is ignored.
+
+    FS also matches `q` against order codes and phone numbers, so names are matched again here.
+    First pass: every word of `query` starts a word of the name. If no order passes, second
+    pass: every word of `query` appears anywhere in the name.
+    """
+    query_words = query.lower().split()
+    if not query_words:
+        return []
+    
+    def matches(order: _FsOrder, start: bool) -> bool:
+        name_words = order.customer_name.strip().split()
+        name_lower = [word.lower() for word in name_words]
+        if start:
+            return all(any(name_word.startswith(query_word) for name_word in name_lower) for query_word in query_words)
+        else:
+            return all(any(query_word in name_word for name_word in name_lower) for query_word in query_words)
+
+    filtered = [order for order in orders if matches(order, start=True)]
+    if filtered:
+        return filtered
+    return [order for order in orders if matches(order, start=False)]
+
+
+    
+def urgency_key(order: OrderResult) -> tuple[bool, int, date]:
+    """Sort key: what needs action soonest comes first.
+
+    Active orders come before archived ones (DIKEMBALIKAN, BATAL). Among active orders the
+    longest overdue is first, then the nearest next action date: return_date for a DIAMBIL
+    order, pickup_date otherwise. Archived orders get equal keys, so they keep the FS order.
+    """
+    is_archived = order.status not in ACTIVE_STATUSES
+    if is_archived:
+        return (True, 0, date.min)
+    days_late = order.days_late or 0
+    next_action_date = order.return_date if order.status == OrderStatus.DIAMBIL else order.pickup_date
+    return (False, -days_late, next_action_date)
+
+
+def _code_candidates(code: str) -> list[str]:
+    """The code in upper case, then with its sequence zero-padded to 4 digits.
+
+    Text with anything other than letters, digits, and hyphens gives no candidate, so typed
+    text can never change the request path.
+    """
+    code = code.strip().upper()
+    if not _CODE_CHARS_RE.fullmatch(code):
+        return []
+    head, hyphen, sequence = code.rpartition("-")
+    if hyphen and sequence.isdigit() and len(sequence) < CODE_SEQUENCE_DIGITS:
+        return [code, f"{head}-{sequence.zfill(CODE_SEQUENCE_DIGITS)}"]
+    return [code]
+
+
+def _units_of(orders: list[_FsOrder], item_id: str) -> int:
+    return sum(line.quantity for order in orders for line in order.items if line.item_id == item_id)
+
+
+def _parse[Body: _FsModel](model: type[Body], payload: object) -> Body:
+    """Validates a response body; a changed FS shape is reported by field name only."""
+    try:
+        return model.model_validate(payload)
+    except ValidationError as error:
+        fields = sorted({".".join(str(part) for part in item["loc"]) for item in error.errors()})
+        logger.warning("fs response shape changed: model={} fields={}", model.__name__, fields)
+        raise FsError(FsErrorKind.UNAVAILABLE) from None
 
 
 class FsClient:
@@ -107,11 +258,44 @@ class FsClient:
 
     async def get_stock(self, item_ids: list[str], token: str) -> dict[str, StockResult]:
         """Stock per found item; items that FS answers with 404 are left out."""
-        raise NotImplementedError
+        if len(item_ids) > MAX_ITEMS:
+            raise ValueError(f"get_stock takes at most {MAX_ITEMS} items")
+        if not item_ids:
+            return {}
+        # Run together: the calls one after another could exceed the answer deadline.
+        items, taken, preparing = await asyncio.gather(
+            asyncio.gather(*(self._get_item(item_id, token) for item_id in item_ids)),
+            self._get_all_orders({"status": OrderStatus.DIAMBIL.value, "include_details": "true"}, token),
+            self._get_all_orders({"status": OrderStatus.DISIAPKAN.value, "include_details": "true"}, token),
+        )
+        results = {}
+        for item in items:
+            if item is None:
+                continue
+            disewa = _units_of(taken, item.item_id)
+            disiapkan = _units_of(preparing, item.item_id)
+            results[item.item_id] = StockResult(
+                item_id=item.item_id,
+                name=item.name,
+                ready=compute_ready(item.stok_tersedia, disewa, disiapkan),
+                disiapkan=disiapkan,
+                disewa=disewa,
+                kotor=item.stok_kotor,
+                dicuci=item.stok_dicuci,
+                rusak=item.stok_rusak,
+                diperbaiki=item.stok_diperbaiki,
+                total=item.total_stok,
+            )
+        return results
 
     async def get_order(self, code: str, token: str, today: date) -> OrderSearchResult:
         """One order by code, retrying with the sequence zero-padded to 4 digits on 404."""
-        raise NotImplementedError
+        for candidate in _code_candidates(code):
+            payload = await self._get(f"/orders/{candidate}", "/orders/{id}", token)
+            if payload is not None:
+                order = _parse(_FsOrderBody, payload).data
+                return OrderSearchResult(orders=[to_order_result(order, today)], total=1)
+        return OrderSearchResult(orders=[], total=0)
 
     async def search_orders(
         self,
@@ -121,9 +305,98 @@ class FsClient:
         status: OrderStatus | None = None,
         customer_name: str | None = None,
     ) -> OrderSearchResult:
-        """Orders by customer name (re-matched on word starts) or by status; at most five shown."""
-        raise NotImplementedError
+        """Orders by customer name or by status; at most five shown.
+
+        A name search and an active status read every page and sort by urgency. An archive
+        status (DIKEMBALIKAN, BATAL) reads one page in FS order and takes the total from FS.
+        """
+        name = (customer_name or "").strip()
+        if status is None and not name:
+            raise ValueError("search_orders needs a status or a customer name")
+        params = {"include_details": "true"}
+        if status is not None:
+            params["status"] = status.value
+
+        if name:
+            found = filter_by_name(await self._get_all_orders({**params, "q": name}, token), name)
+        elif status in ACTIVE_STATUSES:
+            found = await self._get_all_orders(params, token)
+        else:
+            page = await self._get_order_page({**params, "page": 1, "limit": SHOWN_ORDERS}, token)
+            shown = [to_order_result(order, today) for order in page.data[:SHOWN_ORDERS]]
+            return OrderSearchResult(orders=shown, total=page.pagination.total_items)
+
+        results = sorted((to_order_result(order, today) for order in found), key=urgency_key)
+        return OrderSearchResult(orders=results[:SHOWN_ORDERS], total=len(results))
 
     async def get_recap(self, day: date, token: str, today: date) -> RecapResult:
-        """Daily recap for one date; late orders first."""
-        raise NotImplementedError
+        """Daily recap for one date; late orders sorted by urgency."""
+        payload = await self._get("/recaps/daily", "/recaps/daily", token, {"date": day.isoformat()})
+        if payload is None:
+            raise FsError(FsErrorKind.UNAVAILABLE, 404)
+        recap = _parse(_FsRecapBody, payload).data
+
+        def convert(orders: list[_FsOrder]) -> list[OrderResult]:
+            return [to_order_result(order, today) for order in orders]
+
+        return RecapResult(
+            recap_date=day,
+            **recap.summary.model_dump(),
+            disiapkan=convert(recap.groups.disiapkan),
+            diambil=convert(recap.groups.diambil),
+            dikembalikan=convert(recap.groups.dikembalikan),
+            terlambat=sorted(convert(recap.groups.terlambat), key=urgency_key),
+        )
+
+    async def _get_item(self, item_id: str, token: str) -> _FsItem | None:
+        payload = await self._get(f"/items/{quote(item_id, safe='')}", "/items/{id}", token)
+        return None if payload is None else _parse(_FsItemBody, payload).data
+
+    async def _get_order_page(self, params: dict, token: str) -> _FsOrderPage:
+        payload = await self._get("/orders", "/orders", token, params)
+        if payload is None:
+            # A list route never answers 404 when the base URL is right.
+            raise FsError(FsErrorKind.UNAVAILABLE, 404)
+        return _parse(_FsOrderPage, payload)
+
+    async def _get_all_orders(self, params: dict, token: str) -> list[_FsOrder]:
+        """Every page of GET /orders; a partial list is never returned."""
+        orders: list[_FsOrder] = []
+        for number in range(1, MAX_PAGES + 1):
+            page = await self._get_order_page({**params, "page": number, "limit": PAGE_LIMIT}, token)
+            orders.extend(page.data)
+            if number >= page.pagination.total_pages:
+                return orders
+        raise FsError(FsErrorKind.INCOMPLETE)
+
+    async def _get(self, path: str, route: str, token: str, params: dict | None = None) -> object | None:
+        """GET one FS route. Returns the decoded JSON body, or None on 404.
+
+        Only `route` (the path pattern), the status, and the latency are logged.
+        """
+        start = time.perf_counter()
+        try:
+            response = await self._http.get(
+                f"{self._base_url}{path}",
+                params=params,
+                headers={"Authorization": f"Bearer {token}"},
+                timeout=httpx.Timeout(TIMEOUT_S),
+            )
+        except (httpx.HTTPError, httpx.InvalidURL) as error:
+            logger.warning("fs GET {} failed: {}", route, type(error).__name__)
+            raise FsError(FsErrorKind.UNAVAILABLE) from None
+
+        status = response.status_code
+        logger.info("fs GET {} status={} {}ms", route, status, int((time.perf_counter() - start) * 1000))
+        if status == 404:
+            return None
+        if status in (401, 403):
+            raise FsError(FsErrorKind.AUTH, status)
+        if status in (400, 422):
+            raise FsError(FsErrorKind.INVALID, status)
+        if status != 200:
+            raise FsError(FsErrorKind.UNAVAILABLE, status)
+        try:
+            return response.json()
+        except ValueError:
+            raise FsError(FsErrorKind.UNAVAILABLE, status) from None

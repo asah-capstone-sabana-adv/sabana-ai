@@ -19,6 +19,8 @@ class Settings(BaseSettings):
     cloudflare_api_token: SecretStr | None = Field(default=None, validation_alias="CLOUDFLARE_API_TOKEN")
     groq_api_key: SecretStr | None = Field(default=None, validation_alias="GROQ_API_KEY")
     llm_metering_path: Path = Field(default=Path("logs/llm_metering.jsonl"), validation_alias="LLM_METERING_PATH")
+    # FS backend read by the assistant, e.g. https://<backend-fs>/api/v1; optional at startup.
+    fs_base_url: str | None = Field(default=None, validation_alias="FS_BASE_URL")
 
 @lru_cache
 def get_settings() -> Settings:
