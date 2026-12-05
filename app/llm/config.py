@@ -5,7 +5,8 @@ quota limits). API keys come from `app.config.Settings`. A model whose provider 
 is skipped, so the service starts without any LLM key and the gate then always returns None.
 """
 
-from dataclasses import dataclass
+import json
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from app.config import Settings
@@ -18,11 +19,26 @@ class ModelConfig:
     provider: str
     model: str
     base_url: str
-    api_key: str
+    api_key: str = field(repr=False)
     extra_body: dict
     limits: dict
 
 
 def load_models(settings: Settings, path: Path = DEFAULT_PATH) -> list[ModelConfig]:
     """Models in priority order; models whose provider key is missing are skipped."""
-    raise NotImplementedError
+    secrets = {"cloudflare": settings.cloudflare_api_token, "groq": settings.groq_api_key}
+    models = []
+    for entry in json.loads(path.read_text(encoding="utf-8"))["models"]:
+        secret = secrets.get(entry["provider"])
+        api_key = secret.get_secret_value() if secret else ""
+        base_url = entry["base_url"]
+        if "{account_id}" in base_url:
+            if not settings.cloudflare_account_id:
+                continue
+            base_url = base_url.replace("{account_id}", settings.cloudflare_account_id)
+        if api_key:
+            models.append(ModelConfig(
+                provider=entry["provider"], model=entry["model"], base_url=base_url, api_key=api_key,
+                extra_body=entry.get("extra_body", {}), limits=entry.get("limits", {}),
+            ))
+    return models

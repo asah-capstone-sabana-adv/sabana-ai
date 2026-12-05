@@ -8,10 +8,13 @@ a concurrency limit, and quota counters rebuilt from metering on start.
 from collections.abc import Callable
 from datetime import datetime
 
+import httpx
+
 from app.config import Settings
-from app.llm.client import ChatClient
-from app.llm.config import ModelConfig
+from app.llm.client import ChatClient, Outcome
+from app.llm.config import ModelConfig, load_models
 from app.llm.metering import MeteringLog, utcnow
+from app.request_context import request_id_var
 from app.schemas.assistant_internal import LlmReply
 
 
@@ -33,9 +36,27 @@ class Gate:
     async def generate(
         self, feature: str, system: str, user: str, max_tokens: int, timeout_s: float
     ) -> LlmReply | None:
-        raise NotImplementedError
+        """Calls the first configured model once and records the call.
+
+        Returns None without calling when no model is configured or `timeout_s` is not
+        positive, and after the call when its outcome is not "ok". Every call that was made is
+        recorded with the request id from `app.request_context`, whatever the outcome.
+        """
+        if not self._models or timeout_s <= 0:
+            return None
+        model = self._models[0]
+        result = await self._client.complete(model, system, user, max_tokens, timeout_s)
+        self._metering.record(
+            request_id=request_id_var.get(), feature=feature, model=model, result=result
+        )
+        if result.outcome == Outcome.OK:
+            return LlmReply(text=result.text, model=model.model, tokens_in=result.tokens_in, tokens_out=result.tokens_out)
+        return None
 
 
-def build_gate(settings: Settings) -> Gate:
-    """Gate wired with a shared httpx.AsyncClient, the model list, and the metering file."""
-    raise NotImplementedError
+def build_gate(settings: Settings, http: httpx.AsyncClient) -> Gate:
+    """Gate wired with the shared HTTP client, the model list, and the metering file.
+
+    The caller owns `http` and closes it when the application or script ends.
+    """
+    return Gate(load_models(settings), ChatClient(http), MeteringLog(settings.llm_metering_path))

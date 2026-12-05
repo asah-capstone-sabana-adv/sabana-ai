@@ -14,13 +14,13 @@ dependencies = [
     "rapidfuzz>=3.14.6",
     "numpy>=2.5.5",
     "joblib>=1.6.0",
+    "httpx>=0.28",
 ]
 
 [dependency-groups]
 dev = [
     "pytest >= 7.4",
     "pytest-asyncio >= 0.21",
-    "httpx >= 0.28",
     "ruff >= 0.12",
 ]
 
