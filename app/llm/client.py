@@ -12,6 +12,7 @@ import httpx
 
 from app.llm.config import ModelConfig
 
+
 class Outcome(StrEnum):
     """How one provider call ended. Internal to the gate; not an HTTP error code of this service."""
 

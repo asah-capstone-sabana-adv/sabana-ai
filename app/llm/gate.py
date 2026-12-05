@@ -14,9 +14,9 @@ from app.config import Settings
 from app.llm.client import ChatClient, Outcome
 from app.llm.config import ModelConfig, load_models
 from app.llm.metering import MeteringLog, utcnow
+from app.logger import logger
 from app.request_context import request_id_var
 from app.schemas.assistant_internal import LlmReply
-from app.logger import logger
 
 
 class Gate:
@@ -51,7 +51,7 @@ class Gate:
             self._metering.record(
                     request_id=request_id_var.get(), feature=feature, model=model, result=result
                 )
-        except Exception as e:
+        except OSError as e:
             logger.error(f"Failed to record metering data: {e}")
         if result.outcome == Outcome.OK:
             return LlmReply(text=result.text, model=model.model, tokens_in=result.tokens_in, tokens_out=result.tokens_out)
