@@ -105,6 +105,11 @@ class OrderResult(BaseModel):
 class OrderSearchResult(BaseModel):
     orders: list[OrderResult] = Field(max_length=5, description="Already sorted; at most five.")
     total: int = Field(ge=0, description="Number of matching orders before truncation.")
+    active_only: bool = Field(
+        default=False,
+        description="A name matched too many orders to read the history: orders and total cover "
+        "DIAJUKAN, DISIAPKAN, and DIAMBIL only.",
+    )
 
 
 class RecapResult(BaseModel):

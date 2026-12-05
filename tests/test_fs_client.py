@@ -384,6 +384,50 @@ class TestPesananPerNama:
         assert [order.order_id for order in result.orders] == ["TELAT", "AMBIL-6", "AMBIL-7", "AMBIL-8", "AMBIL-9"]
 
     @pytest.mark.asyncio
+    async def test_terlalu_banyak_riwayat_cari_aktif_saja(self):
+        """A name matching more orders than can be read falls back to the active statuses."""
+        fs = FakeFs({
+            "/orders?&1": orders_page([], total_pages=25),
+            "/orders?DIAJUKAN&1": orders_page([]),
+            "/orders?DISIAPKAN&1": orders_page([order_json(id="AMBIL", status="DISIAPKAN", pickup_date="2026-12-06")]),
+            "/orders?DIAMBIL&1": orders_page([order_json(id="TELAT", status="DIAMBIL", return_date="2026-12-01"),
+                                              order_json(id="NOMOR-HP", customer_name="Budi Santoso")]),
+        })
+
+        result = await fs.client.search_orders(TOKEN, TODAY, customer_name="zulaikha")
+
+        assert (result.active_only, result.total) == (True, 2)
+        assert [order.order_id for order in result.orders] == ["TELAT", "AMBIL"]
+        assert len(fs.requests) == 4  # one rejected full search, then one per active status
+        assert all(request.url.params["q"] == "zulaikha" for request in fs.requests)
+
+    @pytest.mark.asyncio
+    async def test_hasil_lengkap_tidak_ditandai(self):
+        result = await self.fs_with(order_json()).client.search_orders(TOKEN, TODAY, customer_name="zulaikha")
+
+        assert result.active_only is False
+
+    @pytest.mark.asyncio
+    async def test_terlalu_banyak_dengan_status_tetap_galat(self):
+        """With a status given there is nothing narrower to search."""
+        fs = FakeFs({"/orders?DIKEMBALIKAN&1": orders_page([], total_pages=25)})
+
+        with pytest.raises(FsError) as caught:
+            await fs.client.search_orders(TOKEN, TODAY, status=OrderStatus.DIKEMBALIKAN, customer_name="zulaikha")
+
+        assert caught.value.kind == FsErrorKind.INCOMPLETE
+        assert len(fs.requests) == 1
+
+    @pytest.mark.asyncio
+    async def test_aktif_juga_terlalu_banyak_jadi_galat(self):
+        routes = {f"/orders?{status}&1": orders_page([], total_pages=25) for status in ("", "DIAJUKAN", "DISIAPKAN", "DIAMBIL")}
+
+        with pytest.raises(FsError) as caught:
+            await FakeFs(routes).client.search_orders(TOKEN, TODAY, customer_name="zulaikha")
+
+        assert caught.value.kind == FsErrorKind.INCOMPLETE
+
+    @pytest.mark.asyncio
     async def test_nama_dan_status_dikirim(self):
         fs = self.fs_with(order_json(), status="DIAMBIL")
 

@@ -309,6 +309,8 @@ class FsClient:
 
         A name search and an active status read every page and sort by urgency. An archive
         status (DIKEMBALIKAN, BATAL) reads one page in FS order and takes the total from FS.
+        A name without a status that matches more orders than can be read is searched again in
+        the active statuses only, and the result is marked `active_only`.
         """
         name = (customer_name or "").strip()
         if status is None and not name:
@@ -317,8 +319,16 @@ class FsClient:
         if status is not None:
             params["status"] = status.value
 
+        active_only = False
         if name:
-            found = filter_by_name(await self._get_all_orders({**params, "q": name}, token), name)
+            try:
+                found = await self._get_all_orders({**params, "q": name}, token)
+            except FsError as error:
+                if error.kind != FsErrorKind.INCOMPLETE or status is not None:
+                    raise
+                found = await self._get_active_orders({**params, "q": name}, token)
+                active_only = True
+            found = filter_by_name(found, name)
         elif status in ACTIVE_STATUSES:
             found = await self._get_all_orders(params, token)
         else:
@@ -327,7 +337,7 @@ class FsClient:
             return OrderSearchResult(orders=shown, total=page.pagination.total_items)
 
         results = sorted((to_order_result(order, today) for order in found), key=urgency_key)
-        return OrderSearchResult(orders=results[:SHOWN_ORDERS], total=len(results))
+        return OrderSearchResult(orders=results[:SHOWN_ORDERS], total=len(results), active_only=active_only)
 
     async def get_recap(self, day: date, token: str, today: date) -> RecapResult:
         """Daily recap for one date; late orders sorted by urgency."""
@@ -360,14 +370,30 @@ class FsClient:
         return _parse(_FsOrderPage, payload)
 
     async def _get_all_orders(self, params: dict, token: str) -> list[_FsOrder]:
-        """Every page of GET /orders; a partial list is never returned."""
+        """Every page of GET /orders; a partial list is never returned.
+
+        A list longer than MAX_PAGES raises FsError(INCOMPLETE) as soon as FS reports its size.
+        """
         orders: list[_FsOrder] = []
         for number in range(1, MAX_PAGES + 1):
             page = await self._get_order_page({**params, "page": number, "limit": PAGE_LIMIT}, token)
+            if page.pagination.total_pages > MAX_PAGES:
+                break
             orders.extend(page.data)
             if number >= page.pagination.total_pages:
                 return orders
         raise FsError(FsErrorKind.INCOMPLETE)
+
+    async def _get_active_orders(self, params: dict, token: str) -> list[_FsOrder]:
+        """Every active order matching `params`; FS takes one status per call."""
+        groups = await asyncio.gather(
+            *(
+                self._get_all_orders({**params, "status": status.value}, token)
+                for status in OrderStatus
+                if status in ACTIVE_STATUSES
+            )
+        )
+        return [order for group in groups for order in group]
 
     async def _get(self, path: str, route: str, token: str, params: dict | None = None) -> object | None:
         """GET one FS route. Returns the decoded JSON body, or None on 404.
