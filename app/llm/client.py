@@ -12,7 +12,6 @@ import httpx
 
 from app.llm.config import ModelConfig
 
-
 class Outcome(StrEnum):
     """How one provider call ended. Internal to the gate; not an HTTP error code of this service."""
 
@@ -76,8 +75,8 @@ def parse_response(response: httpx.Response, latency_ms: int) -> ChatResult:
     else:
         try:
             data = response.json()
-            tokens_in = (data.get("usage") or {}).get("prompt_tokens", 0)
-            tokens_out = (data.get("usage") or {}).get("completion_tokens", 0)
+            tokens_in = (data.get("usage") or {}).get("prompt_tokens") or 0
+            tokens_out = (data.get("usage") or {}).get("completion_tokens") or 0
             text = data["choices"][0]["message"]["content"].strip()
             if text:
                 return ChatResult(

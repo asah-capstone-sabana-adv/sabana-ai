@@ -16,6 +16,7 @@ from app.llm.config import ModelConfig, load_models
 from app.llm.metering import MeteringLog, utcnow
 from app.request_context import request_id_var
 from app.schemas.assistant_internal import LlmReply
+from app.logger import logger
 
 
 class Gate:
@@ -46,9 +47,12 @@ class Gate:
             return None
         model = self._models[0]
         result = await self._client.complete(model, system, user, max_tokens, timeout_s)
-        self._metering.record(
-            request_id=request_id_var.get(), feature=feature, model=model, result=result
-        )
+        try:
+            self._metering.record(
+                    request_id=request_id_var.get(), feature=feature, model=model, result=result
+                )
+        except Exception as e:
+            logger.error(f"Failed to record metering data: {e}")
         if result.outcome == Outcome.OK:
             return LlmReply(text=result.text, model=model.model, tokens_in=result.tokens_in, tokens_out=result.tokens_out)
         return None

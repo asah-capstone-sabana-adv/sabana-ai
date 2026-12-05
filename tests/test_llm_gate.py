@@ -77,6 +77,12 @@ class TestParseResponse:
 
         assert (result.outcome, result.tokens_in, result.tokens_out) == ("ok", 0, 0)
 
+    def test_token_null_dianggap_nol(self):
+        body = {**completion(), "usage": {"prompt_tokens": None, "completion_tokens": None}}
+        result = parse_response(httpx.Response(200, json=body), 5)
+
+        assert (result.outcome, result.tokens_in, result.tokens_out) == ("ok", 0, 0)
+
     @pytest.mark.parametrize("content", ["", "   ", None])
     def test_teks_kosong_invalid_tapi_token_dihitung(self, content):
         result = parse_response(httpx.Response(200, json=completion(content)), 5)
@@ -170,6 +176,17 @@ class TestPanggilanDasar:
 
         assert await ask(gate, timeout_s) is None
         assert calls == []
+
+
+# ASST-10a: the gate never raises
+class TestGerbangTidakMelempar:
+    @pytest.mark.asyncio
+    async def test_gagal_menulis_metering_tetap_membalas(self, tmp_path):
+        (tmp_path / "llm").write_text("berkas, bukan folder", encoding="utf-8")
+
+        reply = await ask(make_gate(ok_handler, tmp_path))
+
+        assert reply.text == "JAWABAN-MODEL"
 
 
 # ASST-10a: one metering line
