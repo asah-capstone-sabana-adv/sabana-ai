@@ -1,9 +1,12 @@
 """Manual check of the FS client against a running FS backend, using a staff login.
 
-Logs in with a staff account typed at the prompt (nothing is stored or printed), compares the
-field names of real responses with the fixtures in `tests/fixtures/fs/`, and then runs the
-FsClient calls. Only GET requests follow the login, so no shop data changes. The output holds
-order codes, dates, and counts, but no customer names or phone numbers. Not run in CI.
+Logs in with a staff account, compares the field names of real responses with the fixtures in
+`tests/fixtures/fs/`, and then runs the FsClient calls. Only GET requests follow the login, so
+no shop data changes. The output holds order codes, dates, and counts, but no credentials,
+customer names, or phone numbers. Not run in CI.
+
+The account comes from FS_CHECK_USERNAME and FS_CHECK_PASSWORD in .env when set, otherwise
+from the prompt. Only this script reads them; use a test account and never set them on a server.
 
 The staff token stands in for the per-question assistant token, which FS creates only inside
 its own assistant route, so the assistant scope itself is not covered by this check.
@@ -11,7 +14,7 @@ its own assistant route, so the assistant scope itself is not covered by this ch
 Needs FS_BASE_URL in .env, ending in /api/v1.
 
 Run: uv run python -m scripts.fs_check
-     uv run python -m scripts.fs_check --item TND-03 --code ORD-202612-0007 --name rani
+     uv run python -m scripts.fs_check --item TND-03 --code ORD-202612-0007 --name rani --name budi
 """
 
 import argparse
@@ -25,8 +28,10 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import httpx
+from pydantic import Field, SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from app.config import get_settings
+from app.config import env_file, get_settings
 from app.schemas.assistant_internal import OrderSearchResult, OrderStatus
 from app.services.fs_client import MAX_ITEMS, FsClient, FsError
 
@@ -36,9 +41,18 @@ SAMPLE_ITEMS = 3
 LOCAL_HOSTS = {"localhost", "127.0.0.1"}
 
 
+class StaffAccount(BaseSettings):
+    """Optional staff login for this script; the service settings do not include it."""
+
+    model_config = SettingsConfigDict(env_file=env_file, env_file_encoding="utf-8", extra="ignore")
+    username: str = Field(default="", validation_alias="FS_CHECK_USERNAME")
+    password: SecretStr = Field(default=SecretStr(""), validation_alias="FS_CHECK_PASSWORD")
+
+
 async def login(http: httpx.AsyncClient, base_url: str) -> str:
-    username = input("Username pegawai: ").strip()
-    password = getpass.getpass("Password (tidak ditampilkan): ")
+    account = StaffAccount()
+    username = account.username or input("Username pegawai: ").strip()
+    password = account.password.get_secret_value() or getpass.getpass("Password (tidak ditampilkan): ")
     print("Menghubungi backend (bisa sampai 1 menit kalau layanannya sedang tidur)...")
     start = time.perf_counter()
     response = await http.post(
@@ -161,7 +175,7 @@ async def run(args: argparse.Namespace) -> int:
         item_ids = (args.item or found_ids[:SAMPLE_ITEMS])[:MAX_ITEMS]
         if not item_ids:
             raise SystemExit("Tidak ada id alat dari daftar pesanan; beri lewat --item.")
-        name = args.name or sample["customer_name"].split()[0]
+        names = args.name or [sample["customer_name"].split()[0]]
         compare("paginasi", {"page": 0, "limit": 0, "total_items": 0, "total_pages": 0}, listing.get("pagination", {}))
         await compare_fields(http, base_url, token, item_ids[0], code, today)
 
@@ -179,9 +193,9 @@ async def run(args: argparse.Namespace) -> int:
         show_orders(await check(failures, f"kode {code}", client.get_order(code, token, today)))
         if shorter := short_code(code):
             show_orders(await check(failures, f"kode pendek {shorter}", client.get_order(shorter, token, today)))
-        show_orders(await check(
-            failures, "nama contoh (disembunyikan)", client.search_orders(token, today, customer_name=name)
-        ))
+        for number, name in enumerate(names, 1):
+            label = f"nama #{number} (disembunyikan)"
+            show_orders(await check(failures, label, client.search_orders(token, today, customer_name=name)))
         for status in (OrderStatus.DIAMBIL, OrderStatus.DIKEMBALIKAN):
             show_orders(await check(failures, f"status {status}", client.search_orders(token, today, status=status)))
         recap = await check(failures, "rekap hari ini", client.get_recap(today, token, today))
@@ -199,7 +213,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Uji FsClient ke backend FS dengan login pegawai.")
     parser.add_argument("--item", action="append", help="id alat, boleh diulang; default dari daftar pesanan")
     parser.add_argument("--code", help="kode pesanan; default dari daftar pesanan")
-    parser.add_argument("--name", help="nama pelanggan untuk dicari; default dari daftar pesanan, tidak dicetak")
+    parser.add_argument(
+        "--name", action="append", help="nama pelanggan untuk dicari, boleh diulang; default dari daftar pesanan, tidak dicetak"
+    )
     raise SystemExit(asyncio.run(run(parser.parse_args())))
 
 
