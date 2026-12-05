@@ -230,8 +230,17 @@ Prediksi out-of-fold, 5 lipatan per `group_id`, probabilitas dirata-ratakan dari
 
 | Konfigurasi | Alat top-1 | Kandidat ambigu | Himpunan alat | Tanggal | Kode resi | Status | Nama | Status respons tepat | Catatan |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Aturan + matcher B | | | | | | | | | |
+| Aturan + matcher B (data latih, 2026-12-06) | 0,965 (136/141); top-3 sama | 0,972 (35/36) | 0,867 (26/30) | 1,000 (84/84) | 1,000 (81/81) | 0,988 (80/81) | 1,000 (81/81) | belum diukur | ambang kandidat 0,10; koreksi ejaan ke kata katalog |
 | + kamus alias | | | | | | | | | |
+
+Angka di data latih adalah batas atas, karena aturannya disusun dan disetel pada data yang sama. Data uji diukur sekali di ASST-05b.
+
+**Salah yang diketahui (pekerjaan lanjutan):**
+- Dua alat tanpa penghubung tidak dipotong bila matcher menilai seluruh frasa sebagai satu alat: "flysheet 3x3 hammock", "jaket polar sarung tangan gunung". Alat kedua atau pertama hilang.
+- "paket 3 hari kompor kotak" dicocokkan ke paket grill pan.
+- "harga tenda dua orang sehari": kandidat yang tampil tidak memuat alat yang benar.
+- "barang yg dibawa Rendra apa" terbaca berstatus `DIAMBIL`.
+- Tanggal tanpa tahun yang sudah lewat pindah ke tahun berikutnya (aturan ekstraksi pesanan), dan "5/12" tanpa tahun tidak terbaca.
 
 ### 7.3 Penyusun jawaban
 

@@ -5,12 +5,108 @@ Runs `app.services.arguments.extract_args` with the real Model B ranker on
 rows that were wrong. Only rows whose intent uses the slot are counted. The test split is
 scored once, together with the router, in ASST-05b.
 
-Run: uv run python -m research.arguments.evaluate
+Item mentions are paired with labels by their ids: a labeled item counts when a mention names
+it first, an ambiguous label when a mention shares a candidate, and a missing item when a
+mention has no id.
+
+Run: uv run python -m research.arguments.evaluate [--all]
 """
 
+import argparse
+import json
+from collections import defaultdict
+from datetime import date
 
-def main():
-    raise NotImplementedError
+from app.matching.ranker import get_ranker
+from app.schemas.assistant import AssistantFunction
+from app.schemas.assistant_internal import AssistantArgs, ItemMatch
+from app.schemas.extract import CatalogItem
+from app.services.arguments import extract_args
+from research.intent_classification.data import CATALOG, load_split
+
+ITEM_FUNCTIONS = (AssistantFunction.CARI_STOK, AssistantFunction.INFO_ALAT)
+SHOWN_ERRORS = 12
+TARGETS = {"alat ber-id (top-1)": 0.85, "tanggal": 0.95}
+
+
+class Tally:
+    """Correct and total counts per slot, with a note for every wrong row."""
+
+    def __init__(self):
+        self.counts: dict[str, list[int]] = defaultdict(lambda: [0, 0])
+        self.errors: dict[str, list[str]] = defaultdict(list)
+
+    def add(self, slot: str, correct: bool, note: str) -> None:
+        self.counts[slot][0] += correct
+        self.counts[slot][1] += 1
+        if not correct:
+            self.errors[slot].append(note)
+
+    def report(self, show_all: bool) -> None:
+        for slot, (correct, total) in self.counts.items():
+            target = f"  (target {TARGETS[slot]:.2f})" if slot in TARGETS else ""
+            print(f"{slot}: {correct}/{total} = {correct / total:.3f}{target}")
+            errors = self.errors[slot]
+            for note in errors if show_all else errors[:SHOWN_ERRORS]:
+                print(f"    {note}")
+            if not show_all and len(errors) > SHOWN_ERRORS:
+                print(f"    ... {len(errors) - SHOWN_ERRORS} lagi (pakai --all)")
+
+
+def score_items(tally: Tally, question: str, predicted: list[ItemMatch], labels: list[dict]) -> None:
+    found = [(m.raw_name, m.item_ids) for m in predicted]
+    note = f"{question!r}: label={[(i['raw_name'], i['item_id'] or i.get('note')) for i in labels]} hasil={found}"
+    tally.add("jumlah sebutan per pertanyaan", len(predicted) == len(labels), note)
+    remaining = list(predicted)
+    for label in labels:
+        if label["item_id"]:
+            slot = "alat ber-id (top-1)"
+            match = next((m for m in remaining if m.item_ids[:1] == [label["item_id"]]), None)
+        elif label.get("note") == "tidak_ada":
+            slot = "alat tidak ada (tanpa id)"
+            match = next((m for m in remaining if not m.item_ids), None)
+        else:
+            slot = "alat ambigu (memuat kandidat)"
+            wanted = set(label.get("candidates") or [])
+            match = next((m for m in remaining if wanted & set(m.item_ids)), None)
+        if match:
+            remaining.remove(match)
+        tally.add(slot, match is not None, note)
+
+
+def score_slot(tally: Tally, slot: str, question: str, expected, got) -> None:
+    tally.add(slot, expected == got, f"{question!r}: label={expected} hasil={got}")
+
+
+def score_row(tally: Tally, row: dict, args: AssistantArgs) -> None:
+    question, label = row["question"], row["label"]
+    if label["intent"] in ITEM_FUNCTIONS:
+        score_items(tally, question, args.items, label["items"])
+    elif label["intent"] == AssistantFunction.REKAP_HARIAN:
+        got = tuple(day.isoformat() if day else None for day in (args.date_from, args.date_to))
+        score_slot(tally, "tanggal", question, (label["date_from"], label["date_to"]), got)
+    else:
+        status = str(args.order_status) if args.order_status else None
+        score_slot(tally, "kode pesanan", question, label["order_code"], args.order_code)
+        score_slot(tally, "status", question, label["order_status"], status)
+        score_slot(tally, "nama", question, label["customer_name"], args.customer_name)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Akurasi ekstraksi argumen di data latih.")
+    parser.add_argument("--all", action="store_true", help="cetak semua baris yang salah")
+    show_all = parser.parse_args().all
+
+    catalog = [CatalogItem(**item) for item in json.loads(CATALOG.read_text(encoding="utf-8"))["items"]]
+    matcher = get_ranker()
+    tally = Tally()
+    rows = [r for r in load_split("train") if r["label"]["intent"] in set(AssistantFunction)]
+    for row in rows:
+        function = AssistantFunction(row["label"]["intent"])
+        args = extract_args(row["question"], function, catalog, date.fromisoformat(row["today"]), matcher)
+        score_row(tally, row, args)
+    print(f"Data latih, {len(rows)} pertanyaan dengan fungsi\n")
+    tally.report(show_all)
 
 
 if __name__ == "__main__":

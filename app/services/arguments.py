@@ -7,22 +7,66 @@ and leaves the rest empty; whether the arguments are enough is decided by the ar
 `decide` (the Model B ranker in production, a fake in tests).
 """
 
-from datetime import date
-from typing import Literal, Protocol
+import re
+from calendar import monthrange
+from datetime import date, timedelta
+from typing import Literal, NamedTuple, Protocol
+
+from rapidfuzz import fuzz, process
 
 from app.schemas.assistant import AssistantFunction
 from app.schemas.assistant_internal import AssistantArgs, ItemMatch, OrderStatus
 from app.schemas.extract import CatalogItem
+from app.services.rule_parser import _MONTHS as MONTHS
+from app.services.rule_parser import parse_date
 
-AMBIGUOUS_MIN = 0.10
+AMBIGUOUS_MIN = 0.10  # a review match lists the candidates scoring at least this
+WEAK_MIN = 0.10  # below this a catalog item is not even suggested for an unknown mention
 MAX_CANDIDATES = 3
+MIN_GREEDY_WORDS = 3  # shorter segments are never split without a connector
+SPELLING_CUTOFF = 80  # lowest similarity (0-100) at which a catalog word replaces a typed word
+MIN_CORRECTABLE = 4  # shorter words ("sb") are never corrected
+MIN_WORD_PART = 3  # each half of a glued word has at least this many letters
+CATALOG_WORD = re.compile(r"[a-z]{3,}")
 CONNECTORS = ("sama", "dan", "dengan", "serta", "plus", ",", "&", "+", "/")
+# Words of a question that are never part of an item name. "kap" and "kapasitas" are not here:
+# they belong to the name when a number follows them.
+STOP_WORDS = frozenset(
+    {
+        "dicuci", "diperbaiki", "harganya", "jadi", "kalau", "kategori", "kategorinya", "kotor",
+        "masuk", "msh", "nganggur", "rekap", "rusak", "sekalian", "tarifnya", "terus",
+        "ada", "apa", "aja", "berapa", "brp", "besok", "cek", "cari", "dong", "ga", "gak", "harga",
+        "hrg", "hari", "ini", "info", "juga", "kak", "lagi", "lihat", "liat", "masih", "min",
+        "mohon", "pesan", "ready", "sehari", "sekarang", "sewa", "sewanya", "sih", "sisa", "skrg",
+        "stock", "stok", "stoknya", "tarif", "tersedia", "tolong", "udah", "unit", "untuk", "buat",
+        "ya", "yang", "yg",
+    }
+)
+# Words that end a customer name or can never be one, besides catalog words and order codes.
+NAME_STOP_WORDS = STOP_WORDS | frozenset(
+    {
+        "alat", "ambil", "ambilnya", "atas", "barang", "baru", "batal", "belum", "blm", "cancel",
+        "daftar", "dari", "detail", "di", "diajukan", "diambil", "dibawa", "dikembalikan",
+        "disiapkan", "disiapin", "gimana", "identitas", "isi", "jadwal", "jaminan", "jaminannya",
+        "kapan", "kartu", "ktm", "ktp", "mana", "masuk", "nama", "ngambil", "nya", "nyewa", "order",
+        "orderan", "pelajar", "pernah", "pesanan", "pesanannya", "pesen", "pesenan", "punya",
+        "punyanya", "resi", "riwayat", "si", "siapa", "sim", "status", "statusnya", "sudah",
+    }
+)
 
 
 class ItemMatcher(Protocol):
     def rank(self, raw_name: str, catalog: list[dict]) -> list[tuple[str, float]]: ...
 
     def decide(self, top_score: float) -> Literal["auto", "review", "not_found"]: ...
+
+
+class DateSlot(NamedTuple):
+    """Dates read from a question; `unclear` marks a range that was mentioned but not readable."""
+
+    date_from: date | None = None
+    date_to: date | None = None
+    unclear: bool = False
 
 
 def extract_args(
@@ -33,29 +77,309 @@ def extract_args(
     matcher: ItemMatcher,
 ) -> AssistantArgs:
     """Arguments for `function` read from `question`; slots that cannot be read stay empty."""
-    raise NotImplementedError
+    entries = [item.model_dump() for item in catalog]
+    if function in (AssistantFunction.CARI_STOK, AssistantFunction.INFO_ALAT):
+        return AssistantArgs(items=extract_items(question, entries, matcher))
+    if function == AssistantFunction.REKAP_HARIAN:
+        dates = extract_dates(question, today)
+        return AssistantArgs(date_from=dates.date_from, date_to=dates.date_to, date_unclear=dates.unclear)
+    if function == AssistantFunction.CARI_PESANAN:
+        return AssistantArgs(
+            order_code=extract_order_code(question),
+            order_status=extract_order_status(question),
+            customer_name=extract_customer_name(question, entries),
+        )
+    return AssistantArgs()
 
 
-def extract_items(question: str, catalog: list[dict], matcher: ItemMatcher) -> list[ItemMatch]:
-    """Item mentions in order of appearance, split on connectors and, when needed, by greedy longest match."""
-    raise NotImplementedError
-
-
-def extract_dates(question: str, today: date) -> tuple[date | None, date | None]:
-    """(date_from, date_to); both None when no date is mentioned or the range cannot be read."""
-    raise NotImplementedError
-
-
+# Order code, status, and customer name (cari_pesanan)
 def extract_order_code(question: str) -> str | None:
-    """Normalized order code (e.g. "ORD-202612-0007"), or None."""
-    raise NotImplementedError
-
+    """The first order code in the question as "ORD-YYYYMM-N" with N as typed, or None."""
+    extracted = re.search(r"\bORD[\s\-]*(\d{6})[\s\-]*(\d{1,4})\b", question, flags=re.IGNORECASE)
+    return f"ORD-{extracted.group(1)}-{extracted.group(2)}" if extracted else None
 
 def extract_order_status(question: str) -> OrderStatus | None:
-    """Status asked about; None when the question asks for a date ("kapan ...")."""
-    raise NotImplementedError
+    """Status asked about, from the earliest status word. None when the question asks for a time
+    ("kapan ...") or is about collateral ("jaminan", "ktp", "sim").
+    """
+    STATUS_WORDS = [
+    (OrderStatus.DIAJUKAN, r"baru masuk|diajukan|belum diproses|belum dicek"),
+    (OrderStatus.DISIAPKAN, r"disiapkan|disiapin|(?:udah|sudah) siap"),
+    (OrderStatus.DIAMBIL, r"diambil|(?:udah|sudah) ambil|ngambil|dibawa|lagi di luar|belum balik(?:in)?|masih bawa"),
+    (OrderStatus.DIKEMBALIKAN, r"(?:udah|sudah) balik(?:in)?|dikembalikan|dikembaliin|balikin|(?:udah|sudah) kembali"),
+    (OrderStatus.BATAL, r"batal|dibatalin|cancel|dicancel|gak jadi"),
+]
+    extracted = re.search(r"\b(?:kapan|(?:tgl|tanggal|jam) (?:brp|berapa)|jaminan\w*|ktp|ktm|sim|kartu pelajar)\b", question, flags=re.IGNORECASE)
+    if extracted:
+        return None
+    hits = []
+    for status, words in STATUS_WORDS:
+        found = re.search(rf"\b(?:{words})\b", question, flags=re.IGNORECASE)
+        if found:
+            hits.append((status, found.start()))
+    return min(hits, key=lambda x: x[1])[0] if hits else None
+
+
+# Phrases that introduce a customer name, and words that follow a name opening the question.
+NAME_LEAD = re.compile(
+    r"\b(?:atas nama|orderan dari|pesanan|pesenan|psanan|punyanya|punya|dari|si)\b", re.IGNORECASE
+)
+NAME_FOLLOWERS = frozenset(
+    {
+        "ambilnya", "jaminannya", "ngambil", "ninggalin", "nyewa", "pernah", "pesan", "pesanannya",
+        "pesen", "sudah", "udah", "yg",
+    }
+)
+MAX_NAME_WORDS = 3
+WORD = re.compile(r"[\w\-]+")
 
 
 def extract_customer_name(question: str, catalog: list[dict]) -> str | None:
-    """Customer name as written, without leading words such as "atas nama" or "pesanan"."""
-    raise NotImplementedError
+    """Customer name as written, without leading words such as "atas nama" or "pesanan".
+
+    Tried in order: the words after a lead phrase (any case); a run of capitalised words that
+    does not start the question or is at least two words long; a capitalised first word followed
+    by one of NAME_FOLLOWERS. A lower-case name without a lead phrase is not read.
+    """
+    item_words = {word for item in catalog for word in item["name"].lower().split()}
+
+    def can_be_name(word: str) -> bool:
+        low = word.lower()
+        return low.isalpha() and low != "ord" and low not in NAME_STOP_WORDS and low not in item_words
+
+    for lead in NAME_LEAD.finditer(question):
+        name: list[str] = []
+        for word in WORD.findall(question[lead.end() :]):
+            if not can_be_name(word) or len(name) == MAX_NAME_WORDS:
+                break
+            name.append(word)
+        if name:
+            return " ".join(name)
+
+    words = WORD.findall(question)
+    runs: list[tuple[int, list[str]]] = []
+    previous = -2
+    for index, word in enumerate(words):
+        if word[0].isupper() and can_be_name(word):
+            if index == previous + 1:
+                runs[-1][1].append(word)
+            else:
+                runs.append((index, [word]))
+            previous = index
+    for start, run in runs:
+        if start > 0 or len(run) > 1:
+            return " ".join(run[:MAX_NAME_WORDS])
+    if runs and len(words) > 1 and words[1].lower() in NAME_FOLLOWERS:
+        return runs[0][1][0]
+    return None
+
+
+# Dates (rekap_harian)
+UNCLEAR_RANGE = re.compile(
+    r"\bsejak\b|\bterakhir\b|\bkemarin[- ]kemarin\b"
+    r"|\bdari\b.*\b(?:sampai|sampe|s/d)\b.*\b(?:sekarang|skrg|hari ini)\b"
+)
+MONTH_NAME = "(?:" + "|".join(MONTHS) + r")\b"
+# "7-9 des", "tgl 3 sampai 5", "28 nov sampai 2 des". Digits that belong to a longer number,
+# a numeric date, or an order code do not count.
+DAY_RANGE = re.compile(
+    rf"(?<![\d\-/])(\d{{1,2}})(?:\s+({MONTH_NAME}))?"
+    r"\s*(?:-|sampai|sampe|s/d)\s*(?:(?:tgl|tanggal)\s*)?"
+    rf"(\d{{1,2}})(?![\d\-/])(?:\s+({MONTH_NAME}))?"
+)
+
+
+def extract_dates(question: str, today: date) -> DateSlot:
+    """Date or date range of the question; empty when none is mentioned (the policy uses today)."""
+    low = question.lower()
+    if _is_unclear_range(low):
+        return DateSlot(unclear=True)
+    for read in (_explicit_range, _phrase_range, _single_day):
+        found = read(low, today)
+        if found:
+            return DateSlot(*found)
+    return DateSlot()
+
+
+def _is_unclear_range(low: str) -> bool:
+    """True for an open-ended range: "sejak ...", "... terakhir", "kemarin-kemarin", or
+    "dari ... sampai sekarang".
+    """
+    return bool(UNCLEAR_RANGE.search(low))
+
+
+def _explicit_range(low: str, today: date) -> tuple[date, date] | None:
+    """Two day numbers joined by "-", "sampai", or "sampe", in the named month or the current one.
+    A first day without a month takes the month of the second; the year is that of `today`.
+    """
+    found = DAY_RANGE.search(low)
+    if not found:
+        return None
+    first, first_month, last, last_month = found.groups()
+    end_month = MONTHS.get(last_month, today.month)
+    start_month = MONTHS.get(first_month, end_month)
+    try:
+        return date(today.year, start_month, int(first)), date(today.year, end_month, int(last))
+    except ValueError:
+        return None
+
+
+def _phrase_range(low: str, today: date) -> tuple[date, date] | None:
+    """Weekend, this or next week (or a named day of next week), this month, or a named month."""
+    monday = today - timedelta(days=today.weekday())
+    weekend = re.search(r"weekend|akhir pekan|sabtu[- ]minggu", low)
+    next_week = re.search(r"\b(senin|selasa|rabu|kamis|jumat|sabtu) minggu depan", low)
+    month = re.search(r"\bbulan ([a-z]+)", low)
+    month_num = None
+    if weekend:
+        return monday + timedelta(days=5), monday + timedelta(days=6)
+    if next_week:
+        names = ["senin", "selasa", "rabu", "kamis", "jumat", "sabtu", "minggu"]
+        day = monday + timedelta(days=7 + names.index(next_week.group(1)))
+        return day, day
+    if "minggu depan" in low:
+        return monday + timedelta(days=7), monday + timedelta(days=13)
+    if "minggu ini" in low:
+        return monday, monday + timedelta(days=6)
+    if "bulan ini" in low:
+        month_num = today.month
+    elif month:
+        month_num = MONTHS.get(month.group(1))
+    if month_num:
+        last_day = monthrange(today.year, month_num)[1]
+        return date(today.year, month_num, 1), date(today.year, month_num, last_day)
+    return None
+
+
+def _single_day(low: str, today: date) -> tuple[date, date] | None:
+    """One day: yesterday, "tgl N", or what `rule_parser.parse_date` reads. "hari ini" gives None."""
+    if "hari ini" in low:
+        return None
+    kemarin = re.search(r"\b(kemarin|kemaren|kmrn)\b", low)
+    if kemarin:
+        return today - timedelta(days=1), today - timedelta(days=1)
+    day = parse_date(low, today=today)
+    if day is None:
+        day_parse = re.search(r"\b(?:tgl|tanggal)\s*(\d{1,2})\b", low)
+        if day_parse:
+            try:
+                return date(today.year, today.month, int(day_parse.group(1))), date(today.year, today.month, int(day_parse.group(1)))
+            except ValueError:
+                return None
+    return (day, day) if day else None
+
+# Items (cari_stok and info_alat)
+def extract_items(question: str, catalog: list[dict], matcher: ItemMatcher) -> list[ItemMatch]:
+    """Item mentions in order of appearance, split on connectors and, when needed, by greedy longest match."""
+    mentions: list[ItemMatch] = []
+    for segment in _split_segments(question):
+        words = segment.split()
+        if len(words) >= MIN_GREEDY_WORDS and not _is_auto(segment, catalog, matcher):
+            parts = _greedy_split(words, catalog, matcher)
+            if len(parts) >= 2:
+                mentions.extend(_match_segment(part, catalog, matcher) for part in parts)
+                continue
+        mentions.append(_match_segment(segment, catalog, matcher))
+    return mentions
+
+
+def _is_auto(text: str, catalog: list[dict], matcher: ItemMatcher) -> bool:
+    if not any(char.isalpha() for char in text):  # a bare number is a size, not an item
+        return False
+    ranked = _rank(text, catalog, matcher)
+    return bool(ranked) and matcher.decide(ranked[0][1]) == "auto"
+
+
+def _rank(text: str, catalog: list[dict], matcher: ItemMatcher) -> list[tuple[str, float]]:
+    """Ranking of `text`, or of its spelling-corrected form when that one scores at least as high."""
+    ranked = matcher.rank(text, catalog)
+    corrected = _correct_spelling(text, catalog)
+    if corrected == text:
+        return ranked
+    retried = matcher.rank(corrected, catalog)
+    if retried and (not ranked or retried[0][1] >= ranked[0][1]):
+        return retried
+    return ranked
+
+
+def _correct_spelling(text: str, catalog: list[dict]) -> str:
+    """Replaces words unknown to the catalog: first by two catalog words they are glued from
+    ("gaskaleng"), otherwise by a very similar catalog word ("sentr"). Other words stay.
+    """
+    vocabulary = {word for item in catalog for word in CATALOG_WORD.findall(item["name"].lower())}
+    return " ".join(_correct_word(word, vocabulary) for word in text.split())
+
+
+def _correct_word(word: str, vocabulary: set[str]) -> str:
+    if len(word) < MIN_CORRECTABLE or not word.isalpha() or word in vocabulary:
+        return word
+    for cut in range(MIN_WORD_PART, len(word) - MIN_WORD_PART + 1):
+        if word[:cut] in vocabulary and word[cut:] in vocabulary:
+            return f"{word[:cut]} {word[cut:]}"
+    candidates = sorted(entry for entry in vocabulary if len(entry) >= MIN_CORRECTABLE)
+    closest = process.extractOne(word, candidates, scorer=fuzz.ratio, score_cutoff=SPELLING_CUTOFF)
+    return closest[0] if closest else word
+
+
+# Connector words must stand alone ("sandal" holds "dan"); connector symbols split anywhere.
+SEGMENT_BREAK = re.compile(
+    r"\b(?:" + "|".join(c for c in CONNECTORS if c.isalpha()) + r")\b"
+    + "|[" + re.escape("".join(c for c in CONNECTORS if not c.isalpha())) + "]"
+)
+# "hari ini", a rental duration ("3 harinya"), question and exclamation marks, and periods that are
+# not a decimal point.
+SEGMENT_NOISE = re.compile(r"\bhari ini\b|\b\d+\s*hari(?:nya)?\b|[?!]|(?<!\d)\.|\.(?!\d)")
+LITER = re.compile(r"(\d)\s*liter\b")  # the catalog writes capacities as "60L"
+CAPACITY_WORDS = frozenset({"kap", "kapasitas", "kapasitasnya"})
+
+
+def _split_segments(question: str) -> list[str]:
+    """Lower-cased segments between connectors with question words removed; empty segments dropped."""
+    low = LITER.sub(r"\1l", SEGMENT_NOISE.sub(" ", question.lower()))
+    segments = []
+    for part in SEGMENT_BREAK.split(low):
+        words = part.split()
+        kept = [word for index, word in enumerate(words) if _belongs_to_item(word, words[index + 1 : index + 2])]
+        if kept:
+            segments.append(" ".join(kept))
+    return segments
+
+
+def _belongs_to_item(word: str, following: list[str]) -> bool:
+    """A capacity word stays only before a number ("kap 6"); other words stay unless they are stop words."""
+    if word in CAPACITY_WORDS:
+        return bool(following) and following[0][0].isdigit()
+    return word not in STOP_WORDS
+
+
+def _greedy_split(words: list[str], catalog: list[dict], matcher: ItemMatcher) -> list[str]:
+    """Spans of `words` that match automatically, longest span first from left to right."""
+    found = []
+    i = 0
+    while i < len(words):
+        for j in range(len(words), i, -1):
+            segment = " ".join(words[i:j])
+            if _is_auto(segment, catalog, matcher):
+                found.append(segment)
+                i = j
+                break
+        else:
+            i += 1
+    return found
+
+
+def _match_segment(segment: str, catalog: list[dict], matcher: ItemMatcher) -> ItemMatch:
+    """One id for a sure match, the candidates for a review match, otherwise no id and up to
+    MAX_CANDIDATES weak candidates from the category of the closest one.
+    """
+    ranked = _rank(segment, catalog, matcher)
+    decision = matcher.decide(ranked[0][1]) if ranked else "not_found"
+    if decision == "auto":
+        return ItemMatch(raw_name=segment, item_ids=[ranked[0][0]])
+    if decision == "review":
+        ids = [item_id for item_id, score in ranked if score >= AMBIGUOUS_MIN]
+        return ItemMatch(raw_name=segment, item_ids=ids[:MAX_CANDIDATES])
+    weak = [item_id for item_id, score in ranked if score >= WEAK_MIN]
+    category = {item["item_id"]: item["category"] for item in catalog}
+    same = [item_id for item_id in weak if category[item_id] == category[weak[0]]]
+    return ItemMatch(raw_name=segment, weak_candidates=same[:MAX_CANDIDATES])

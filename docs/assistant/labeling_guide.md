@@ -120,6 +120,7 @@ Mengikuti aturan tanggal di `docs/chat_extraction/labeling_guide.md` 4.2 (urutan
 | hari ini, sekarang, tidak disebut | null (sistem memakai `today`) | null |
 | besok, kemarin, lusa | tanggal itu | sama |
 | minggu ini | Senin minggu itu | Minggu minggu itu |
+| minggu depan (diputuskan 2026-12-05) | Senin minggu depan | Minggu minggu depan |
 | bulan ini | tanggal 1 | tanggal terakhir |
 | "1-15 Des", "tgl 3 sampai 5" | tanggal awal | tanggal akhir |
 | "dari Oktober sampai sekarang", "dari kemarin-kemarin" | null | null, tag `rentang_lebar` |
@@ -187,4 +188,4 @@ Mengikuti aturan tanggal di `docs/chat_extraction/labeling_guide.md` 4.2 (urutan
 - [x] Pertanyaan kondisi satu alat cukup `cari_stok`. **Diputuskan 2026-12-02** (`kondisi_alat` digabung).
 - [x] Format kode resi: `ORD-YYYYMM-N`. **Dicek 2026-12-02** dari `order.service.js`. Lebar nomor urut (dengan atau tanpa nol di depan) dikonfirmasi ke FS.
 - [ ] Penulis data uji dan pembagian kerja penyusunan dataset.
-- [ ] Ambang kandidat alat ambigu (usulan skor ≥ 0,10 di rentang review), disetel di ASST-06.
+- [x] Ambang kandidat alat ambigu: skor ≥ 0,10 di rentang review. **Diputuskan 2026-12-05.**
