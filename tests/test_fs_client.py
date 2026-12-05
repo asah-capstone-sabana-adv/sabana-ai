@@ -86,6 +86,12 @@ class FakeFs:
             raise answer
         if isinstance(answer, httpx.Response):
             return answer
+        query = request.url.params.get("q")
+        if query and "data" in answer:
+            # Like FS: `q` is a case-sensitive substring of the code, name, or phone number.
+            fields = ("id", "customer_name", "customer_phone")
+            rows = [row for row in answer["data"] if any(query in str(row.get(field, "")) for field in fields)]
+            answer = {**answer, "data": rows}
         return httpx.Response(200, json=answer)
 
     @property
@@ -367,7 +373,10 @@ class TestPesananPerNama:
 
     @pytest.mark.asyncio
     async def test_cocok_awal_kata(self):
-        fs = self.fs_with(order_json(customer_name="Maharani Putri"), order_json(customer_name="Rani Saputri"))
+        fs = self.fs_with(
+            order_json(id="ORD-202612-0001", customer_name="Maharani Putri"),
+            order_json(id="ORD-202612-0002", customer_name="Rani Saputri"),
+        )
 
         result = await fs.client.search_orders(TOKEN, TODAY, customer_name="Rani")
 
@@ -398,8 +407,9 @@ class TestPesananPerNama:
 
         assert (result.active_only, result.total) == (True, 2)
         assert [order.order_id for order in result.orders] == ["TELAT", "AMBIL"]
-        assert len(fs.requests) == 4  # one rejected full search, then one per active status
-        assert all(request.url.params["q"] == "zulaikha" for request in fs.requests)
+        # Three capitalisations: each rejected as a full search, then once per active status.
+        assert len(fs.requests) == 12
+        assert {request.url.params["q"] for request in fs.requests} == {"Zulaikha", "zulaikha", "ZULAIKHA"}
 
     @pytest.mark.asyncio
     async def test_hasil_lengkap_tidak_ditandai(self):
@@ -416,7 +426,7 @@ class TestPesananPerNama:
             await fs.client.search_orders(TOKEN, TODAY, status=OrderStatus.DIKEMBALIKAN, customer_name="zulaikha")
 
         assert caught.value.kind == FsErrorKind.INCOMPLETE
-        assert len(fs.requests) == 1
+        assert len(fs.requests) == 3  # one per capitalisation, no fallback
 
     @pytest.mark.asyncio
     async def test_aktif_juga_terlalu_banyak_jadi_galat(self):
@@ -433,8 +443,44 @@ class TestPesananPerNama:
 
         await fs.client.search_orders(TOKEN, TODAY, status=OrderStatus.DIAMBIL, customer_name=" Zulaikha ")
 
+        assert [request.url.params["q"] for request in fs.requests] == ["Zulaikha", "zulaikha", "ZULAIKHA"]
         params = fs.requests[0].url.params
-        assert (params["q"], params["status"], params["include_details"]) == ("Zulaikha", "DIAMBIL", "true")
+        assert (params["status"], params["include_details"]) == ("DIAMBIL", "true")
+
+
+class TestKapitalNama:
+    """FS compares `q` case-sensitively, so several capitalisations are searched."""
+
+    @staticmethod
+    async def search(name: str, *orders: dict):
+        fs = FakeFs({"/orders?&1": orders_page(list(orders))})
+        return await fs.client.search_orders(TOKEN, TODAY, customer_name=name)
+
+    @pytest.mark.asyncio
+    async def test_huruf_kecil_menemukan_nama_berkapital(self):
+        result = await self.search("budi santoso", order_json(customer_name="Budi Santoso"))
+
+        assert result.total == 1
+
+    @pytest.mark.asyncio
+    async def test_gabungan_tanpa_dobel_dan_booking_terbaru_dulu(self):
+        rows = [
+            ("LAMA", "BUDI Hartono", "2026-09-01T00:00:00.000Z"),
+            ("BARU", "budi wijaya", "2026-11-01T00:00:00.000Z"),
+            ("TENGAH", "Budi budiman", "2026-10-01T00:00:00.000Z"),
+        ]
+        orders = [order_json(id=i, customer_name=n, created_at=c, status="DIKEMBALIKAN") for i, n, c in rows]
+
+        result = await self.search("bUdi", *orders)
+
+        assert result.total == 3
+        assert [order.order_id for order in result.orders] == ["BARU", "TENGAH", "LAMA"]
+
+    @pytest.mark.asyncio
+    async def test_kapital_campur_ketemu_bila_diketik_persis(self):
+        result = await self.search("McDonald", order_json(customer_name="Ronald McDonald"))
+
+        assert result.total == 1
 
 
 class TestPesananPerStatus:
