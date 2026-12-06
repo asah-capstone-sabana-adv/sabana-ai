@@ -105,7 +105,7 @@ def extract_order_status(question: str) -> OrderStatus | None:
     STATUS_WORDS = [
     (OrderStatus.DIAJUKAN, r"baru masuk|diajukan|belum diproses|belum dicek"),
     (OrderStatus.DISIAPKAN, r"disiapkan|disiapin|(?:udah|sudah) siap"),
-    (OrderStatus.DIAMBIL, r"diambil|(?:udah|sudah) ambil|ngambil|dibawa|lagi di luar|belum balik(?:in)?|masih bawa"),
+    (OrderStatus.DIAMBIL, r"diambil|(?:udah|sudah) ambil|ngambil|(?:udah|sudah|masih|lagi) dibawa|lagi di luar|belum balik(?:in)?|masih bawa"),
     (OrderStatus.DIKEMBALIKAN, r"(?:udah|sudah) balik(?:in)?|dikembalikan|dikembaliin|balikin|(?:udah|sudah) kembali"),
     (OrderStatus.BATAL, r"batal|dibatalin|cancel|dicancel|gak jadi"),
 ]
@@ -259,28 +259,53 @@ def _single_day(low: str, today: date) -> tuple[date, date] | None:
     if kemarin:
         return today - timedelta(days=1), today - timedelta(days=1)
     day = parse_date(low, today=today)
+    if day and day.year > today.year and not re.search(r"\b\d{4}\b", low):
+        try:
+            earlier = day.replace(year=today.year)
+        except ValueError:
+            earlier = None
+        if (today - earlier).days < (day - today).days:
+            day = earlier
     if day is None:
+        slash_parse = re.search(r"(?<![\d/])(\d{1,2})/(\d{1,2})(?![\d/])", low) # d/m
+        if slash_parse:
+            try:
+                day = date(today.year, int(slash_parse.group(2)), int(slash_parse.group(1)))
+            except ValueError:
+                return None
         day_parse = re.search(r"\b(?:tgl|tanggal)\s*(\d{1,2})\b", low)
         if day_parse:
             try:
-                return date(today.year, today.month, int(day_parse.group(1))), date(today.year, today.month, int(day_parse.group(1)))
+                day = date(today.year, today.month, int(day_parse.group(1)))
             except ValueError:
                 return None
     return (day, day) if day else None
 
 # Items (cari_stok and info_alat)
 def extract_items(question: str, catalog: list[dict], matcher: ItemMatcher) -> list[ItemMatch]:
-    """Item mentions in order of appearance, split on connectors and, when needed, by greedy longest match."""
+    """Item mentions in order of appearance, split on connectors and, when needed, by greedy longest match.
+
+    A segment of three words or more is also cut into items without a connector ("flysheet 3x3
+    hammock"), even when the whole phrase already matches one item, as long as the pieces are
+    different items.
+    """
     mentions: list[ItemMatch] = []
     for segment in _split_segments(question):
         words = segment.split()
-        if len(words) >= MIN_GREEDY_WORDS and not _is_auto(segment, catalog, matcher):
-            parts = _greedy_split(words, catalog, matcher)
-            if len(parts) >= 2:
+        if len(words) >= MIN_GREEDY_WORDS:
+            sure = _is_auto(segment, catalog, matcher)
+            parts = _greedy_split(words, catalog, matcher, skip_whole=sure)
+            if _are_different_items(parts, catalog, matcher):
                 mentions.extend(_match_segment(part, catalog, matcher) for part in parts)
                 continue
         mentions.append(_match_segment(segment, catalog, matcher))
     return mentions
+
+
+def _are_different_items(parts: list[str], catalog: list[dict], matcher: ItemMatcher) -> bool:
+    """True for two or more parts whose best matches are all different items."""
+    top = [_rank(part, catalog, matcher)[0][0] for part in parts]
+    return len(parts) >= 2 and len(set(top)) == len(top)
 
 
 def _is_auto(text: str, catalog: list[dict], matcher: ItemMatcher) -> bool:
@@ -326,9 +351,9 @@ SEGMENT_BREAK = re.compile(
     r"\b(?:" + "|".join(c for c in CONNECTORS if c.isalpha()) + r")\b"
     + "|[" + re.escape("".join(c for c in CONNECTORS if not c.isalpha())) + "]"
 )
-# "hari ini", a rental duration ("3 harinya"), question and exclamation marks, and periods that are
+# "hari ini", a rental duration ("3 harinya", "paket 3 hari"), question and exclamation marks, and periods that are
 # not a decimal point.
-SEGMENT_NOISE = re.compile(r"\bhari ini\b|\b\d+\s*hari(?:nya)?\b|[?!]|(?<!\d)\.|\.(?!\d)")
+SEGMENT_NOISE = re.compile(r"\bhari ini\b|(?:\bpaket\s+)?\b\d+\s*hari(?:nya)?\b|[?!]|(?<!\d)\.|\.(?!\d)")
 LITER = re.compile(r"(\d)\s*liter\b")  # the catalog writes capacities as "60L"
 CAPACITY_WORDS = frozenset({"kap", "kapasitas", "kapasitasnya"})
 
@@ -352,12 +377,21 @@ def _belongs_to_item(word: str, following: list[str]) -> bool:
     return word not in STOP_WORDS
 
 
-def _greedy_split(words: list[str], catalog: list[dict], matcher: ItemMatcher) -> list[str]:
-    """Spans of `words` that match automatically, longest span first from left to right."""
+def _greedy_split(
+    words: list[str], catalog: list[dict], matcher: ItemMatcher, skip_whole: bool = False
+) -> list[str]:
+    """Spans of `words` that match automatically, longest span first from left to right.
+
+    With `skip_whole`, the span that is the whole of `words` is not tried, so a phrase that
+    already matches one item is still cut into smaller items.
+    """
     found = []
     i = 0
     while i < len(words):
-        for j in range(len(words), i, -1):
+        # top = len(words)
+        # if skip_whole and i == 0:
+        #     top = top - 1
+        for j in range(len(words) - (1 if skip_whole and i == 0 else 0), i, -1):
             segment = " ".join(words[i:j])
             if _is_auto(segment, catalog, matcher):
                 found.append(segment)

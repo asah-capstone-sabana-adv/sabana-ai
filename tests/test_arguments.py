@@ -89,6 +89,7 @@ class TestStatus:
             ("Wulandari udah ngambil alat blm", OrderStatus.DIAMBIL),
             ("pesanan Dika yg lagi di luar", OrderStatus.DIAMBIL),
             ("siapa aja yg masih bawa alat", OrderStatus.DIAMBIL),
+            ("barang Wulandari udah dibawa?", OrderStatus.DIAMBIL),
             ("pesanan yg belum balik apa aja", OrderStatus.DIAMBIL),
             ("Taufik udah balikin belum", OrderStatus.DIKEMBALIKAN),
             ("alat Taufik udah kembali?", OrderStatus.DIKEMBALIKAN),
@@ -108,6 +109,7 @@ class TestStatus:
         "question",
         [
             "pesanan Rani gimana",
+            "barang yg dibawa Rendra apa",
             "kapan Yoga balikin",
             "Yoga ngambilnya tgl brp",
             "ktp Siti udah dibalikin belum",
@@ -206,6 +208,19 @@ class TestSatuHari:
     def test_satu_hari(self, question, day):
         assert extract_dates(question, TODAY) == DateSlot(december(day), december(day))
 
+    @pytest.mark.parametrize(
+        ("question", "day"),
+        [
+            ("rekap 1 des", date(2026, 12, 1)),
+            ("rekap tgl 28 nov", date(2026, 11, 28)),
+            ("jadwal 5 jan", date(2027, 1, 5)),
+            ("rekap 5/12", date(2026, 12, 5)),
+            ("rekap 5 des 2027", date(2027, 12, 5)),
+        ],
+    )
+    def test_tanpa_tahun_pakai_tahun_terdekat(self, question, day):
+        assert extract_dates(question, TODAY) == DateSlot(day, day)
+
     @pytest.mark.parametrize("question", ["rekap hari ini", "yg telat balik ada ga"])
     def test_tanpa_tanggal(self, question):
         assert extract_dates(question, TODAY) == DateSlot()
@@ -266,6 +281,7 @@ class TestSegmen:
             ("kategorinya hammock apa", ["hammock"]),
             ("stok carrier 60 liter ada berapa", ["carrier 60l"]),
             ("sewa 3 hari berapa ya", []),
+            ("paket 3 hari kompor kotak berapa", ["kompor kotak"]),
             ("harga 3 harinya brp", []),
         ],
     )
@@ -296,6 +312,17 @@ class TestPotongRakus:
     )
     def test_rentang_terpanjang_dulu(self, text, parts):
         assert _greedy_split(text.split(), CATALOG, GREEDY_MATCHER) == parts
+
+    def test_lewati_frasa_utuh(self):
+        matcher = FakeMatcher({
+            "flysheet 3x3 hammock": [("FLY-01", 0.99)],
+            "flysheet 3x3": [("FLY-01", 0.96)],
+            "hammock": [("HMK-01", 0.98)],
+        })
+        words = ["flysheet", "3x3", "hammock"]
+
+        assert _greedy_split(words, CATALOG, matcher) == ["flysheet 3x3 hammock"]
+        assert _greedy_split(words, CATALOG, matcher, skip_whole=True) == ["flysheet 3x3", "hammock"]
 
     def test_angka_saja_bukan_alat(self):
         matcher = FakeMatcher({"tenda kap": [("TND-01", 0.95)], "4": [("TND-02", 0.95)]})
@@ -381,9 +408,29 @@ class TestAlat:
         result = extract_items("stok tenda anti badai", CATALOG, matcher)
         assert [(m.raw_name, m.item_ids) for m in result] == [("tenda anti badai", ["TND-01", "TND-02"])]
 
+    def test_frasa_yakin_berisi_dua_alat_berbeda_dipecah(self):
+        matcher = FakeMatcher({
+            "flysheet 3x3 hammock": [("FLY-01", 0.99)],
+            "flysheet 3x3": [("FLY-01", 0.96)],
+            "hammock": [("HMK-01", 0.98)],
+        })
+        result = extract_items("stok flysheet 3x3 hammock", CATALOG, matcher)
+
+        assert [(m.raw_name, m.item_ids) for m in result] == [("flysheet 3x3", ["FLY-01"]), ("hammock", ["HMK-01"])]
+
+    def test_potongan_alat_sama_tidak_dipecah(self):
+        matcher = FakeMatcher({
+            "sleeping bag polar": [("TDR-01", 0.99)],
+            "sleeping bag": [("TDR-01", 0.95)],
+            "polar": [("TDR-01", 0.93)],
+        })
+        result = extract_items("stok sleeping bag polar", CATALOG, matcher)
+
+        assert [m.raw_name for m in result] == ["sleeping bag polar"]
+
     def test_yang_sudah_yakin_tidak_dipotong(self):
         matcher = FakeMatcher(
-            {"tenda dome 4p": [("TND-01", 0.99)], "tenda": [("TND-02", 0.95)], "dome 4p": [("TND-01", 0.95)]}
+            {"tenda dome 4p": [("TND-01", 0.99)], "tenda": [("TND-02", 0.5)], "dome 4p": [("TND-01", 0.95)]}
         )
         result = extract_items("harga tenda dome 4p", CATALOG, matcher)
         assert [m.raw_name for m in result] == ["tenda dome 4p"]
