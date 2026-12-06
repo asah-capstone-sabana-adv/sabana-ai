@@ -1,22 +1,29 @@
 """Shared LLM gate: the only path from the AI service to LLM providers (implements LlmGate).
 
-Part A (ASST-10a): first configured model only, timeout, metering, None on any failure.
-Part B (ASST-10b): quota buckets, retry within the deadline, ordered fallback models,
-a concurrency limit, and quota counters rebuilt from metering on start.
+One question tries the configured models in order, always starting with the first. Around each
+call: quota buckets (`app/llm/quota.py`), a limit of concurrent calls, one retry within the
+caller's deadline (`app/llm/retry.py`), and a metering line.
 """
 
-from collections.abc import Callable
+import asyncio
+import time
+from collections.abc import Awaitable, Callable
 from datetime import datetime
 
 import httpx
 
 from app.config import Settings
-from app.llm.client import ChatClient, Outcome
+from app.llm.client import ChatClient, ChatResult, Outcome
 from app.llm.config import ModelConfig, load_models
 from app.llm.metering import MeteringLog, utcnow
+from app.llm.quota import Quota, estimate_tokens
+from app.llm.retry import retry_wait
 from app.logger import logger
 from app.request_context import request_id_var
 from app.schemas.assistant_internal import LlmReply
+
+MAX_CONCURRENT = 3
+MAX_ATTEMPTS = 2  # the call and one retry, per model
 
 
 class Gate:
@@ -28,34 +35,84 @@ class Gate:
         client: ChatClient,
         metering: MeteringLog,
         now: Callable[[], datetime] = utcnow,
+        clock: Callable[[], float] = time.monotonic,
+        sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     ):
         self._models = models
         self._client = client
         self._metering = metering
-        self._now = now
+        self._clock = clock
+        self._sleep = sleep
+        self._quota = Quota(models, metering, now, clock)
+        self._slots = asyncio.Semaphore(MAX_CONCURRENT)
 
     async def generate(
         self, feature: str, system: str, user: str, max_tokens: int, timeout_s: float
     ) -> LlmReply | None:
-        """Calls the first configured model once and records the call.
+        """The reply of the first model that answers within `timeout_s`.
 
-        Returns None without calling when no model is configured or `timeout_s` is not
-        positive, and after the call when its outcome is not "ok". Every call that was made is
-        recorded with the request id from `app.request_context`, whatever the outcome.
+        Returns None when no model is configured, no time or quota is left, or every attempt
+        fails. Every call that was made is recorded with the request id from
+        `app.request_context`, whatever its outcome.
         """
-        if not self._models or timeout_s <= 0:
+        if timeout_s <= 0:
             return None
-        model = self._models[0]
-        result = await self._client.complete(model, system, user, max_tokens, timeout_s)
-        try:
-            self._metering.record(
-                    request_id=request_id_var.get(), feature=feature, model=model, result=result
+        deadline = self._clock() + timeout_s
+        for model in self._models:
+            result = await self._ask(model, feature, system, user, max_tokens, deadline)
+            if result is not None:
+                return LlmReply(
+                    text=result.text, model=model.model,
+                    tokens_in=result.tokens_in, tokens_out=result.tokens_out,
                 )
-        except OSError as e:
-            logger.error(f"Failed to record metering data: {e}")
-        if result.outcome == Outcome.OK:
-            return LlmReply(text=result.text, model=model.model, tokens_in=result.tokens_in, tokens_out=result.tokens_out)
         return None
+
+    async def _ask(
+        self, model: ModelConfig, feature: str, system: str, user: str, max_tokens: int, deadline: float
+    ) -> ChatResult | None:
+        """The successful result of `model`, retried at most once, or None."""
+        for attempt in range(1, MAX_ATTEMPTS + 1):
+            result = await self._call(model, feature, system, user, max_tokens, deadline)
+            if result is None:
+                return None
+            if result.outcome == Outcome.OK:
+                return result
+            if result.daily_limit:
+                self._quota.close_day(model)
+                return None
+            if attempt == MAX_ATTEMPTS:
+                return None
+            wait = retry_wait(result, deadline - self._clock())
+            if wait is None:
+                return None
+            await self._sleep(wait)
+        return None
+
+    async def _call(
+        self, model: ModelConfig, feature: str, system: str, user: str, max_tokens: int, deadline: float
+    ) -> ChatResult | None:
+        """One recorded provider call, or None when no slot, time, or quota is left."""
+        try:
+            await asyncio.wait_for(self._slots.acquire(), max(0.0, deadline - self._clock()))
+        except TimeoutError:
+            return None
+        try:
+            remaining = deadline - self._clock()
+            estimate = estimate_tokens(system, user, max_tokens)
+            if remaining <= 0 or not self._quota.try_take(model, feature, estimate):
+                return None
+            result = await self._client.complete(model, system, user, max_tokens, remaining)
+        finally:
+            self._slots.release()
+        self._quota.settle(model, estimate, result)
+        self._record(feature, model, result)
+        return result
+
+    def _record(self, feature: str, model: ModelConfig, result: ChatResult) -> None:
+        try:
+            self._metering.record(request_id=request_id_var.get(), feature=feature, model=model, result=result)
+        except OSError as error:
+            logger.error(f"Failed to record metering data: {error}")
 
 
 def build_gate(settings: Settings, http: httpx.AsyncClient) -> Gate:

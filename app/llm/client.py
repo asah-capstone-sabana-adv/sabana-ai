@@ -4,8 +4,9 @@
 Request and response bodies are never logged, because prompts carry order data.
 """
 
+import re
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum
 
 import httpx
@@ -33,6 +34,23 @@ class ChatResult:
     status_code: int | None
     retry_after_s: float | None
     latency_ms: int
+    daily_limit: bool = False  # the provider says the daily quota is spent
+
+
+# Cloudflare answers 429 with error 3036 when the daily free allocation is used up. Its body
+# format is not documented, so the code or the wording is looked up in the raw text.
+CLOUDFLARE_DAILY_LIMIT = re.compile(r"\b3036\b|daily free allocation")
+
+
+def is_daily_limit(response: httpx.Response) -> bool:
+    """True for a 429 that means the daily quota is spent: Groq reports zero remaining requests
+    (a per-day figure), Cloudflare sends error 3036.
+    """
+    if response.status_code != 429:
+        return False
+    if response.headers.get("x-ratelimit-remaining-requests") == "0":
+        return True
+    return bool(CLOUDFLARE_DAILY_LIMIT.search(response.text))
 
 
 def failure(
@@ -122,7 +140,8 @@ class ChatClient:
             return failure(Outcome.TIMEOUT, _elapsed_ms(start))
         except (httpx.HTTPError, httpx.InvalidURL):
             return failure(Outcome.PROVIDER_ERROR, _elapsed_ms(start))
-        return parse_response(response, _elapsed_ms(start))
+        result = parse_response(response, _elapsed_ms(start))
+        return replace(result, daily_limit=True) if is_daily_limit(response) else result
 
 
 def _elapsed_ms(start: float) -> int:

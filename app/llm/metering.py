@@ -46,6 +46,9 @@ class MeteringLog:
         with self._path.open("a", encoding="utf-8") as f:
             f.write(json.dumps(dict, ensure_ascii=False) + "\n")
 
+    def exists(self) -> bool:
+        return self._path.exists()
+
     def read_since(self, since: datetime) -> list[dict]:
         """Lines written at or after `since`; empty when the file does not exist.
 

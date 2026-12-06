@@ -5,7 +5,7 @@
       "model": "@cf/google/gemma-4-26b-a4b-it",
       "base_url": "https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1",
       "extra_body": {"chat_template_kwargs": {"enable_thinking": false}},
-      "limits": {"rpm": null, "tpm": null, "rpd": null}
+      "limits": {"rpm": null, "tpm": null, "rpd": 3000, "rpd_group": "cloudflare"}
     },
     {
       "provider": "groq",
@@ -19,7 +19,7 @@
       "model": "@cf/zai-org/glm-4.7-flash",
       "base_url": "https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1",
       "extra_body": {"chat_template_kwargs": {"enable_thinking": false}},
-      "limits": {"rpm": null, "tpm": null, "rpd": null}
+      "limits": {"rpm": null, "tpm": null, "rpd": 3000, "rpd_group": "cloudflare"}
     }
   ]
 }

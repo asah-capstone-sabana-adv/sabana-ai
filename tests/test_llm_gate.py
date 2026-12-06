@@ -7,9 +7,10 @@ of `docs/assistant/agentic_ai_brainstorm.md`.
 The provider is replaced with `httpx.MockTransport` and the clock with a fixed time, so the
 tests need no network and no API key. ASST-10a covers response parsing, the basic call,
 metering, and model loading; ASST-10b adds buckets, retry, fallback models, concurrency,
-and the restart rules, whose tests stay skipped until then.
+and the restart rules.
 """
 
+import asyncio
 import json
 from datetime import UTC, datetime, timedelta
 
@@ -18,10 +19,12 @@ import pytest
 from loguru import logger
 
 from app.config import Settings
+from app.llm.buckets import DailyCounter, TokenBucket
 from app.llm.client import ChatClient, ChatResult, Outcome, failure, parse_response
 from app.llm.config import ModelConfig, load_models
 from app.llm.gate import Gate
 from app.llm.metering import MeteringLog
+from app.llm.retry import retry_wait
 from app.request_context import request_id_var
 
 NOW = datetime(2026, 12, 5, 3, 0, tzinfo=UTC)
@@ -48,10 +51,17 @@ def ok_handler(request: httpx.Request) -> httpx.Response:
     return httpx.Response(200, json=completion("JAWABAN-MODEL"))
 
 
-def make_gate(handler, tmp_path, models=None) -> Gate:
+async def no_sleep(seconds: float) -> None:
+    pass
+
+
+def make_gate(handler, tmp_path, models=None, now=None, clock=None, sleep=no_sleep) -> Gate:
     http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
     metering = MeteringLog(tmp_path / "llm" / "metering.jsonl", now=lambda: NOW)
-    return Gate([fake_model()] if models is None else models, ChatClient(http), metering, now=lambda: NOW)
+    options = {"now": now or (lambda: NOW), "sleep": sleep}
+    if clock:
+        options["clock"] = clock
+    return Gate([fake_model()] if models is None else models, ChatClient(http), metering, **options)
 
 
 def log_lines(tmp_path) -> list[dict]:
@@ -309,71 +319,367 @@ class TestLoadModels:
 
 
 # ASST-10b: buckets
-@pytest.mark.skip(reason="ASST-10b: quota buckets not implemented yet")
+class Clock:
+    """A clock the test moves by hand."""
+
+    def __init__(self, start):
+        self.value = start
+
+    def __call__(self):
+        return self.value
+
+
+class TestTokenBucket:
+    def test_penuh_lalu_habis(self):
+        bucket = TokenBucket(2, 60, Clock(0.0))
+
+        assert [bucket.try_take(1), bucket.try_take(1), bucket.try_take(1)] == [True, True, False]
+
+    def test_terisi_seiring_waktu(self):
+        clock = Clock(100.0)
+        bucket = TokenBucket(60, 60, clock)
+        bucket.try_take(60)
+        clock.value += 30
+
+        assert (bucket.try_take(30), bucket.try_take(1)) == (True, False)
+
+    def test_tidak_melebihi_kapasitas(self):
+        clock = Clock(0.0)
+        bucket = TokenBucket(10, 60, clock)
+        clock.value += 600
+
+        assert (bucket.try_take(10), bucket.try_take(1)) == (True, False)
+
+    def test_gagal_tidak_mengurangi(self):
+        bucket = TokenBucket(10, 60, Clock(0.0))
+
+        assert (bucket.try_take(11), bucket.try_take(10)) == (False, True)
+
+    def test_give_back(self):
+        bucket = TokenBucket(10, 60, Clock(0.0))
+        bucket.try_take(10)
+        bucket.give_back(4)
+
+        assert (bucket.try_take(4), bucket.try_take(1)) == (True, False)
+
+    def test_give_back_dibatasi_kapasitas(self):
+        bucket = TokenBucket(10, 60, Clock(0.0))
+        bucket.give_back(100)
+
+        assert (bucket.try_take(10), bucket.try_take(1)) == (True, False)
+
+    def test_give_back_negatif_jadi_utang(self):
+        clock = Clock(0.0)
+        bucket = TokenBucket(10, 60, clock)
+        bucket.give_back(-15)
+
+        assert bucket.try_take(1) is False
+        clock.value += 60
+        assert (bucket.try_take(5), bucket.try_take(1)) == (True, False)
+
+
+class TestDailyCounter:
+    def test_batas(self):
+        counter = DailyCounter(2, 0, Clock(NOW))
+
+        assert [counter.try_take(), counter.try_take(), counter.try_take()] == [True, True, False]
+
+    def test_hari_baru_mulai_lagi(self):
+        clock = Clock(NOW)
+        counter = DailyCounter(1, 0, clock)
+
+        assert (counter.try_take(), counter.try_take()) == (True, False)
+        clock.value = datetime(2026, 12, 6, 0, 0, tzinfo=UTC)
+        assert counter.try_take() is True
+
+    def test_hari_mengikuti_jam_reset(self):
+        clock = Clock(datetime(2026, 12, 5, 8, 0, tzinfo=UTC))
+        counter = DailyCounter(1, 7, clock)
+        counter.try_take()
+        clock.value = datetime(2026, 12, 6, 6, 59, tzinfo=UTC)
+
+        assert counter.try_take() is False
+        clock.value = datetime(2026, 12, 6, 7, 0, tzinfo=UTC)
+        assert counter.try_take() is True
+
+    def test_ditutup_sampai_hari_berikutnya(self):
+        clock = Clock(NOW)
+        counter = DailyCounter(5, 0, clock)
+        counter.close_until_reset()
+
+        assert counter.try_take() is False
+        clock.value = NOW + timedelta(days=1)
+        assert counter.try_take() is True
+
+    def test_ditutup_pada_hari_yang_baru_mulai(self):
+        clock = Clock(NOW)
+        counter = DailyCounter(5, 0, clock)
+        clock.value = NOW + timedelta(days=1)
+        counter.close_until_reset()
+
+        assert counter.try_take() is False
+
+
+class TestRetryWait:
+    @pytest.mark.parametrize(("result", "remaining_s", "expected"), [
+        (ChatResult(Outcome.OK, "x", 1, 1, 200, None, 5), 4.0, None),
+        (failure(Outcome.BAD_REQUEST, 5, 401), 4.0, None),
+        (failure(Outcome.INVALID_RESPONSE, 5, 200), 4.0, None),
+        (failure(Outcome.RATE_LIMITED, 5, 429, retry_after_s=1.0), 4.0, 1.0),
+        (failure(Outcome.RATE_LIMITED, 5, 429, retry_after_s=0.0), 4.0, 0.0),
+        (failure(Outcome.RATE_LIMITED, 5, 429, retry_after_s=7.0), 4.0, None),
+        (failure(Outcome.PROVIDER_ERROR, 5, 503), 4.0, 0.5),
+        (failure(Outcome.TIMEOUT, 5), 2.0, 0.5),
+        (failure(Outcome.TIMEOUT, 5), 1.9, None),
+    ])
+    def test_retry_wait(self, result, remaining_s, expected):
+        assert retry_wait(result, remaining_s) == expected
+
+
+# ASST-10b: gate behaviour
+def empty_log(tmp_path) -> None:
+    """An existing, empty metering log, so the gate does not assume spent quota."""
+    path = tmp_path / "llm" / "metering.jsonl"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.touch()
+
+
+def recording(response=None):
+    """A handler that keeps the model name of every request and answers with `response`."""
+    seen = []
+
+    def handler(request):
+        seen.append(json.loads(request.content)["model"])
+        return response(request) if response else ok_handler(request)
+
+    return handler, seen
+
+
+async def replies(gate: Gate, count: int, feature: str = "lain", timeout_s: float = 4.0) -> list[bool]:
+    return [
+        await gate.generate(feature, "PESAN-SISTEM", "PESAN-PENGGUNA", 120, timeout_s) is not None
+        for _ in range(count)
+    ]
+
+
 class TestEmber:
-    def test_ember_rpm_kosong_tanpa_memanggil_penyedia(self):
-        """RPM bucket empty: None, and the provider receives no request."""
+    @pytest.mark.asyncio
+    async def test_ember_rpm_kosong_tanpa_memanggil_penyedia(self, tmp_path):
+        handler, seen = recording()
+        gate = make_gate(handler, tmp_path, models=[fake_model(limits={"rpm": 1})], clock=Clock(0.0))
 
-    def test_ember_tpm_kosong_tanpa_memanggil_penyedia(self):
-        """Estimated tokens exceed the TPM bucket: None, and the provider receives no request."""
+        assert await replies(gate, 2) == [True, False]
+        assert len(seen) == 1
 
-    def test_ember_rpd_kosong_tanpa_memanggil_penyedia(self):
-        """RPD bucket empty: None, and the provider receives no request."""
+    @pytest.mark.asyncio
+    async def test_ember_tpm_kosong_tanpa_memanggil_penyedia(self, tmp_path):
+        handler, seen = recording()
+        gate = make_gate(handler, tmp_path, models=[fake_model(limits={"tpm": 100})], clock=Clock(0.0))
 
-    def test_ember_dikoreksi_dengan_usage_asli(self):
-        """After a call, the token estimate is replaced by the provider `usage` numbers."""
+        assert await replies(gate, 1) == [False]
+        assert seen == []
 
-    def test_jatah_per_fitur(self):
-        """The assistant feature cannot use more than its share (40% to start) of the daily quota."""
+    @pytest.mark.asyncio
+    async def test_ember_dikoreksi_dengan_usage_asli(self, tmp_path):
+        gate = make_gate(ok_handler, tmp_path, models=[fake_model(limits={"tpm": 200})], clock=Clock(0.0))
 
-    def test_rpd_diisi_ulang_pada_pergantian_hari_penyedia(self):
-        """RPD refills at the provider day boundary (Cloudflare: 00:00 UTC), not at midnight WIB."""
+        assert await replies(gate, 2) == [True, True]
+
+    @pytest.mark.asyncio
+    async def test_gagal_memesan_tidak_memakai_ember_lain(self, tmp_path):
+        models = [fake_model(limits={"rpm": 1, "tpm": 150})]
+        gate = make_gate(ok_handler, tmp_path, models=models, clock=Clock(0.0))
+
+        assert await gate.generate("lain", "s", "u", 200, 4.0) is None
+        assert await gate.generate("lain", "s", "u", 20, 4.0) is not None
+
+    @pytest.mark.asyncio
+    async def test_ember_rpd_kosong_tanpa_memanggil_penyedia(self, tmp_path):
+        empty_log(tmp_path)
+        handler, seen = recording()
+        gate = make_gate(handler, tmp_path, models=[fake_model(limits={"rpd": 2})])
+
+        assert await replies(gate, 3) == [True, True, False]
+        assert len(seen) == 2
+
+    @pytest.mark.asyncio
+    async def test_jatah_per_fitur(self, tmp_path):
+        empty_log(tmp_path)
+        gate = make_gate(ok_handler, tmp_path, models=[fake_model(limits={"rpd": 10})])
+
+        assert await replies(gate, 5, feature="assistant") == [True] * 4 + [False]
+        assert await replies(gate, 1) == [True]
+
+    @pytest.mark.asyncio
+    async def test_rpd_diisi_ulang_pada_pergantian_hari_penyedia(self, tmp_path):
+        empty_log(tmp_path)
+        day = Clock(NOW)
+        gate = make_gate(ok_handler, tmp_path, models=[fake_model(limits={"rpd": 1})], now=day)
+
+        assert await replies(gate, 2) == [True, False]
+        day.value = datetime(2026, 12, 5, 17, 30, tzinfo=UTC)  # past midnight WIB, same provider day
+        assert await replies(gate, 1) == [False]
+        day.value = datetime(2026, 12, 6, 0, 1, tzinfo=UTC)
+        assert await replies(gate, 1) == [True]
 
 
-# ASST-10b: retry
-@pytest.mark.skip(reason="ASST-10b: retry not implemented yet")
 class TestRetry:
-    def test_429_dengan_retry_after_dan_tenggat_cukup(self):
-        """429 with `Retry-After` shorter than the remaining deadline: one retry, then the reply."""
+    @staticmethod
+    def sequence(*responses):
+        pending = list(responses)
+        return recording(lambda request: pending.pop(0) if pending else ok_handler(request))
 
-    def test_429_dengan_tenggat_tidak_cukup(self):
-        """429 with `Retry-After` longer than the remaining deadline: None, no retry."""
+    @pytest.mark.asyncio
+    async def test_429_dengan_retry_after_dan_tenggat_cukup(self, tmp_path):
+        waits = []
 
-    def test_429_kuota_harian_menutup_ember_rpd(self):
-        """429 that names the daily quota: RPD bucket closed until the provider day boundary."""
+        async def sleep(seconds):
+            waits.append(seconds)
 
-    def test_galat_4xx_lain_tidak_diulang(self):
-        """400, 401, 403: None, no retry."""
+        handler, seen = self.sequence(httpx.Response(429, headers={"retry-after": "1"}, json={}))
+        gate = make_gate(handler, tmp_path, clock=Clock(0.0), sleep=sleep)
+
+        assert await replies(gate, 1) == [True]
+        assert (len(seen), waits) == (2, [1.0])
+
+    @pytest.mark.asyncio
+    async def test_429_dengan_tenggat_tidak_cukup(self, tmp_path):
+        handler, seen = self.sequence(httpx.Response(429, headers={"retry-after": "30"}, json={}))
+
+        assert await replies(make_gate(handler, tmp_path), 1) == [False]
+        assert len(seen) == 1
+
+    @pytest.mark.asyncio
+    async def test_hanya_sekali_diulang(self, tmp_path):
+        handler, seen = recording(lambda request: httpx.Response(500, json={}))
+
+        assert await replies(make_gate(handler, tmp_path, clock=Clock(0.0)), 1) == [False]
+        assert len(seen) == 2
+
+    @pytest.mark.asyncio
+    async def test_tenggat_pendek_tidak_diulang(self, tmp_path):
+        handler, seen = recording(lambda request: httpx.Response(500, json={}))
+        gate = make_gate(handler, tmp_path, clock=Clock(0.0))
+
+        assert await replies(gate, 1, timeout_s=1.0) == [False]
+        assert len(seen) == 1
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("status", [400, 401, 403])
+    async def test_galat_4xx_lain_tidak_diulang(self, tmp_path, status):
+        handler, seen = recording(lambda request: httpx.Response(status, json={}))
+
+        assert await replies(make_gate(handler, tmp_path), 1) == [False]
+        assert len(seen) == 1
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("response", [
+        httpx.Response(429, json={"errors": [{"code": 3036, "message": "Account limited"}]}),
+        httpx.Response(429, headers={"x-ratelimit-remaining-requests": "0", "retry-after": "1"}, json={}),
+    ])
+    async def test_429_kuota_harian_menutup_ember_rpd(self, tmp_path, response):
+        empty_log(tmp_path)
+        handler, seen = recording(lambda request: response)
+        gate = make_gate(handler, tmp_path, models=[fake_model(limits={"rpd": 100})], clock=Clock(0.0))
+
+        assert await replies(gate, 2) == [False, False]
+        assert len(seen) == 1
 
 
-# ASST-10b: fallback models
-@pytest.mark.skip(reason="ASST-10b: fallback models not implemented yet")
+TWO_MODELS = [fake_model(model="m1"), fake_model(model="m2")]
+
+
+def only(failing: str, status: int = 400):
+    """Fails requests for the model `failing` and answers every other model."""
+
+    def respond(request):
+        if json.loads(request.content)["model"] == failing:
+            return httpx.Response(status, json={})
+        return ok_handler(request)
+
+    return recording(respond)
+
+
 class TestModelCadangan:
-    def test_model_utama_gagal_pindah_ke_cadangan(self):
-        """The main model fails: the next model in the configured order is tried within the deadline."""
+    @pytest.mark.asyncio
+    async def test_model_utama_gagal_pindah_ke_cadangan(self, tmp_path):
+        handler, seen = only("m1")
+        reply = await ask(make_gate(handler, tmp_path, models=TWO_MODELS))
 
-    def test_urutan_tetap_bukan_round_robin(self):
-        """Successful calls always go to the main model first."""
+        assert (reply.model, seen) == ("m2", ["m1", "m2"])
 
-    def test_semua_model_gagal_mengembalikan_none(self):
-        """Every configured model fails: None."""
+    @pytest.mark.asyncio
+    async def test_urutan_tetap_bukan_round_robin(self, tmp_path):
+        handler, seen = recording()
+        await replies(make_gate(handler, tmp_path, models=TWO_MODELS), 3)
+
+        assert seen == ["m1", "m1", "m1"]
+
+    @pytest.mark.asyncio
+    async def test_semua_model_gagal_mengembalikan_none(self, tmp_path):
+        handler, seen = recording(lambda request: httpx.Response(400, json={}))
+
+        assert await ask(make_gate(handler, tmp_path, models=TWO_MODELS)) is None
+        assert seen == ["m1", "m2"]
+
+    @pytest.mark.asyncio
+    async def test_kuota_model_utama_habis_pindah_ke_cadangan(self, tmp_path):
+        handler, seen = recording()
+        models = [fake_model(model="m1", limits={"rpm": 1}), fake_model(model="m2")]
+        await replies(make_gate(handler, tmp_path, models=models, clock=Clock(0.0)), 2)
+
+        assert seen == ["m1", "m2"]
 
 
-# ASST-10b: concurrency
-@pytest.mark.skip(reason="ASST-10b: concurrency limit not implemented yet")
 class TestSemaphore:
-    def test_maksimal_tiga_panggilan_bersamaan(self):
-        """Four concurrent calls: at most three reach the provider at the same time."""
+    @pytest.mark.asyncio
+    async def test_maksimal_tiga_panggilan_bersamaan(self, tmp_path):
+        running, peak = 0, 0
+
+        async def handler(request):
+            nonlocal running, peak
+            running += 1
+            peak = max(peak, running)
+            await asyncio.sleep(0.02)
+            running -= 1
+            return ok_handler(request)
+
+        gate = make_gate(handler, tmp_path)
+        results = await asyncio.gather(*(ask(gate) for _ in range(5)))
+
+        assert peak == 3
+        assert all(results)
 
 
-# ASST-10b: restart
-@pytest.mark.skip(reason="ASST-10b: restart rules not implemented yet")
+LIMITED = [fake_model(limits={"rpd": 10})]  # the assistant share is 4
+
+
 class TestRestart:
-    def test_rpd_dibangun_ulang_dari_log_metering(self):
-        """On start, used RPD is the sum of metering lines from the same provider day."""
+    @staticmethod
+    def write_log(tmp_path, today: int, yesterday: int = 0) -> None:
+        empty_log(tmp_path)
+        line = {"provider": "cloudflare", "model": "@cf/uji/model-1", "feature": "assistant"}
+        stamps = [NOW] * today + [NOW - timedelta(days=1)] * yesterday
+        text = "".join(json.dumps({**line, "ts": stamp.isoformat()}) + "\n" for stamp in stamps)
+        (tmp_path / "llm" / "metering.jsonl").write_text(text, encoding="utf-8")
 
-    def test_restart_berulang_tidak_mengembalikan_kuota(self):
-        """Restarting several times on the same provider day keeps the same used count."""
+    @pytest.mark.asyncio
+    async def test_rpd_dibangun_ulang_dari_log_metering(self, tmp_path):
+        self.write_log(tmp_path, today=3, yesterday=5)
+        gate = make_gate(ok_handler, tmp_path, models=LIMITED)
 
-    def test_tanpa_log_mulai_dari_empat_puluh_persen(self):
-        """No metering log on start: 40% of the daily share is treated as already used."""
+        assert await replies(gate, 2, feature="assistant") == [True, False]
+
+    @pytest.mark.asyncio
+    async def test_restart_berulang_tidak_mengembalikan_kuota(self, tmp_path):
+        self.write_log(tmp_path, today=3)
+        make_gate(ok_handler, tmp_path, models=LIMITED)
+        gate = make_gate(ok_handler, tmp_path, models=LIMITED)
+
+        assert await replies(gate, 2, feature="assistant") == [True, False]
+
+    @pytest.mark.asyncio
+    async def test_tanpa_log_mulai_dari_empat_puluh_persen(self, tmp_path):
+        gate = make_gate(ok_handler, tmp_path, models=LIMITED)
+
+        assert await replies(gate, 4, feature="assistant") == [True, True, True, False]
