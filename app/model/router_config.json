@@ -1,6 +1,5 @@
 {
-  "variant": "hybrid",
-  "c": 10.0,
+  "variant_name": "R1c + penanda R0 (hibrida)",
   "t_clarify": 0.7,
   "policy": [
     "write_guard",
@@ -28,5 +27,8 @@
     "luar_dijawab": 0.0707,
     "tulis_lolos": 0
   },
-  "test_touched": false
+  "test_touched": false,
+  "sklearn_version": "1.9.1",
+  "artifact": "router.joblib",
+  "artifact_sha256": "057c57ca0df9c253db933ad4fc14a10a9672d2d802395eddfde68f21ff0e7a57"
 }

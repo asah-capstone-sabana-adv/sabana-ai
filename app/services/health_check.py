@@ -8,6 +8,7 @@ Keep these functions side-effect-free — they read state, never write it.
 import time
 
 from app.config import get_settings
+from app.intent.router import router_loaded
 from app.logger import logger
 from app.matching.ranker import ranker_loaded
 from app.schemas.health import HealthStatus
@@ -46,21 +47,21 @@ def check_config() -> HealthStatus:
 
 def check_model() -> HealthStatus:
     """
-    Check whether the ranker model is loaded in memory.
+    Check whether the ranker and the intent router are loaded in memory.
 
-    The ranker is loaded once at startup (`lifespan` in app/main.py). If loading fails,
+    Both are loaded once at startup (`lifespan` in app/main.py). If either fails to load,
     the service keeps running: this check reports DOWN, readiness returns 503, and
     /v1/extract-order returns 503 AI_UNAVAILABLE. The catalog is sent by the backend
-    in every request, so the model is the only dependency to check here.
+    in every request, so the models are the only dependency to check here.
 
-    `ranker_loaded()` only reads the load cache; it never triggers a load and does not
-    touch settings, so a broken config cannot make this check fail.
+    `ranker_loaded()` and `router_loaded()` only read the load caches; they never trigger a
+    load and do not touch settings, so a broken config cannot make this check fail.
 
     Returns:
-        "UP"   — ranker loaded successfully at startup
-        "DOWN" — ranker failed to load
+        "UP"   — ranker and router loaded successfully at startup
+        "DOWN" — one of them failed to load
     """
-    return HealthStatus.UP if ranker_loaded() else HealthStatus.DOWN
+    return HealthStatus.UP if ranker_loaded() and router_loaded() else HealthStatus.DOWN
 
 
 def aggregate_status(*statuses: HealthStatus) -> HealthStatus:

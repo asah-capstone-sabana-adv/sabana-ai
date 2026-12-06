@@ -4,6 +4,7 @@ from fastapi import FastAPI
 
 from app.config import get_settings
 from app.errors import register_error_handlers
+from app.intent.router import get_router
 from app.logger import logger
 from app.matching.ranker import get_ranker
 from app.routers import assistant, extract, health
@@ -26,6 +27,12 @@ async def lifespan(app:FastAPI):
     except Exception: # noqa: BLE001
         logger.opt(exception=True).critical("Gagal memuat ranker; layanan tetap jalan dengan readiness DOWN")
     
+    try:
+        router = get_router()
+        logger.info(f"Router loaded: {router.version}, t_clarify={router.t_clarify}")
+    except Exception: # noqa: BLE001
+        logger.opt(exception=True).critical("Gagal memuat router; layanan tetap jalan dengan readiness DOWN")
+
     yield
 
     # shutdown

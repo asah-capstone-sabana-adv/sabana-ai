@@ -14,12 +14,18 @@ the assistant asks back.
 
 Run:
     uv run python -m research.intent_classification.train_router           # train split only
-    uv run python -m research.intent_classification.train_router --lock    # also write app/model/router_config.json
+    uv run python -m research.intent_classification.train_router --lock    # also write app/model/router_config.json and router.joblib
+    uv run python -m research.intent_classification.train_router --lock --variant "R1c + penanda R0 (hibrida)"
     uv run python -m research.intent_classification.train_router --test    # test and typo sets, once; recorded in router_config.json
 """
 
 import argparse
+import hashlib
 import json
+import pickle
+
+import joblib
+import sklearn
 
 from app.intent.policy import decide, decide_r0
 from research.intent_classification.data import DATA, ROOT, load_rows, load_split
@@ -40,17 +46,20 @@ from research.intent_classification.evaluate import (
 )
 from research.intent_classification.models import R1C, VARIANTS
 
-CONFIG_PATH = ROOT / "app" / "model" / "router_config.json"
+MODEL_DIR = ROOT / "app" / "model"
+CONFIG_PATH = MODEL_DIR / "router_config.json"
+ARTIFACT_NAME = "router.joblib"
 
 
-def lock_config(path, m, n_rows):
-    """Writes the routing configuration with its out-of-fold metrics; the test set is untouched at this point."""
+def lock_config(path, m, n_rows, variant_name):
+    """Writes the routing configuration of `variant_name` with its out-of-fold metrics and returns
+    True; the test set is untouched at this point. Returns False when the metrics break a limit.
+    """
     if m["tolak_keliru"] > MAX_FALSE_REJECT or m["clarify"] > MAX_CLARIFY:
         print("\nAmbang melanggar batas penolakan keliru atau clarify; konfigurasi tidak disimpan.")
-        return
+        return False
     config = {
-        "variant": "hybrid",
-        "c": 10.0,
+        "variant_name": variant_name,
         "t_clarify": T_CLARIFY,
         "policy": ["write_guard", "off_scope_guard", "order_code_rule", "reject_out_of_scope", "clarify_below_threshold"],
         "folds": 5,
@@ -64,6 +73,26 @@ def lock_config(path, m, n_rows):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
     print(f"\nKonfigurasi tersimpan di {path}")
+    return True
+
+
+def save_model(variant_name, rows, model_dir=MODEL_DIR):
+    """Trains the variant on every training row, saves it as router.joblib, and adds the artifact
+    name, its SHA-256, and the scikit-learn version to the configuration.
+    """
+    model = VARIANTS[variant_name]().fit([r["question"] for r in rows], [r["label"]["intent"] for r in rows])
+    assert b"research" not in pickle.dumps(model), "pipeline references research code; move it to app/"
+    artifact = model_dir / ARTIFACT_NAME
+    joblib.dump(model, artifact)
+    config_path = model_dir / "router_config.json"
+    config = json.loads(config_path.read_text(encoding="utf-8"))
+    config.update(
+        sklearn_version=sklearn.__version__,
+        artifact=ARTIFACT_NAME,
+        artifact_sha256=hashlib.sha256(artifact.read_bytes()).hexdigest(),
+    )
+    config_path.write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
+    print(f"Model akhir tersimpan di {artifact} ({artifact.stat().st_size / 1024:.0f} KB)")
 
 
 def run_test():
@@ -72,6 +101,10 @@ def run_test():
     if config["test_touched"]:
         print("Data uji sudah dipakai (test_touched = true); tidak dijalankan lagi.")
         return
+    if "artifact_sha256" not in config:
+        print("Model akhir belum dikunci; jalankan --lock lebih dulu.")
+        return
+    winner = config["variant_name"]
     train = load_split("train")
     evaluated = []
     for title, rows in (("data uji", load_split("test")),
@@ -92,14 +125,15 @@ def run_test():
 
     for title, rows, results in evaluated:
         print_test_tables(title, rows, {name: policy_metrics(rows, o) for name, o in results.items()})
-        print_cases(rows, results[R1C], f"R1c pada {title}")
+        print_cases(rows, results[winner], f"{winner} pada {title}")
     print(f"\nHasil uji dicatat di {CONFIG_PATH}")
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--test", action="store_true", help="score the test and typo sets once and record the run")
-    parser.add_argument("--lock", action="store_true", help="write the routing configuration to app/model/router_config.json")
+    parser.add_argument("--lock", action="store_true", help="write the routing configuration and the final model to app/model/")
+    parser.add_argument("--variant", default=R1C, choices=list(VARIANTS), help="variant to lock (default R1c)")
     args = parser.parse_args()
 
     if args.test:
@@ -121,12 +155,11 @@ def main():
     for t in CHECK_THRESHOLDS:
         print_policy_row(R1C, t, evaluate(rows, probas[R1C], t))
 
-    outcomes = [decide(r["question"], p, T_CLARIFY) for r, p in zip(rows, probas[R1C])]
-    print_cases(rows, outcomes, f"R1c pada ambang {T_CLARIFY:.2f}")
+    outcomes = [decide(r["question"], p, T_CLARIFY) for r, p in zip(rows, probas[args.variant])]
+    print_cases(rows, outcomes, f"{args.variant} pada ambang {T_CLARIFY:.2f}")
 
-    if args.lock:
-        lock_config(CONFIG_PATH, policy_metrics(rows, outcomes), len(rows))
-
+    if args.lock and lock_config(CONFIG_PATH, policy_metrics(rows, outcomes), len(rows), args.variant):
+        save_model(args.variant, rows)
 
 
 if __name__ == "__main__":
