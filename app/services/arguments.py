@@ -396,9 +396,7 @@ def _greedy_split(
     found = []
     i = 0
     while i < len(words):
-        # top = len(words)
-        # if skip_whole and i == 0:
-        #     top = top - 1
+        
         for j in range(len(words) - (1 if skip_whole and i == 0 else 0), i, -1):
             segment = " ".join(words[i:j])
             if _is_auto(segment, catalog, matcher) and not _hides_second_item(words[i:j], catalog, matcher):
