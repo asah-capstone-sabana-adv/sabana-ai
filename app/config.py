@@ -21,6 +21,9 @@ class Settings(BaseSettings):
     llm_metering_path: Path = Field(default=Path("logs/llm_metering.jsonl"), validation_alias="LLM_METERING_PATH")
     # FS backend read by the assistant, e.g. https://<backend-fs>/api/v1; optional at startup.
     fs_base_url: str | None = Field(default=None, validation_alias="FS_BASE_URL")
+    # LLM phrasing of recap and order answers; off unless switched on, templates answer either way.
+    assistant_llm_enabled: bool = Field(default=False, validation_alias="ASSISTANT_LLM_ENABLED")
+    assistant_deadline_s: float = Field(default=9.0, gt=0, validation_alias="ASSISTANT_DEADLINE_S")
 
 @lru_cache
 def get_settings() -> Settings:

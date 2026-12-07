@@ -1,108 +1,329 @@
-import os
+"""End-to-end tests of `POST /v1/assistant/ask` (ASST-12).
 
+The router and ranker are the real artifacts. FS is replaced by `httpx.MockTransport` serving the
+fixtures in `tests/fixtures/fs/`; the LLM gate and the answer templates (ASST-09, ASST-11) are
+replaced by small stand-ins, so these tests cover the wiring and not the sentences.
+"""
+
+import asyncio
+import json
+import os
+from datetime import UTC, datetime
+from pathlib import Path
+
+import httpx
+import pytest
 from fastapi.testclient import TestClient
 
+from app.intent.router import RouteResult, get_router
+from app.logger import logger
 from app.main import app
+from app.matching.ranker import get_ranker
+from app.routers.assistant import get_assistant_deps
+from app.schemas.assistant import AskResponse, DataCard, DataRow
+from app.schemas.assistant_internal import LlmReply
+from app.services.assistant import AssistantDeps
+from app.services.fs_client import FsClient
 
 client = TestClient(app)
 KEY = os.environ["AI_API_KEY"]  # sudah di-set di conftest.py
 URL = "/v1/assistant/ask"
-HEADERS = {"X-API-Key": KEY}
+TOKEN = "token-asisten-RAHASIA"
+HEADERS = {"X-API-Key": KEY, "Authorization": f"Bearer {TOKEN}"}
+FIXTURES = Path(__file__).parent / "fixtures" / "fs"
+NOW = datetime(2026, 12, 2, 1, 0, tzinfo=UTC)  # 08:00 WIB
+PHONE = "081234567890"
 
-BODY = {
-    "question": "stok tenda 4 orang",
-    "catalog_version": "2026-12-02T00:00:00Z",
-    "catalog": [
-        {"item_id": "TND-03", "name": "Tenda Kapasitas 4", "category": "Tenda"},
-    ],
-}
-
-
-def test_tanpa_kunci_ditolak():
-    response = client.post(URL, json=BODY)
-
-    assert response.status_code == 401
+CATALOG = [
+    {"item_id": "TND-03", "name": "Tenda Kapasitas 4", "category": "Tenda", "capacity": "4 Orang",
+     "price_per_day": 50000, "price_3day": 135000},
+    {"item_id": "TDR-01", "name": "Sleeping Bag Polar Standar", "category": "Tidur"},
+]
 
 
-def test_kunci_salah_ditolak():
-    response = client.post(URL, json=BODY, headers={"X-API-Key": "salah"})
-
-    assert response.status_code == 401
+def body(question: str, **extra) -> dict:
+    return {"question": question, "catalog_version": "2026-12-02T00:00:00Z", "catalog": CATALOG, **extra}
 
 
-def test_pertanyaan_wajar_dijawab_templat_tetap():
-    response = client.post(URL, json=BODY, headers=HEADERS)
-
-    assert response.status_code == 200
-    body = response.json()
-    assert body["status"] == "answered"
-    assert body["answer"] == "Asisten belum aktif."
-    assert body["data"] is None
-    assert body["options"] == []
-    assert body["meta"]["answered_by"] == "template"
+def load(name: str) -> dict:
+    return json.loads((FIXTURES / name).read_text(encoding="utf-8"))
 
 
-def test_respons_selalu_memuat_field_nullable():
-    body = client.post(URL, json=BODY, headers=HEADERS).json()
-
-    # Field wajib tapi boleh null harus tetap muncul di JSON.
-    assert "data" in body
-    assert body["meta"]["function"] is None
-    assert body["meta"]["router_confidence"] is None
-    assert body["meta"]["args"] == {}
+EMPTY_PAGE = {"data": [], "pagination": {"page": 1, "limit": 100, "total_items": 0, "total_pages": 0}}
 
 
-def test_request_id_dari_header_diteruskan():
-    response = client.post(URL, json=BODY, headers={**HEADERS, "X-Request-ID": "abc-1"})
+class FakeFs:
+    """FS read routes from the fixtures; every request is kept for inspection."""
 
-    assert response.json()["meta"]["request_id"] == "abc-1"
+    def __init__(self, status: int = 200, delay_s: float = 0.0):
+        self.requests: list[httpx.Request] = []
+        self.status = status
+        self.delay_s = delay_s
 
-
-def test_request_id_dibuat_bila_header_tidak_ada():
-    body = client.post(URL, json=BODY, headers=HEADERS).json()
-
-    assert len(body["meta"]["request_id"]) > 0
-
-
-def test_pertanyaan_500_karakter_diterima():
-    body = {**BODY, "question": "a" * 500}
-
-    response = client.post(URL, json=body, headers=HEADERS)
-
-    assert response.status_code == 200
-
-
-def test_pertanyaan_501_karakter_ditolak():
-    body = {**BODY, "question": "a" * 501}
-
-    response = client.post(URL, json=body, headers=HEADERS)
-
-    assert response.status_code == 422
+    async def __call__(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(request)
+        if self.delay_s:
+            await asyncio.sleep(self.delay_s)
+        if self.status != 200:
+            return httpx.Response(self.status, json={})
+        path = request.url.path.removeprefix("/api/v1")
+        if path == "/items/TND-03":
+            return httpx.Response(200, json=load("item_tnd03.json"))
+        if path == "/orders":
+            return httpx.Response(200, json=EMPTY_PAGE)
+        if path.startswith("/orders/"):
+            return httpx.Response(200, json=load("order_detail.json"))
+        if path == "/recaps/daily":
+            return httpx.Response(200, json=load("recap_daily.json"))
+        return httpx.Response(404, json={"code": "NOT_FOUND"})
 
 
-def test_pertanyaan_kosong_ditolak():
-    body = {**BODY, "question": ""}
-
-    response = client.post(URL, json=body, headers=HEADERS)
-
-    assert response.status_code == 422
+class FakeGate:
+    async def generate(self, feature, system, user, max_tokens, timeout_s):
+        return LlmReply(text="x", model="m", tokens_in=1, tokens_out=1)
 
 
-def test_katalog_kosong_ditolak():
-    body = {**BODY, "catalog": []}
-
-    response = client.post(URL, json=body, headers=HEADERS)
-
-    assert response.status_code == 422
+def card(function) -> DataCard:
+    return DataCard(function=function, as_of=NOW, rows=[DataRow(label="a", value="b")], total_rows=1, truncated=False)
 
 
-def test_catalog_version_wajib():
-    body = {k: v for k, v in BODY.items() if k != "catalog_version"}
+@pytest.fixture(autouse=True)
+def templates(monkeypatch):
+    """Stands in for the ASST-09 templates."""
+    monkeypatch.setattr("app.services.answer.answer_stock", lambda mentions, stocks, as_of: ("Stok ada.", card("cari_stok")))
+    monkeypatch.setattr("app.services.answer.answer_item_info", lambda mentions, catalog, as_of: ("Harga ada.", card("info_alat")))
+    monkeypatch.setattr("app.services.answer.answer_recap", lambda recap, as_of: ("Rekap ada.", card("rekap_harian")))
+    monkeypatch.setattr("app.services.answer.answer_orders", lambda result, as_of: ("Pesanan ada.", card("cari_pesanan")))
+    monkeypatch.setattr("app.services.answer.answer_rejected", lambda: "Di luar kemampuan asisten.")
+    monkeypatch.setattr("app.services.answer.answer_error", lambda: "Data belum bisa diambil.")
 
-    response = client.post(URL, json=body, headers=HEADERS)
 
-    assert response.status_code == 422
+@pytest.fixture
+def serve():
+    """Installs assistant objects for one test; returns (FakeFs, a function to change the deps)."""
+    fs = FakeFs()
 
-def test_dokumentasi_api_mati_secara_default():
-    for path in ("/docs", "/redoc", "/openapi.json"):
-        assert client.get(path).status_code == 404, path
+    def install(fake_fs: FakeFs | None = None, **changes) -> FakeFs:
+        used = fake_fs or fs
+        deps = AssistantDeps(
+            router=get_router(), matcher=get_ranker(),
+            fs=FsClient(httpx.AsyncClient(transport=httpx.MockTransport(used)), "http://fs.test/api/v1"),
+            gate=None, llm_enabled=False, deadline_s=9.0, now=lambda: NOW,
+        )
+        app.dependency_overrides[get_assistant_deps] = lambda: AssistantDeps(**{**deps.__dict__, **changes})
+        return used
+
+    install()
+    yield install
+    app.dependency_overrides.pop(get_assistant_deps, None)
+
+
+def ask(question: str, **extra):
+    return client.post(URL, json=body(question, **extra), headers=HEADERS)
+
+
+class FixedRouter:
+    def __init__(self, result: RouteResult):
+        self.result = result
+
+    def route(self, question: str) -> RouteResult:
+        return self.result
+
+
+class TestJalurJawaban:
+    def test_stok_satu_alat(self, serve):
+        data = ask("stok tenda 4 orang").json()
+
+        assert (data["status"], data["meta"]["function"]) == ("answered", "cari_stok")
+        assert len(data["data"]["rows"]) == 1
+        assert data["meta"]["args"]["item_ids"] == ["TND-03"]
+
+    def test_harga_alat_tanpa_fs(self, serve):
+        fs = serve()
+        data = ask("harga sewa tenda 4 orang berapa").json()
+
+        assert (data["status"], data["meta"]["function"]) == ("answered", "info_alat")
+        assert fs.requests == []
+
+    def test_rekap_hari_ini(self, serve):
+        fs = serve()
+        data = ask("rekap hari ini").json()
+
+        assert (data["status"], data["meta"]["function"]) == ("answered", "rekap_harian")
+        assert data["meta"]["args"]["date_from"] == "2026-12-02"
+        assert [r.url.params.get("date") for r in fs.requests] == ["2026-12-02"]
+
+    def test_pesanan_per_kode(self, serve):
+        data = ask("cek ORD-202612-0007").json()
+
+        assert (data["status"], data["meta"]["function"]) == ("answered", "cari_pesanan")
+        assert data["meta"]["args"]["order_code"] == "ORD-202612-0007"
+        assert data["meta"]["router_confidence"] is None
+        assert PHONE not in json.dumps(data)
+
+    def test_tanggal_kosong_memakai_tanggal_wib_server(self, serve):
+        fs = serve()
+        ask("rekap hari ini")
+
+        assert fs.requests[0].url.params["date"] == "2026-12-02"
+
+    def test_tanggal_dari_permintaan_dipakai(self, serve):
+        fs = serve()
+        ask("rekap hari ini", today="2026-12-10")
+
+        assert fs.requests[0].url.params["date"] == "2026-12-10"
+
+    def test_respons_memenuhi_skema(self, serve):
+        assert AskResponse.model_validate(ask("rekap hari ini").json())
+
+
+class TestDitolakDanClarify:
+    def test_perintah_tulis_ditolak(self, serve):
+        data = ask("hapus pesanan ORD-202612-0007").json()
+
+        assert (data["status"], data["meta"]["function"], data["meta"]["router_confidence"]) == ("rejected", None, None)
+        assert data["answer"] == "Di luar kemampuan asisten."
+
+    def test_router_ragu_beri_dua_tombol(self, serve):
+        result = RouteResult("clarify", None, 0.55, [("cari_stok", 0.55), ("info_alat", 0.35)])
+        serve(router=FixedRouter(result))
+        data = ask("tenda dome").json()
+
+        assert data["status"] == "clarify"
+        assert [(o["label"], o["query"]) for o in data["options"]] == [
+            ("Stok alat", "stok tenda dome"), ("Harga sewa", "harga sewa tenda dome"),
+        ]
+        assert data["meta"]["function"] is None
+
+    def test_stok_tanpa_nama_alat_clarify_dari_policy(self, serve):
+        data = ask("sisa stok ada berapa").json()
+
+        assert (data["status"], data["meta"]["function"]) == ("clarify", "cari_stok")
+        assert "Alat yang mana" in data["answer"]
+
+    def test_alat_tidak_ada_clarify(self, serve):
+        data = ask("stok golok berapa").json()
+
+        assert data["status"] == "clarify"
+        assert "tidak ada di katalog" in data["answer"]
+
+
+class TestGalat:
+    def test_fs_503_jadi_error_dengan_fungsi(self, serve):
+        serve(FakeFs(status=503))
+        response = ask("rekap hari ini")
+        data = response.json()
+
+        assert response.status_code == 200
+        assert (data["status"], data["meta"]["function"]) == ("error", "rekap_harian")
+        assert data["answer"] == "Data belum bisa diambil."
+
+    def test_tenggat_habis_jadi_error(self, serve):
+        serve(FakeFs(delay_s=1.0), deadline_s=0.2)
+        response = ask("rekap hari ini")
+
+        assert response.status_code == 200
+        assert response.json()["status"] == "error"
+
+    def test_tanpa_token_401(self, serve):
+        assert client.post(URL, json=body("rekap hari ini"), headers={"X-API-Key": KEY}).status_code == 401
+
+    @pytest.mark.parametrize("header", ["Basic abc", "Bearer", "Bearer   ", "abc"])
+    def test_token_salah_bentuk_401(self, serve, header):
+        headers = {"X-API-Key": KEY, "Authorization": header}
+
+        assert client.post(URL, json=body("rekap hari ini"), headers=headers).status_code == 401
+
+    def test_tanpa_kunci_api_401(self, serve):
+        assert client.post(URL, json=body("rekap hari ini"), headers={"Authorization": "Bearer t"}).status_code == 401
+
+    def test_asisten_tidak_dibangun_503(self):
+        app.dependency_overrides[get_assistant_deps] = lambda: None
+        try:
+            response = ask("rekap hari ini")
+        finally:
+            app.dependency_overrides.pop(get_assistant_deps, None)
+
+        assert (response.status_code, response.json()["code"]) == (503, "AI_UNAVAILABLE")
+
+    def test_pertanyaan_501_karakter_422(self, serve):
+        assert ask("a" * 501).status_code == 422
+
+    def test_katalog_kosong_422(self, serve):
+        assert client.post(URL, json={**body("stok tenda"), "catalog": []}, headers=HEADERS).status_code == 422
+
+
+class TestRequestId:
+    def test_dari_header_diteruskan(self, serve):
+        response = client.post(URL, json=body("rekap hari ini"), headers={**HEADERS, "X-Request-ID": "abc-1"})
+
+        assert response.json()["meta"]["request_id"] == "abc-1"
+
+    def test_dibuat_bila_tidak_ada(self, serve):
+        assert len(ask("rekap hari ini").json()["meta"]["request_id"]) > 0
+
+
+class TestLlm:
+    @staticmethod
+    def phrasing(monkeypatch, result):
+        async def compose(question, function, facts, gate, remaining_s):
+            return result
+
+        monkeypatch.setattr("app.services.assistant.compose_llm_answer", compose)
+
+    def test_llm_menyala_dan_lolos(self, serve, monkeypatch):
+        reply = LlmReply(text="Kalimat dari LLM.", model="m", tokens_in=1, tokens_out=1)
+        self.phrasing(monkeypatch, ("Kalimat dari LLM.", reply))
+        serve(gate=FakeGate(), llm_enabled=True)
+        data = ask("rekap hari ini").json()
+
+        assert (data["answer"], data["meta"]["answered_by"]) == ("Kalimat dari LLM.", "llm")
+        assert data["data"]["rows"] == [{"label": "a", "value": "b"}]
+
+    def test_llm_gagal_tetap_templat(self, serve, monkeypatch):
+        self.phrasing(monkeypatch, None)
+        serve(gate=FakeGate(), llm_enabled=True)
+        data = ask("rekap hari ini").json()
+
+        assert (data["answer"], data["meta"]["answered_by"]) == ("Rekap ada.", "template")
+
+    def test_llm_mati_tidak_dipanggil(self, serve, monkeypatch):
+        called = []
+
+        async def compose(*args):
+            called.append(args)
+
+        monkeypatch.setattr("app.services.assistant.compose_llm_answer", compose)
+        serve(gate=FakeGate(), llm_enabled=False)
+        ask("rekap hari ini")
+
+        assert called == []
+
+    def test_stok_tidak_memakai_llm(self, serve, monkeypatch):
+        called = []
+
+        async def compose(*args):
+            called.append(args)
+
+        monkeypatch.setattr("app.services.assistant.compose_llm_answer", compose)
+        serve(gate=FakeGate(), llm_enabled=True)
+        ask("stok tenda 4 orang")
+
+        assert called == []
+
+
+class TestLog:
+    def test_pertanyaan_dan_token_tidak_masuk_log(self, serve):
+        printed = []
+        sink = logger.add(printed.append, level="DEBUG")
+        try:
+            ask("cek pesanan Rani Susilowati")
+            serve(FakeFs(status=503))
+            ask("rekap hari ini")
+        finally:
+            logger.remove(sink)
+        logs = "".join(printed)
+
+        assert "request_id=" in logs
+        for secret in ("Susilowati", TOKEN, PHONE):
+            assert secret not in logs

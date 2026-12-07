@@ -76,8 +76,9 @@ jobs:
             test "$got" = "$expected"
           }
           check 200 /v1/extract-order tests/smoke/extract_order.json -H "X-API-Key: $AI_API_KEY"
-          check 200 /v1/assistant/ask tests/smoke/assistant_ask.json -H "X-API-Key: $AI_API_KEY"
-          check 401 /v1/assistant/ask tests/smoke/assistant_ask.json
+          check 200 /v1/assistant/ask tests/smoke/assistant_ask.json -H "X-API-Key: $AI_API_KEY" -H "Authorization: Bearer smoke-token"
+          check 401 /v1/assistant/ask tests/smoke/assistant_ask.json -H "Authorization: Bearer smoke-token"
+          check 401 /v1/assistant/ask tests/smoke/assistant_ask.json -H "X-API-Key: $AI_API_KEY"
 
       - name: Image must not contain research code
         run: |

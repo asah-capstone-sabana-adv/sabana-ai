@@ -6,15 +6,62 @@ in the application lifespan and passed in as `AssistantDeps`, so tests can repla
 Business outcomes (rejected, clarify, error) are returned as statuses, not raised.
 """
 
-from collections.abc import Callable
+import asyncio
+import time
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
+from typing import Any
+from zoneinfo import ZoneInfo
 
-from app.intent.router import IntentRouter
-from app.schemas.assistant import AskRequest, AskResponse
-from app.schemas.assistant_internal import LlmGate
-from app.services.arguments import ItemMatcher
-from app.services.fs_client import FsClient
+from app.intent.router import IntentRouter, RouteResult
+from app.logger import logger
+from app.schemas.assistant import (
+    AnsweredBy,
+    AskMeta,
+    AskRequest,
+    AskResponse,
+    AssistantFunction,
+    AssistantStatus,
+    DataCard,
+    Option,
+)
+from app.schemas.assistant_internal import (
+    AssistantArgs,
+    LlmGate,
+    OrderSearchResult,
+    RecapResult,
+)
+from app.services import answer
+from app.services.answer_llm import compose_llm_answer
+from app.services.arguments import ItemMatcher, extract_args
+from app.services.fs_client import FsClient, FsError
+from app.services.policy import (
+    PolicyOutcome,
+    PolicyReason,
+    PolicyResult,
+    check_arguments,
+)
+
+WIB = ZoneInfo("Asia/Jakarta")
+MAX_QUERY_CHARS = 500
+ROUTER_CLARIFY_TEXT = "Maksudnya yang mana?"
+# Sentence per policy reason (K22); the router's own clarify uses ROUTER_CLARIFY_TEXT.
+CLARIFY_TEXT = {
+    PolicyReason.NO_ITEMS: "Alat yang mana? Sebutkan nama alatnya.",
+    PolicyReason.ITEM_UNCLEAR: "Maksudnya alat yang mana?",
+    PolicyReason.NO_ORDER_KEY: "Sebutkan kode pesanan, nama pelanggan, atau status pesanannya.",
+    PolicyReason.BAD_ORDER_CODE: "Format kode pesanan seperti ORD-202612-0007. Coba cek lagi.",
+    PolicyReason.DATE_RANGE_TOO_WIDE: "Rekap bisa per hari. Mau hari ini atau besok?",
+    PolicyReason.DATE_RANGE_MULTI_DAY: "Rekap bisa per hari. Mau hari ini atau besok?",
+}
+# Button per intent for a clarify decision of the router: (label, query template).
+CLARIFY_OPTION = {
+    "cari_stok": ("Stok alat", "stok {q}"),
+    "info_alat": ("Harga sewa", "harga sewa {q}"),
+    "rekap_harian": ("Rekap hari ini", "rekap hari ini"),
+    "cari_pesanan": ("Cari pesanan", "cek pesanan {q}"),
+}
 
 
 @dataclass(frozen=True)
@@ -28,6 +75,182 @@ class AssistantDeps:
     now: Callable[[], datetime]
 
 
+@dataclass(frozen=True)
+class Reply:
+    """A template answer and card, plus the result the LLM may rephrase (recap and orders only)."""
+
+    text: str
+    card: DataCard
+    facts: RecapResult | OrderSearchResult | None = None
+
+
 async def answer_question(body: AskRequest, token: str, request_id: str, deps: AssistantDeps) -> AskResponse:
     """One answer within deps.deadline_s; FS errors and timeouts become status "error"."""
-    raise NotImplementedError
+    try:
+        async with asyncio.timeout(deps.deadline_s):
+            return await _answer(body, token, request_id, deps)
+    except TimeoutError:
+        logger.warning(f"assistant deadline of {deps.deadline_s}s passed, request_id={request_id}")
+        return _response(AssistantStatus.ERROR, answer.answer_error(), request_id)
+
+
+async def _answer(body: AskRequest, token: str, request_id: str, deps: AssistantDeps) -> AskResponse:
+    started = time.monotonic()
+    as_of = deps.now()
+    today = body.today or as_of.astimezone(WIB).date()
+
+    route = deps.router.route(body.question)
+    if route.decision == "ditolak":
+        return _response(AssistantStatus.REJECTED, answer.answer_rejected(), request_id, confidence=route.confidence)
+    if route.decision == "clarify":
+        options = router_options(route, body.question)
+        return _response(
+            AssistantStatus.CLARIFY, ROUTER_CLARIFY_TEXT, request_id, options=options, confidence=route.confidence
+        )
+
+    function = route.intent
+    args = extract_args(body.question, function, body.catalog, today, deps.matcher)
+    checked = check_arguments(function, args, today, {item.item_id: item.name for item in body.catalog})
+    shared = {"function": function, "args": summarize_args(checked.args), "confidence": route.confidence}
+    if checked.outcome == PolicyOutcome.REJECT:
+        return _response(AssistantStatus.REJECTED, answer.answer_rejected(), request_id, **shared)
+    if checked.outcome == PolicyOutcome.CLARIFY:
+        return _response(
+            AssistantStatus.CLARIFY, clarify_text(checked), request_id, options=checked.options, **shared
+        )
+
+    try:
+        reply = await REPLY[function](checked, body, token, deps, today, as_of)
+    except FsError as error:
+        logger.warning(f"FS read failed: kind={error.kind}, status={error.status_code}, request_id={request_id}")
+        return _response(AssistantStatus.ERROR, answer.answer_error(), request_id, **shared)
+
+    text, answered_by = reply.text, AnsweredBy.TEMPLATE
+    if reply.facts is not None and deps.llm_enabled and deps.gate is not None:
+        remaining = deps.deadline_s - (time.monotonic() - started)
+        phrased = await compose_llm_answer(body.question, function, reply.facts, deps.gate, remaining)
+        if phrased is not None:
+            text, answered_by = phrased[0], AnsweredBy.LLM
+    return _response(
+        AssistantStatus.ANSWERED, text, request_id, data=reply.card, answered_by=answered_by, **shared
+    )
+
+
+def _response(
+    status: AssistantStatus,
+    text: str,
+    request_id: str,
+    *,
+    function: AssistantFunction | None = None,
+    args: dict[str, Any] | None = None,
+    data: DataCard | None = None,
+    options: list[Option] | None = None,
+    answered_by: AnsweredBy = AnsweredBy.TEMPLATE,
+    confidence: float | None = None,
+) -> AskResponse:
+    meta = AskMeta(
+        request_id=request_id, function=function, args=args or {}, answered_by=answered_by,
+        router_confidence=confidence,
+    )
+    return AskResponse(status=status, answer=text, data=data, options=options or [], meta=meta)
+
+
+def clarify_text(checked: PolicyResult) -> str:
+    """The sentence asking back for a policy reason; an unknown item is named as typed."""
+    if checked.reason == PolicyReason.ITEM_NOT_FOUND:
+        missing = next((m.raw_name for m in checked.args.items if not m.item_ids), "Alat itu")
+        sentence = f"{missing.capitalize()} tidak ada di katalog."
+        return f"{sentence} Mau cek yang lain saja?" if checked.options else sentence
+    return CLARIFY_TEXT[checked.reason]
+
+
+def with_unchecked(text: str, unchecked: list[str]) -> str:
+    """`text`, plus a sentence naming the items that were not checked because of the five-item limit."""
+    if not unchecked:
+        return text
+    return f"{text} {', '.join(unchecked).capitalize()} belum dicek, tanyakan terpisah."
+
+
+def summarize_args(args: AssistantArgs) -> dict[str, Any]:
+    """The filled arguments for `meta.args`: item_ids (all ids of all mentions, flat), date_from,
+    date_to (ISO text), order_code, order_status (its value), and customer_name. Empty ones are left out.
+    """
+    item_ids = [item_id for mention in args.items for item_id in mention.item_ids]
+    args_dict: dict[str, Any] = {}
+    if item_ids:
+        args_dict["item_ids"] = item_ids
+    if args.date_from:
+        args_dict["date_from"] = args.date_from.isoformat()
+    if args.date_to:
+        args_dict["date_to"] = args.date_to.isoformat()
+    if args.order_code:
+        args_dict["order_code"] = args.order_code
+    if args.order_status:
+        args_dict["order_status"] = args.order_status.value
+    if args.customer_name:
+        args_dict["customer_name"] = args.customer_name
+    return args_dict
+
+
+def router_options(route: RouteResult, question: str) -> list[Option]:
+    """One button per intent of `route.top_intents` (at most two), taken from CLARIFY_OPTION. The
+    query puts the question in `{q}` and is cut to MAX_QUERY_CHARS.
+    """
+    options: list[Option] = []
+    for intent, _ in route.top_intents[:2]:
+        if intent not in CLARIFY_OPTION:
+            continue
+        label, template = CLARIFY_OPTION[intent]
+        query = template.format(q=question)[:MAX_QUERY_CHARS]
+        options.append(Option(label=label, query=query))
+    return options
+
+
+async def reply_stock(
+    checked: PolicyResult, body: AskRequest, token: str, deps: AssistantDeps, today: date, as_of: datetime
+) -> Reply:
+    """Stock of every item id in `checked.args.items`, phrased by the template, with `with_unchecked`."""
+    item_ids = [item_id for mention in checked.args.items for item_id in mention.item_ids]
+    stock = await deps.fs.get_stock(item_ids, token=token)
+    text, card = answer.answer_stock(checked.args.items, stock, as_of=as_of)
+    text = with_unchecked(text, checked.unchecked_items)
+    return Reply(text=text, card=card)
+
+async def reply_info(
+    checked: PolicyResult, body: AskRequest, token: str, deps: AssistantDeps, today: date, as_of: datetime
+) -> Reply:
+    """Price and capacity from the request catalog, without calling FS; also uses `with_unchecked`."""
+    dict_catalog = {item.item_id: item for item in body.catalog}
+    text, card = answer.answer_item_info(mentions=checked.args.items, catalog=dict_catalog, as_of=as_of)
+    text = with_unchecked(text, checked.unchecked_items)
+    return Reply(text=text, card=card)
+
+
+async def reply_recap(
+    checked: PolicyResult, body: AskRequest, token: str, deps: AssistantDeps, today: date, as_of: datetime
+) -> Reply:
+    """The recap of `checked.args.date_from`; the result goes into `Reply.facts` for the LLM."""
+    recap = await deps.fs.get_recap(checked.args.date_from, token=token, today=today)
+    text, card = answer.answer_recap(recap, as_of=as_of)
+    return Reply(text=text, card=card, facts=recap)
+
+async def reply_orders(
+    checked: PolicyResult, body: AskRequest, token: str, deps: AssistantDeps, today: date, as_of: datetime
+) -> Reply:
+    """One order by code, otherwise a search by status and customer name; the result goes into `Reply.facts`."""
+    if checked.args.order_code:
+        result = await deps.fs.get_order(checked.args.order_code, token=token, today=today)
+    else:
+        result = await deps.fs.search_orders(
+            token=token, today=today, status=checked.args.order_status, customer_name=checked.args.customer_name
+        )
+    text, card = answer.answer_orders(result, as_of=as_of)
+    return Reply(text=text, card=card, facts=result)
+
+
+REPLY: dict[AssistantFunction, Callable[..., Awaitable[Reply]]] = {
+    AssistantFunction.CARI_STOK: reply_stock,
+    AssistantFunction.INFO_ALAT: reply_info,
+    AssistantFunction.REKAP_HARIAN: reply_recap,
+    AssistantFunction.CARI_PESANAN: reply_orders,
+}

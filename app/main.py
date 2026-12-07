@@ -1,13 +1,18 @@
 from contextlib import asynccontextmanager
 
+import httpx
 from fastapi import FastAPI
 
 from app.config import get_settings
 from app.errors import register_error_handlers
 from app.intent.router import get_router
+from app.llm.gate import build_gate
+from app.llm.metering import utcnow
 from app.logger import logger
 from app.matching.ranker import get_ranker
 from app.routers import assistant, extract, health
+from app.services.assistant import AssistantDeps
+from app.services.fs_client import FsClient
 
 
 @asynccontextmanager
@@ -33,9 +38,26 @@ async def lifespan(app:FastAPI):
     except Exception: # noqa: BLE001
         logger.opt(exception=True).critical("Gagal memuat router; layanan tetap jalan dengan readiness DOWN")
 
+    http = httpx.AsyncClient()
+    try:
+        if not settings.fs_base_url:
+            logger.warning("FS_BASE_URL is not set; stock, recap, and order questions will answer with an error")
+        app.state.assistant = AssistantDeps(
+            router=get_router(),
+            matcher=ranker,
+            fs=FsClient(http, settings.fs_base_url or "http://fs-not-configured.invalid"),
+            gate=build_gate(settings, http) if settings.assistant_llm_enabled else None,
+            llm_enabled=settings.assistant_llm_enabled,
+            deadline_s=settings.assistant_deadline_s,
+            now=utcnow,
+        )
+    except Exception:  # noqa: BLE001
+        logger.opt(exception=True).critical("Asisten tidak dibangun; endpoint menjawab 503")
+
     yield
 
     # shutdown
+    await http.aclose()
     logger.info("Application is shutting down...")
 
 settings = get_settings()
