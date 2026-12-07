@@ -8,7 +8,7 @@ on:
     branches: ['**']
   pull_request:
     types: [opened, synchronize, reopened, labeled, ready_for_review]
-    branches: [main]
+    branches: [main, feat/assistant-mvp]
 
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
@@ -97,7 +97,7 @@ jobs:
     # Hanya PR non-draf dari repo yang sama dengan label `automerge`; PR dari fork tidak digabung otomatis.
     if: >
       github.event_name == 'pull_request' &&
-      github.event.pull_request.base.ref == 'main' &&
+      contains(fromJSON('["main", "feat/assistant-mvp"]'), github.event.pull_request.base.ref) && 
       github.event.pull_request.draft == false &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       contains(github.event.pull_request.labels.*.name, 'automerge')
