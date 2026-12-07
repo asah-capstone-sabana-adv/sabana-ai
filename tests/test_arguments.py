@@ -84,6 +84,7 @@ class TestStatus:
             ("pesanan Bayu yg masih disiapin", OrderStatus.DISIAPKAN),
             ("orderan yg statusnya disiapkan", OrderStatus.DISIAPKAN),
             ("pesanan Rani udah siap?", OrderStatus.DISIAPKAN),
+            ("Cari pesanan status diambil & jaminannya", OrderStatus.DIAMBIL),
             ("ORD-202612-007 udah diambil belum", OrderStatus.DIAMBIL),
             ("Citra sudah ambil alatnya belum", OrderStatus.DIAMBIL),
             ("Wulandari udah ngambil alat blm", OrderStatus.DIAMBIL),
@@ -104,6 +105,7 @@ class TestStatus:
     )
     def test_kata_status(self, question, status):
         assert extract_order_status(question) == status
+
 
     @pytest.mark.parametrize(
         "question",

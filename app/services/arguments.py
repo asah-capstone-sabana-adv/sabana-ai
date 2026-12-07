@@ -5,6 +5,10 @@ One pure extractor per slot (items, dates, order code, order status, customer na
 and leaves the rest empty; whether the arguments are enough is decided by the argument policy
 (`app/services/policy.py`). Item names are matched with any object that has `rank` and
 `decide` (the Model B ranker in production, a fake in tests).
+
+Status asked about, from the earliest status word. None when the question asks for a time
+    ("kapan ..."), or is about collateral ("jaminan", "ktp", "sim") without naming a status
+    after the word "status".
 """
 
 import re
@@ -109,8 +113,12 @@ def extract_order_status(question: str) -> OrderStatus | None:
     (OrderStatus.DIKEMBALIKAN, r"(?:udah|sudah) balik(?:in)?|dikembalikan|dikembaliin|balikin|(?:udah|sudah) kembali"),
     (OrderStatus.BATAL, r"batal|dibatalin|cancel|dicancel|gak jadi"),
 ]
-    extracted = re.search(r"\b(?:kapan|(?:tgl|tanggal|jam) (?:brp|berapa)|jaminan\w*|ktp|ktm|sim|kartu pelajar)\b", question, flags=re.IGNORECASE)
-    if extracted:
+    if re.search(r"\b(?:kapan|(?:tgl|tanggal|jam) (?:brp|berapa))\b", question, flags=re.IGNORECASE):
+        return None
+    about_collateral = re.search(r"\b(?:jaminan\w*|ktp|ktm|sim|kartu pelajar)\b", question, flags=re.IGNORECASE)
+    any_status = "|".join(words for _, words in STATUS_WORDS)
+    asks_status = re.search(rf"\bstatus(?:nya)? (?:{any_status})\b", question, flags=re.IGNORECASE)
+    if about_collateral and not asks_status:
         return None
     hits = []
     for status, words in STATUS_WORDS:
