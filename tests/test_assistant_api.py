@@ -1,8 +1,8 @@
 """End-to-end tests of `POST /v1/assistant/ask` (ASST-12).
 
-The router and ranker are the real artifacts. FS is replaced by `httpx.MockTransport` serving the
-fixtures in `tests/fixtures/fs/`; the LLM gate and the answer templates (ASST-09, ASST-11) are
-replaced by small stand-ins, so these tests cover the wiring and not the sentences.
+The router, ranker, and answer templates are the real ones. FS is replaced by
+`httpx.MockTransport` serving the fixtures in `tests/fixtures/fs/`, and the LLM gate and the LLM
+answer (ASST-11) by small stand-ins.
 """
 
 import asyncio
@@ -20,8 +20,9 @@ from app.logger import logger
 from app.main import app
 from app.matching.ranker import get_ranker
 from app.routers.assistant import get_assistant_deps
-from app.schemas.assistant import AskResponse, DataCard, DataRow
+from app.schemas.assistant import AskResponse
 from app.schemas.assistant_internal import LlmReply
+from app.services import answer
 from app.services.assistant import AssistantDeps
 from app.services.fs_client import FsClient
 
@@ -83,21 +84,6 @@ class FakeGate:
         return LlmReply(text="x", model="m", tokens_in=1, tokens_out=1)
 
 
-def card(function) -> DataCard:
-    return DataCard(function=function, as_of=NOW, rows=[DataRow(label="a", value="b")], total_rows=1, truncated=False)
-
-
-@pytest.fixture(autouse=True)
-def templates(monkeypatch):
-    """Stands in for the ASST-09 templates."""
-    monkeypatch.setattr("app.services.answer.answer_stock", lambda mentions, stocks, as_of: ("Stok ada.", card("cari_stok")))
-    monkeypatch.setattr("app.services.answer.answer_item_info", lambda mentions, catalog, as_of: ("Harga ada.", card("info_alat")))
-    monkeypatch.setattr("app.services.answer.answer_recap", lambda recap, as_of: ("Rekap ada.", card("rekap_harian")))
-    monkeypatch.setattr("app.services.answer.answer_orders", lambda result, as_of: ("Pesanan ada.", card("cari_pesanan")))
-    monkeypatch.setattr("app.services.answer.answer_rejected", lambda: "Di luar kemampuan asisten.")
-    monkeypatch.setattr("app.services.answer.answer_error", lambda: "Data belum bisa diambil.")
-
-
 @pytest.fixture
 def serve():
     """Installs assistant objects for one test; returns (FakeFs, a function to change the deps)."""
@@ -136,6 +122,7 @@ class TestJalurJawaban:
 
         assert (data["status"], data["meta"]["function"]) == ("answered", "cari_stok")
         assert len(data["data"]["rows"]) == 1
+        assert "unit ready" in data["answer"]
         assert data["meta"]["args"]["item_ids"] == ["TND-03"]
 
     def test_harga_alat_tanpa_fs(self, serve):
@@ -143,6 +130,7 @@ class TestJalurJawaban:
         data = ask("harga sewa tenda 4 orang berapa").json()
 
         assert (data["status"], data["meta"]["function"]) == ("answered", "info_alat")
+        assert "Rp50.000 per hari" in data["answer"]
         assert fs.requests == []
 
     def test_rekap_hari_ini(self, serve):
@@ -150,6 +138,7 @@ class TestJalurJawaban:
         data = ask("rekap hari ini").json()
 
         assert (data["status"], data["meta"]["function"]) == ("answered", "rekap_harian")
+        assert data["answer"].startswith("Rekap hari ini:")
         assert data["meta"]["args"]["date_from"] == "2026-12-02"
         assert [r.url.params.get("date") for r in fs.requests] == ["2026-12-02"]
 
@@ -159,7 +148,9 @@ class TestJalurJawaban:
         assert (data["status"], data["meta"]["function"]) == ("answered", "cari_pesanan")
         assert data["meta"]["args"]["order_code"] == "ORD-202612-0007"
         assert data["meta"]["router_confidence"] is None
-        assert PHONE not in json.dumps(data)
+        assert "ORD-202612-0007 atas nama Zulaikha P." in data["answer"]
+        for secret in (PHONE, "Pratiwi"):
+            assert secret not in json.dumps(data)
 
     def test_tanggal_kosong_memakai_tanggal_wib_server(self, serve):
         fs = serve()
@@ -182,7 +173,12 @@ class TestDitolakDanClarify:
         data = ask("hapus pesanan ORD-202612-0007").json()
 
         assert (data["status"], data["meta"]["function"], data["meta"]["router_confidence"]) == ("rejected", None, None)
-        assert data["answer"] == "Di luar kemampuan asisten."
+        assert data["answer"] == answer.answer_rejected(write_command=True)
+
+    def test_di_luar_fungsi_ditolak(self, serve):
+        data = ask("alamat pelanggan Rani dimana").json()
+
+        assert (data["status"], data["answer"]) == ("rejected", answer.answer_rejected())
 
     def test_router_ragu_beri_dua_tombol(self, serve):
         result = RouteResult("clarify", None, 0.55, [("cari_stok", 0.55), ("info_alat", 0.35)])
@@ -190,6 +186,7 @@ class TestDitolakDanClarify:
         data = ask("tenda dome").json()
 
         assert data["status"] == "clarify"
+        assert "pilih salah satu" in data["answer"]
         assert [(o["label"], o["query"]) for o in data["options"]] == [
             ("Stok alat", "stok tenda dome"), ("Harga sewa", "harga sewa tenda dome"),
         ]
@@ -199,7 +196,7 @@ class TestDitolakDanClarify:
         data = ask("sisa stok ada berapa").json()
 
         assert (data["status"], data["meta"]["function"]) == ("clarify", "cari_stok")
-        assert "Alat yang mana" in data["answer"]
+        assert data["answer"] == "Alat apa yang ingin dicek?"
 
     def test_alat_tidak_ada_clarify(self, serve):
         data = ask("stok golok berapa").json()
@@ -216,7 +213,7 @@ class TestGalat:
 
         assert response.status_code == 200
         assert (data["status"], data["meta"]["function"]) == ("error", "rekap_harian")
-        assert data["answer"] == "Data belum bisa diambil."
+        assert data["answer"] == answer.answer_error()
 
     def test_tenggat_habis_jadi_error(self, serve):
         serve(FakeFs(delay_s=1.0), deadline_s=0.2)
@@ -278,14 +275,15 @@ class TestLlm:
         data = ask("rekap hari ini").json()
 
         assert (data["answer"], data["meta"]["answered_by"]) == ("Kalimat dari LLM.", "llm")
-        assert data["data"]["rows"] == [{"label": "a", "value": "b"}]
+        assert data["data"]["function"] == "rekap_harian"
 
     def test_llm_gagal_tetap_templat(self, serve, monkeypatch):
         self.phrasing(monkeypatch, None)
         serve(gate=FakeGate(), llm_enabled=True)
         data = ask("rekap hari ini").json()
 
-        assert (data["answer"], data["meta"]["answered_by"]) == ("Rekap ada.", "template")
+        assert data["answer"].startswith("Rekap hari ini:")
+        assert data["meta"]["answered_by"] == "template"
 
     def test_llm_mati_tidak_dipanggil(self, serve, monkeypatch):
         called = []

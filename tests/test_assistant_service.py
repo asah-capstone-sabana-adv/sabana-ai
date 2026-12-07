@@ -92,9 +92,11 @@ class TestKalimat:
         )
 
     @pytest.mark.parametrize(("reason", "expected"), [
-        (PolicyReason.NO_ITEMS, "Alat yang mana?"),
+        (PolicyReason.NO_ITEMS, "Alat apa yang ingin dicek?"),
         (PolicyReason.NO_ORDER_KEY, "Sebutkan kode pesanan"),
-        (PolicyReason.BAD_ORDER_CODE, "ORD-202612-0007"),
+        (PolicyReason.BAD_ORDER_CODE, "Format kode pesanan belum sesuai"),
+        (PolicyReason.ITEM_UNCLEAR, "Nama alatnya belum jelas"),
+        (PolicyReason.DATE_RANGE_TOO_WIDE, "Periodenya belum jelas"),
         (PolicyReason.DATE_RANGE_MULTI_DAY, "hari ini atau besok"),
     ])
     def test_clarify_menurut_alasan(self, reason, expected):

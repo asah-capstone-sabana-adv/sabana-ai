@@ -14,6 +14,7 @@ from datetime import date, datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from app.intent.features import WRITE
 from app.intent.router import IntentRouter, RouteResult
 from app.logger import logger
 from app.schemas.assistant import (
@@ -33,6 +34,7 @@ from app.schemas.assistant_internal import (
     RecapResult,
 )
 from app.services import answer
+from app.services.answer import ClarifyReason
 from app.services.answer_llm import compose_llm_answer
 from app.services.arguments import ItemMatcher, extract_args
 from app.services.fs_client import FsClient, FsError
@@ -45,14 +47,17 @@ from app.services.policy import (
 
 WIB = ZoneInfo("Asia/Jakarta")
 MAX_QUERY_CHARS = 500
-ROUTER_CLARIFY_TEXT = "Maksudnya yang mana?"
-# Sentence per policy reason (K22); the router's own clarify uses ROUTER_CLARIFY_TEXT.
-CLARIFY_TEXT = {
-    PolicyReason.NO_ITEMS: "Alat yang mana? Sebutkan nama alatnya.",
-    PolicyReason.ITEM_UNCLEAR: "Maksudnya alat yang mana?",
+# Policy reasons asked back with a sentence of the answer templates (ASST-09).
+CLARIFY_REASON = {
+    PolicyReason.NO_ITEMS: ClarifyReason.ALAT_KOSONG,
+    PolicyReason.ITEM_UNCLEAR: ClarifyReason.ALAT_SANGAT_RAGU,
+    PolicyReason.BAD_ORDER_CODE: ClarifyReason.KODE_PESANAN_SALAH,
+    PolicyReason.DATE_RANGE_TOO_WIDE: ClarifyReason.TANGGAL_TIDAK_JELAS,
+}
+# Reasons the templates have no sentence for. ITEM_NOT_FOUND is worded in `clarify_text`,
+# because its button asks again for the other items rather than offering similar ones.
+OWN_CLARIFY_TEXT = {
     PolicyReason.NO_ORDER_KEY: "Sebutkan kode pesanan, nama pelanggan, atau status pesanannya.",
-    PolicyReason.BAD_ORDER_CODE: "Format kode pesanan seperti ORD-202612-0007. Coba cek lagi.",
-    PolicyReason.DATE_RANGE_TOO_WIDE: "Rekap bisa per hari. Mau hari ini atau besok?",
     PolicyReason.DATE_RANGE_MULTI_DAY: "Rekap bisa per hari. Mau hari ini atau besok?",
 }
 # Button per intent for a clarify decision of the router: (label, query template).
@@ -101,12 +106,12 @@ async def _answer(body: AskRequest, token: str, request_id: str, deps: Assistant
 
     route = deps.router.route(body.question)
     if route.decision == "ditolak":
-        return _response(AssistantStatus.REJECTED, answer.answer_rejected(), request_id, confidence=route.confidence)
+        text = answer.answer_rejected(write_command=bool(WRITE.search(body.question)))
+        return _response(AssistantStatus.REJECTED, text, request_id, confidence=route.confidence)
     if route.decision == "clarify":
         options = router_options(route, body.question)
-        return _response(
-            AssistantStatus.CLARIFY, ROUTER_CLARIFY_TEXT, request_id, options=options, confidence=route.confidence
-        )
+        text = answer.answer_clarify(ClarifyReason.FUNGSI_RAGU, options)
+        return _response(AssistantStatus.CLARIFY, text, request_id, options=options, confidence=route.confidence)
 
     function = route.intent
     args = extract_args(body.question, function, body.catalog, today, deps.matcher)
@@ -161,7 +166,9 @@ def clarify_text(checked: PolicyResult) -> str:
         missing = next((m.raw_name for m in checked.args.items if not m.item_ids), "Alat itu")
         sentence = f"{missing.capitalize()} tidak ada di katalog."
         return f"{sentence} Mau cek yang lain saja?" if checked.options else sentence
-    return CLARIFY_TEXT[checked.reason]
+    if checked.reason in CLARIFY_REASON:
+        return answer.answer_clarify(CLARIFY_REASON[checked.reason], checked.options)
+    return OWN_CLARIFY_TEXT[checked.reason]
 
 
 def with_unchecked(text: str, unchecked: list[str]) -> str:
