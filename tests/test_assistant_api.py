@@ -188,7 +188,7 @@ class TestDitolakDanClarify:
         assert data["status"] == "clarify"
         assert "pilih salah satu" in data["answer"]
         assert [(o["label"], o["query"]) for o in data["options"]] == [
-            ("Stok alat", "stok tenda dome"), ("Harga sewa", "harga sewa tenda dome"),
+            ("Stok alat", "stok tenda dome ada berapa"), ("Harga sewa", "harga sewa tenda dome berapa"),
         ]
         assert data["meta"]["function"] is None
 

@@ -61,8 +61,8 @@ class TestRouterOptions:
         options = router_options(route(("cari_stok", 0.5), ("info_alat", 0.4), ("rekap_harian", 0.1)), "tenda dome")
 
         assert [(o.label, o.query) for o in options] == [
-            ("Stok alat", "stok tenda dome"),
-            ("Harga sewa", "harga sewa tenda dome"),
+            ("Stok alat", "stok tenda dome ada berapa"),
+            ("Harga sewa", "harga sewa tenda dome berapa"),
         ]
 
     def test_rekap_tanpa_pertanyaan_asli(self):
@@ -72,6 +72,17 @@ class TestRouterOptions:
             ("Rekap hari ini", "rekap hari ini"),
             ("Cari pesanan", "cek pesanan yg telat"),
         ]
+
+    @pytest.mark.parametrize("question", ["stok golok", "Cek harga golok", "golok"])
+    def test_kata_pembuka_tidak_dobel(self, question):
+        options = router_options(route(("cari_stok", 0.5), ("info_alat", 0.4)), question)
+
+        assert [o.query for o in options] == ["stok golok ada berapa", "harga sewa golok berapa"]
+
+    def test_pesanan_tanpa_dobel(self):
+        options = router_options(route(("cari_pesanan", 0.5)), "pesanan Budi")
+
+        assert options[0].query == "cek pesanan Budi"
 
     def test_query_dipotong_sampai_batas(self):
         options = router_options(route(("cari_stok", 0.5), ("info_alat", 0.4)), "a" * 500)

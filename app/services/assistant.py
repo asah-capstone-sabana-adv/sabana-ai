@@ -7,6 +7,7 @@ Business outcomes (rejected, clarify, error) are returned as statuses, not raise
 """
 
 import asyncio
+import re
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -63,11 +64,12 @@ OWN_CLARIFY_TEXT = {
 }
 # Button per intent for a clarify decision of the router: (label, query template).
 CLARIFY_OPTION = {
-    "cari_stok": ("Stok alat", "stok {q}"),
-    "info_alat": ("Harga sewa", "harga sewa {q}"),
+    "cari_stok": ("Stok alat", "stok {q} ada berapa"),
+    "info_alat": ("Harga sewa", "harga sewa {q} berapa"),
     "rekap_harian": ("Rekap hari ini", "rekap hari ini"),
     "cari_pesanan": ("Cari pesanan", "cek pesanan {q}"),
 }
+LEADING_WORDS = re.compile(r"^(?:(?:cek|stok|stock|harga|sewa|pesanan)\b\s*)+", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -228,6 +230,10 @@ def router_options(route: RouteResult, question: str) -> list[Option]:
     query puts the question in `{q}` and is cut to MAX_QUERY_CHARS.
     """
     options: list[Option] = []
+    subject = LEADING_WORDS.sub("", question).strip()
+    if not subject:
+        subject = "alat itu"
+    question = subject[:MAX_QUERY_CHARS]
     for intent, _ in route.top_intents[:2]:
         if intent not in CLARIFY_OPTION:
             continue
