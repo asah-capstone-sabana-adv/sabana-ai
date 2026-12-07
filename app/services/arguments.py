@@ -401,13 +401,29 @@ def _greedy_split(
         #     top = top - 1
         for j in range(len(words) - (1 if skip_whole and i == 0 else 0), i, -1):
             segment = " ".join(words[i:j])
-            if _is_auto(segment, catalog, matcher):
+            if _is_auto(segment, catalog, matcher) and not _hides_second_item(words[i:j], catalog, matcher):
                 found.append(segment)
                 i = j
                 break
         else:
             i += 1
     return found
+
+def _hides_second_item(words: list[str], catalog: list[dict], matcher: ItemMatcher) -> bool:
+    """True when the span can be cut into two sure items of different categories,
+    one of which is what the whole span matched.
+    """
+    category_of = {item["item_id"]: item["category"] for item in catalog}
+    whole_id = _rank(" ".join(words), catalog, matcher)[0][0]
+    for i in range(1, len(words)):
+        first = " ".join(words[:i])
+        second = " ".join(words[i:])
+        if _is_auto(first, catalog, matcher) and _is_auto(second, catalog, matcher):
+            first_id = _rank(first, catalog, matcher)[0][0]
+            second_id = _rank(second, catalog, matcher)[0][0]
+            if category_of[first_id] != category_of[second_id] and whole_id in (first_id, second_id):
+                return True
+    return False
 
 
 def _match_segment(segment: str, catalog: list[dict], matcher: ItemMatcher) -> ItemMatch:

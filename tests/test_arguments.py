@@ -317,18 +317,58 @@ class TestPotongRakus:
 
     def test_lewati_frasa_utuh(self):
         matcher = FakeMatcher({
-            "flysheet 3x3 hammock": [("FLY-01", 0.99)],
-            "flysheet 3x3": [("FLY-01", 0.96)],
-            "hammock": [("HMK-01", 0.98)],
+            "tenda dome flysheet": [("TND-01", 0.99)],
+            "tenda dome": [("TND-01", 0.96)],
+            "flysheet": [("FLY-01", 0.98)],
         })
-        words = ["flysheet", "3x3", "hammock"]
+        words = ["tenda", "dome", "flysheet"]
 
-        assert _greedy_split(words, CATALOG, matcher) == ["flysheet 3x3 hammock"]
-        assert _greedy_split(words, CATALOG, matcher, skip_whole=True) == ["flysheet 3x3", "hammock"]
+        assert _greedy_split(words, CATALOG, matcher) == ["tenda dome flysheet"]
+        assert _greedy_split(words, CATALOG, matcher, skip_whole=True) == ["tenda dome", "flysheet"]
 
     def test_angka_saja_bukan_alat(self):
         matcher = FakeMatcher({"tenda kap": [("TND-01", 0.95)], "4": [("TND-02", 0.95)]})
         assert _greedy_split(["tenda", "kap", "4"], CATALOG, matcher) == ["tenda kap"]
+
+
+class TestAlatBerantai:
+    """A span that matches automatically but is really two items is not taken as one."""
+
+    def split(self, text: str, table: dict[str, tuple[str, float]]) -> list[str]:
+        matcher = FakeMatcher({span: [ranked] for span, ranked in table.items()})
+        return _greedy_split(text.split(), CATALOG, matcher)
+
+    def test_rentang_menyerupai_alat_depan(self):
+        table = {
+            "flysheet 3x3 hammock": ("FLY-01", 0.97),
+            "flysheet 3x3": ("FLY-01", 0.96),
+            "hammock": ("HMK-01", 0.98),
+            "kompor": ("MSK-01", 0.95),
+        }
+        assert self.split("flysheet 3x3 hammock kompor", table) == ["flysheet 3x3", "hammock", "kompor"]
+
+    def test_rentang_menyerupai_alat_belakang(self):
+        table = {
+            "flysheet 3x3 kompor portable": ("MSK-01", 0.97),
+            "flysheet 3x3": ("FLY-01", 0.96),
+            "kompor portable": ("MSK-01", 0.98),
+            "hammock": ("HMK-01", 0.95),
+        }
+        assert self.split("flysheet 3x3 kompor portable hammock", table) == [
+            "flysheet 3x3", "kompor portable", "hammock",
+        ]
+
+    def test_potongan_sekategori_tetap_satu_alat(self):
+        table = {"tenda dome 4p": ("TND-01", 0.99), "tenda": ("TND-01", 0.95), "dome 4p": ("TND-02", 0.95)}
+        assert self.split("tenda dome 4p", table) == ["tenda dome 4p"]
+
+    def test_rentang_alat_lain_dari_potongannya_tetap_satu(self):
+        table = {
+            "nesting masak outdoor": ("MSK-03", 0.99),
+            "nesting": ("HMK-01", 0.95),
+            "masak outdoor": ("FLY-01", 0.95),
+        }
+        assert self.split("nesting masak outdoor", table) == ["nesting masak outdoor"]
 
 
 class TestCocokkan:
