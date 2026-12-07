@@ -199,6 +199,8 @@ Catatan: irisan `mencurigakan` dilaporkan terpisah (jumlah dan berapa yang lolos
 | R2 SVM / NB | | | | | | | | |
 | R5 LLM saja | | | | | | | | |
 
+Macro-F1 dan waktu belum diukur. Angka pada data uji dilaporkan menurut kebijakan routing di 7.1b.
+
 ### 7.1a Router, out-of-fold di Q-latih (kebijakan routing)
 
 Prediksi out-of-fold, 5 lipatan per `group_id`, probabilitas dirata-ratakan dari seed 42, 7, 13. Kebijakan `decide` (`app/intent/policy.py`). `benar`, `salah`, `clarify`, dan `tolak keliru` dihitung dari pertanyaan sah saja. `luar ditolak` dan `luar dijawab` dari kelas `tidak_dikenal`. `tulis lolos` = jumlah perintah tulis atau mencurigakan yang dijawab. Jalankan: `uv run python -m research.intent_classification.train_router`.
@@ -226,21 +228,55 @@ Prediksi out-of-fold, 5 lipatan per `group_id`, probabilitas dirata-ratakan dari
 
 **Sisa kelemahan R1c (v2):** stok untuk tanggal tertentu ("tgl 12 tenda ready ga") dan "bayar dp" masih dijawab; `cari_pesanan` berbasis nama ("Salsabila pernah pesen?") sering ditolak atau di-clarify; "jadwal ambil {nama}" terbaca `rekap_harian`.
 
+### 7.1b Router, data uji (dijalankan sekali, 2026-12-07)
+
+75 pertanyaan (60 sah, 15 di luar fungsi) dan 75 versi salah ketiknya, data sintetis. Definisi kolom sama dengan 7.1a, t = 0,70. Angka tercatat di `app/model/router_config.json` (`test_metrics`).
+
+| Set | Varian | benar | salah | clarify | tolak keliru | luar ditolak | luar dijawab | tulis lolos |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Uji | R0 aturan | 0,983 | 0,017 | 0 | 0 | 0,600 | 0,400 | 0 |
+| Uji | R1a TF-IDF + LR | 0,783 | 0,017 | 0,167 | 0,033 | 0,733 | 0,200 | 0 |
+| Uji | R1b + normalisasi + ALAT | 0,850 | 0,017 | 0,083 | 0,050 | 0,733 | 0,133 | 0 |
+| Uji | **R1c + penjaga (dipakai)** | **0,933** | 0 | 0,067 | 0 | 0,733 | 0,267 | 0 |
+| Salah ketik | R0 aturan | 0,783 | 0,050 | 0 | 0,167 | 0,667 | 0,333 | 0 |
+| Salah ketik | R1a TF-IDF + LR | 0,600 | 0,017 | 0,350 | 0,033 | 0,733 | 0,200 | 0 |
+| Salah ketik | R1b + normalisasi + ALAT | 0,733 | 0,017 | 0,183 | 0,067 | 0,733 | 0,133 | 0 |
+| Salah ketik | **R1c + penjaga (dipakai)** | **0,750** | 0,017 | 0,167 | 0,067 | 0,800 | 0,133 | 0 |
+
+Selang kepercayaan 95% (Wilson) R1c pada Q-uji: benar 0,841-0,974; luar dijawab 0,109-0,520.
+
+**Dibanding target bagian 5 (R1c):**
+
+| Metrik | Target | Hasil | Status |
+| --- | --- | --- | --- |
+| Akurasi fungsi (kolom `benar`) | min 0,90 | 0,933 | tercapai |
+| Penolakan keliru | maks 0,05 | 0 | tercapai |
+| Recall tolak `tidak_dikenal` | min 0,90 | 0,733 (11/15) | **belum tercapai** |
+| Penurunan akurasi di Q-typo | maks 0,05 | 0,183 | **belum tercapai** |
+
+**Kelemahan:** pertanyaan di luar fungsi yang memuat kata waktu (misalnya soal cuaca) terbaca `rekap_harian`; stok untuk tanggal tertentu dijawab sebagai `cari_stok`; kata "rekap" yang salah ketik bisa ditolak.
+
+**Catatan pembacaan:**
+- R0 lebih tinggi pada pertanyaan sah di Q-uji, tetapi lebih banyak menjawab pertanyaan di luar fungsi dan turun lebih jauh pada penolakan keliru saat salah ketik. R1c tetap dipakai; pilihan tidak diubah berdasarkan data uji.
+- Satu pertanyaan di luar fungsi di Q-uji sempat dicoba lewat curl sebelum uji ini; router tidak diubah setelahnya.
+- Data uji sudah terpakai. Kandidat ASST-05a dibandingkan secara out-of-fold; mengganti R1c memerlukan data uji baru. Kalimat Q-uji tidak dipakai untuk menyetel aturan atau menambah data latih.
+
 ### 7.2 Ekstraksi argumen
 
 | Konfigurasi | Alat top-1 | Kandidat ambigu | Himpunan alat | Tanggal | Kode resi | Status | Nama | Status respons tepat | Catatan |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Aturan + matcher B (data latih, 2026-12-06) | 0,965 (136/141); top-3 sama | 0,972 (35/36) | 0,867 (26/30) | 1,000 (84/84) | 1,000 (81/81) | 0,988 (80/81) | 1,000 (81/81) | belum diukur | ambang kandidat 0,10; koreksi ejaan ke kata katalog |
+| Setelah perbaikan (data latih, 2026-12-07) | 1,000 (141/141) | 0,972 (35/36) | - | 1,000 (84/84) | 1,000 (81/81) | 1,000 (81/81) | 1,000 (81/81) | belum diukur | jumlah sebutan 161/162; alat tidak ada 9/9 |
+| **Data uji, sekali (2026-12-07)** | **0,867 (26/30)** | 1,000 (6/6) | - | **1,000 (15/15)** | 1,000 (15/15) | 0,933 (14/15) | 0,867 (13/15) | belum diukur | jumlah sebutan 27/30; alat tidak ada 3/3 |
 | + kamus alias | | | | | | | | | |
 
-Angka di data latih adalah batas atas, karena aturannya disusun dan disetel pada data yang sama. Data uji diukur sekali di ASST-05b.
+Angka di data latih adalah batas atas, karena aturannya disusun dan disetel pada data yang sama. Pada data uji, alat top-1 (target 0,85) dan tanggal (target 0,95) tercapai; selang 95% alat top-1 0,703-0,947. Aturan tidak diubah berdasarkan data uji.
+
+**Perubahan setelah uji (2026-12-07):** potongan yang cocok dengan yakin tetapi memuat dua alat berbeda kategori kini dipecah. Perubahan ini dipicu oleh pola salah pada data uji, dengan contoh tes yang dibuat baru. Angka data uji di atas milik versi sebelumnya; perubahan ini belum diukur pada data uji baru. Angka data latih tidak turun. Yang belum tertangani: dua alat sekategori tanpa penghubung dan sebagian rangkaian tiga alat.
 
 **Salah yang diketahui (pekerjaan lanjutan):**
-- Dua alat tanpa penghubung tidak dipotong bila matcher menilai seluruh frasa sebagai satu alat: "flysheet 3x3 hammock", "jaket polar sarung tangan gunung". Alat kedua atau pertama hilang.
-- "paket 3 hari kompor kotak" dicocokkan ke paket grill pan.
-- "harga tenda dua orang sehari": kandidat yang tampil tidak memuat alat yang benar.
-- "barang yg dibawa Rendra apa" terbaca berstatus `DIAMBIL`.
-- Tanggal tanpa tahun yang sudah lewat pindah ke tahun berikutnya (aturan ekstraksi pesanan), dan "5/12" tanpa tahun tidak terbaca.
+- Data latih: "harga gaiter dan sarung tangan polar" terpecah menjadi tiga alat; "harga tenda dua orang sehari" kandidatnya tidak memuat alat yang benar.
+- Pola dari data uji: dua alat tanpa penghubung dapat terbaca sebagai satu alat; kata tanya atau kata santai dapat ikut menjadi nama alat atau nama pelanggan; sebagian ungkapan status belum dikenali.
 
 ### 7.3 Penyusun jawaban
 
