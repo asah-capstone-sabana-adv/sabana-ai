@@ -7,7 +7,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Header
 
 from app.errors import AppError
-from app.matching.ranker import ranker_loaded, get_ranker
+from app.matching.ranker import get_ranker, ranker_loaded
 from app.schemas.errors import ErrorCode, ErrorResponse
 from app.schemas.extract import (
     CandidateItem,
@@ -19,8 +19,8 @@ from app.schemas.extract import (
     ItemFlag,
     OrderDraft,
 )
-from app.services.extractor import extract_draft
 from app.security import require_api_key
+from app.services.extractor import extract_draft
 
 MODEL_VERSION = "extract-0.1"
 

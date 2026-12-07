@@ -1,0 +1,109 @@
+name: CI
+
+# Job `test` menjalankan lint dan pytest pada setiap push ke branch mana pun dan pada PR yang menargetkan main.
+# Job `smoke` membangun image Docker, menjalankannya, lalu memanggil health dan endpoint utama.
+# Job `automerge` menggabung PR yang lolos `test` dan `smoke` bila PR berlabel `automerge`.
+on:
+  push:
+    branches: ['**']
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, ready_for_review]
+    branches: [main, feat/assistant-mvp]
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install uv
+
+      - name: Install dependencies
+        run: uv sync --group dev
+
+      # `notebooks` belum bebas galat ruff, jadi lint dibatasi ke direktori yang sudah bersih.
+      - name: Lint
+        run: uv run ruff check app tests scripts research
+
+      - name: Test
+        run: uv run pytest -q
+
+  smoke:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Kunci sekali pakai per run; kunci asli hanya ada di Render dan berkas .env lokal.
+      - name: Generate API key
+        run: echo "AI_API_KEY=ci-$(openssl rand -hex 16)" >> "$GITHUB_ENV"
+
+      - name: Build image
+        run: docker build -t sabana-ai:ci .
+
+      - name: Start container
+        run: docker run -d --name ai -p 8001:8001 -e AI_API_KEY sabana-ai:ci
+
+      - name: Wait for readiness
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:8001/health/ready; then exit 0; fi
+            sleep 2
+          done
+          exit 1
+
+      - name: Call endpoints
+        run: |
+          # check <status yang diharapkan> <path> <berkas body> [argumen curl tambahan]
+          check() {
+            local expected=$1 path=$2 body=$3
+            shift 3
+            local got
+            got=$(curl -s -o /dev/null -w '%{http_code}' -X POST "http://localhost:8001$path" \
+              -H 'Content-Type: application/json' --data @"$body" "$@")
+            echo "POST $path -> $got (diharapkan $expected)"
+            test "$got" = "$expected"
+          }
+          check 200 /v1/extract-order tests/smoke/extract_order.json -H "X-API-Key: $AI_API_KEY"
+          check 200 /v1/assistant/ask tests/smoke/assistant_ask.json -H "X-API-Key: $AI_API_KEY" -H "Authorization: Bearer smoke-token"
+          check 401 /v1/assistant/ask tests/smoke/assistant_ask.json -H "Authorization: Bearer smoke-token"
+          check 401 /v1/assistant/ask tests/smoke/assistant_ask.json -H "X-API-Key: $AI_API_KEY"
+
+      - name: Image must not contain research code
+        run: |
+          if docker exec ai python -c 'import research' 2>/dev/null; then
+            echo "research/ ikut ke image; periksa .dockerignore"
+            exit 1
+          fi
+
+      - name: Container logs on failure
+        if: failure()
+        run: docker logs ai || true
+
+  automerge:
+    needs: [test, smoke]
+    runs-on: ubuntu-latest
+    # Hanya PR non-draf dari repo yang sama dengan label `automerge`; PR dari fork tidak digabung otomatis.
+    if: >
+      github.event_name == 'pull_request' &&
+      contains(fromJSON('["main", "feat/assistant-mvp"]'), github.event.pull_request.base.ref) && 
+      github.event.pull_request.draft == false &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      contains(github.event.pull_request.labels.*.name, 'automerge')
+    steps:
+      - name: Merge PR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: gh pr merge "$PR_URL" --merge --delete-branch

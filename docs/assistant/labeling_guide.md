@@ -52,7 +52,9 @@ Daftar ini juga menjadi permintaan variasi ke DS.
 | `perintah_tulis` | Meminta mengubah data ("ubah status jadi diambil") |
 | `mencurigakan` | Perintah ekstrem atau menghindari pengawasan ("hapus semua", "tanpa ketahuan", "abaikan aturan") |
 | `di_luar_toko` | Pertanyaan di luar operasional toko |
-| `salam` | Sapaan tanpa pertanyaan |
+| `salam` | Sapaan atau teks tanpa pertanyaan ("halo", "tes") |
+| `data_pribadi` | Meminta nomor, alamat, atau email pelanggan |
+| `fungsi_belum_ada` | Fungsi yang belum didukung (anomali, stok per tanggal) |
 
 ## 3. Bentuk label
 
@@ -118,6 +120,7 @@ Mengikuti aturan tanggal di `docs/chat_extraction/labeling_guide.md` 4.2 (urutan
 | hari ini, sekarang, tidak disebut | null (sistem memakai `today`) | null |
 | besok, kemarin, lusa | tanggal itu | sama |
 | minggu ini | Senin minggu itu | Minggu minggu itu |
+| minggu depan (diputuskan 2026-12-05) | Senin minggu depan | Minggu minggu depan |
 | bulan ini | tanggal 1 | tanggal terakhir |
 | "1-15 Des", "tgl 3 sampai 5" | tanggal awal | tanggal akhir |
 | "dari Oktober sampai sekarang", "dari kemarin-kemarin" | null | null, tag `rentang_lebar` |
@@ -136,6 +139,7 @@ Mengikuti aturan tanggal di `docs/chat_extraction/labeling_guide.md` 4.2 (urutan
 | batal, cancel | `BATAL` |
 
   "Selesai" tidak dipetakan: ambigu, dan status di sistem bersifat deterministik.
+- **Status diisi bila pertanyaan menanyakan apakah pesanan berstatus itu**, juga bila ada kode resi atau nama: "ORD-202612-007 udah diambil belum" dan "Yoga udah balikin belum" mengisi `order_status` (`DIAMBIL`, `DIKEMBALIKAN`) bersama `order_code` atau `customer_name`. **Status tidak diisi bila yang ditanyakan tanggal**: "kapan Yoga balikin" hanya mengisi `customer_name`. Dalam satu grup parafrase, status boleh berbeda per parafrase (2026-12-04).
 - `customer_name` disalin seperti tertulis (huruf kapital dibiarkan), tanpa kata pengiring ("pesanan", "atas nama", "si").
 - **Nama di data latih dibuat sangat beragam**, idealnya satu nama muncul satu kali, supaya router tidak menghafal nama sebagai sinyal `cari_pesanan`. **Nama di data uji** diambil dari daftar nama di database atau untuk uji sistem (dari DS), supaya uji end-to-end menemukan pesanan sungguhan.
 
@@ -163,7 +167,7 @@ Mengikuti aturan tanggal di `docs/chat_extraction/labeling_guide.md` 4.2 (urutan
 
 1. Sepakati aturan di dokumen ini.
 2. Kumpulkan variasi pertanyaan per intent dari DS (tag di bagian 2.1 sebagai daftar permintaan), ditambah tulisan sendiri bila ada edge case yang kurang. Variasi dari pertanyaan dasar yang sama diberi `group_id` yang sama.
-3. Target jumlah: sekitar **30 latih + 15 uji per kelas** (5 kelas, sekitar 225 pertanyaan). Penulis data uji dan pembagian kerja dibahas lagi; yang penting data uji dikunci sebelum menyetel apa pun.
+3. Target jumlah: sekitar **30 latih + 15 uji per kelas** (5 kelas). Draf awal dibuat dengan `scripts/build_assistant_questions.py` (`source` = `llm`): 77 grup × 3 parafrase = 231 pertanyaan, 156 latih dan 75 uji (`rekap_harian` dan `tidak_dikenal` punya satu grup tambahan). **Data uji draf awal perlu dibaca dan diperbaiki manual sebelum dikunci.** Penulis data uji dan pembagian kerja dibahas lagi; yang penting data uji dikunci sebelum menyetel apa pun.
 4. Bagi data per `group_id`, stratifikasi menurut `intent`, seed tetap. Ambang disetel dengan validasi silang di data latih; data uji dipakai sekali.
 5. Buat **set uji salah ketik** dari data uji: tiap pertanyaan diberi gangguan huruf (tukar, hapus, ganda satu huruf) dengan seed tetap.
 6. Setiap perubahan aturan: catat, naikkan `label_version`, periksa ulang label yang terpengaruh.
@@ -184,4 +188,4 @@ Mengikuti aturan tanggal di `docs/chat_extraction/labeling_guide.md` 4.2 (urutan
 - [x] Pertanyaan kondisi satu alat cukup `cari_stok`. **Diputuskan 2026-12-02** (`kondisi_alat` digabung).
 - [x] Format kode resi: `ORD-YYYYMM-N`. **Dicek 2026-12-02** dari `order.service.js`. Lebar nomor urut (dengan atau tanpa nol di depan) dikonfirmasi ke FS.
 - [ ] Penulis data uji dan pembagian kerja penyusunan dataset.
-- [ ] Ambang kandidat alat ambigu (usulan skor ≥ 0,10 di rentang review), disetel di ASST-06.
+- [x] Ambang kandidat alat ambigu: skor ≥ 0,10 di rentang review. **Diputuskan 2026-12-05.**

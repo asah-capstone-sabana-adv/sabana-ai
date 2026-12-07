@@ -1,0 +1,127 @@
+{
+  "data": {
+    "id_pesanan": "ORD-202612-0007",
+    "id_pelanggan": "PLG-001",
+    "nama_pelanggan": "Zulaikha Pratiwi",
+    "no_whatsapp": "081234567890",
+    "asal_wilayah": "WILAYAH-RAHASIA",
+    "sumber_pesanan": "WHATSAPP",
+    "status_sewa": "DIAMBIL",
+    "tanggal_booking": "2026-12-01T02:15:00.000Z",
+    "tanggal_ambil": "2026-12-01",
+    "tanggal_kembali": "2026-12-03",
+    "total_biaya": 987654,
+    "id": "ORD-202612-0007",
+    "customer_id": "PLG-001",
+    "customer_name": "Zulaikha Pratiwi",
+    "customer_phone": "081234567890",
+    "customer_origin": "WILAYAH-RAHASIA",
+    "source": "WHATSAPP",
+    "status": "DIAMBIL",
+    "pickup_date": "2026-12-01",
+    "return_date": "2026-12-03",
+    "total_cost": 987654,
+    "is_overdue": true,
+    "rental_days": 3,
+    "metode_bayar": "TUNAI",
+    "payment_method": "TUNAI",
+    "catatan": "CATATAN-RAHASIA",
+    "notes": "CATATAN-RAHASIA",
+    "item_pesanan": [
+      {
+        "id_item": 1,
+        "id_pesanan": "ORD-202612-0007",
+        "id_alat": "TND-03",
+        "nama_alat": "Tenda Contoh 4P",
+        "ukuran": null,
+        "jumlah_sewa": 2,
+        "subtotal": 90000,
+        "catatan": "CATATAN-BARANG",
+        "id": 1,
+        "item_id": "TND-03",
+        "item_name": "Tenda Contoh 4P",
+        "size": null,
+        "quantity": 2,
+        "note": "CATATAN-BARANG"
+      },
+      {
+        "id_item": 2,
+        "id_pesanan": "ORD-202612-0007",
+        "id_alat": "SB-01",
+        "nama_alat": "Sleeping Bag Contoh",
+        "ukuran": null,
+        "jumlah_sewa": 1,
+        "subtotal": 90000,
+        "catatan": "CATATAN-BARANG",
+        "id": 2,
+        "item_id": "SB-01",
+        "item_name": "Sleeping Bag Contoh",
+        "size": null,
+        "quantity": 1,
+        "note": "CATATAN-BARANG"
+      }
+    ],
+    "items": [
+      {
+        "id_item": 1,
+        "id_pesanan": "ORD-202612-0007",
+        "id_alat": "TND-03",
+        "nama_alat": "Tenda Contoh 4P",
+        "ukuran": null,
+        "jumlah_sewa": 2,
+        "subtotal": 90000,
+        "catatan": "CATATAN-BARANG",
+        "id": 1,
+        "item_id": "TND-03",
+        "item_name": "Tenda Contoh 4P",
+        "size": null,
+        "quantity": 2,
+        "note": "CATATAN-BARANG"
+      },
+      {
+        "id_item": 2,
+        "id_pesanan": "ORD-202612-0007",
+        "id_alat": "SB-01",
+        "nama_alat": "Sleeping Bag Contoh",
+        "ukuran": null,
+        "jumlah_sewa": 1,
+        "subtotal": 90000,
+        "catatan": "CATATAN-BARANG",
+        "id": 2,
+        "item_id": "SB-01",
+        "item_name": "Sleeping Bag Contoh",
+        "size": null,
+        "quantity": 1,
+        "note": "CATATAN-BARANG"
+      }
+    ],
+    "jaminan": {
+      "type": "KTP",
+      "status": "DITAHAN",
+      "note": "CATATAN-JAMINAN"
+    },
+    "collateral": {
+      "type": "KTP",
+      "status": "DITAHAN",
+      "note": "CATATAN-JAMINAN"
+    },
+    "riwayat_status": [
+      {
+        "status": "DIAMBIL",
+        "changed_at": "2026-12-01T02:15:00.000Z",
+        "changed_by": "PETUGAS-RAHASIA",
+        "note": "CATATAN-RIWAYAT"
+      }
+    ],
+    "status_history": [
+      {
+        "status": "DIAMBIL",
+        "changed_at": "2026-12-01T02:15:00.000Z",
+        "changed_by": "PETUGAS-RAHASIA",
+        "note": "CATATAN-RIWAYAT"
+      }
+    ],
+    "created_at": "2026-12-01T02:15:00.000Z",
+    "updated_at": "2026-12-01T02:15:00.000Z"
+  }
+}

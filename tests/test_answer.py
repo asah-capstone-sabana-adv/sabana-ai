@@ -1,0 +1,392 @@
+"""Tests for template answers (`app/services/answer.py`, ASST-09).
+
+Inputs are built by hand from the shapes in `app/schemas/assistant_internal.py`, so no backend
+is needed.
+"""
+
+import re
+from datetime import UTC, date, datetime
+
+import pytest
+
+from app.schemas.assistant import AssistantFunction, Option
+from app.schemas.assistant_internal import (
+    CollateralStatus,
+    CollateralType,
+    ItemMatch,
+    OrderLine,
+    OrderResult,
+    OrderSearchResult,
+    OrderStatus,
+    RecapResult,
+    StockResult,
+)
+from app.schemas.extract import CatalogItem
+from app.services.answer import (
+    ClarifyReason,
+    answer_clarify,
+    answer_error,
+    answer_item_info,
+    answer_orders,
+    answer_recap,
+    answer_rejected,
+    answer_stock,
+    format_date,
+    format_rupiah,
+)
+
+AS_OF = datetime(2026, 12, 5, 9, 15, tzinfo=UTC)
+TODAY = date(2026, 12, 5)
+
+
+def sentence_count(text: str) -> int:
+    return len(re.findall(r"[.?!](?:\s|$)", text))
+
+
+def stock(item_id="TND-03", name="Tenda 4 orang", ready=5, **kw) -> StockResult:
+    base = {
+        "disiapkan": 0, "disewa": 0, "kotor": 0, "dicuci": 0,
+        "rusak": 0, "diperbaiki": 0, "total": ready,
+    }
+    base.update(kw)
+    return StockResult(item_id=item_id, name=name, ready=ready, **base)
+
+
+def mention(raw, *ids) -> ItemMatch:
+    return ItemMatch(raw_name=raw, item_ids=list(ids))
+
+
+def order(order_id="ORD-001", status=OrderStatus.DIAMBIL, name="Rani S.",
+          pickup=date(2026, 12, 1), ret=date(2026, 12, 3), days_late=None, lines=None,
+          ctype=None, cstatus=None) -> OrderResult:
+    return OrderResult(
+        order_id=order_id, status=status, customer_short=name, pickup_date=pickup,
+        return_date=ret, days_late=days_late, lines=lines or [],
+        collateral_type=ctype, collateral_status=cstatus,
+    )
+
+
+class TestStok:
+    def test_satu_alat_satu_kalimat(self):
+        s = {"TND-03": stock(ready=5, kotor=2, dicuci=1, total=8)}
+        answer, card = answer_stock([mention("tenda 4", "TND-03")], s, AS_OF)
+        assert answer == "Tenda 4 orang: 5 unit ready."
+        assert sentence_count(answer) == 1
+        assert card.function == AssistantFunction.CARI_STOK
+        assert card.as_of == AS_OF
+        assert [(r.label, r.value) for r in card.rows] == [
+            ("Tenda 4 orang", "ready 5 · kotor 2 · dicuci 1 · total 8")
+        ]
+        assert card.total_rows == 1 and card.truncated is False
+
+    def test_lima_alat_lima_kalimat(self):
+        ids = [f"AKS-0{i}" for i in range(1, 6)]
+        s = {i: stock(i, f"Alat {i}", ready=n) for n, i in enumerate(ids)}
+        answer, card = answer_stock([mention(i, i) for i in ids], s, AS_OF)
+        assert sentence_count(answer) == 5
+        assert len(card.rows) == 5
+        assert card.total_rows == 5 and card.truncated is False
+        assert "Belum dicek" not in answer
+
+    def test_lebih_dari_lima_alat_sebut_yang_belum_dicek(self):
+        ids = [f"AKS-0{i}" for i in range(1, 8)]
+        s = {i: stock(i, f"Alat {i}") for i in ids}
+        mentions = [mention(f"alat{n}", i) for n, i in enumerate(ids, start=1)]
+        answer, card = answer_stock(mentions, s, AS_OF)
+        assert len(card.rows) == 5
+        assert answer.count("unit ready") == 5
+        assert "Belum dicek: alat6 dan alat7." in answer
+        assert "Alat AKS-06" not in answer and "Alat AKS-07" not in answer
+
+    def test_alat_ambigu_tampilkan_semua_kandidat(self):
+        s = {
+            "TDR-01": stock("TDR-01", "Sleeping Bag Polar", ready=3),
+            "TDR-02": stock("TDR-02", "Sleeping Bag Dacron", ready=8),
+        }
+        answer, card = answer_stock([mention("sb", "TDR-01", "TDR-02")], s, AS_OF)
+        assert [r.label for r in card.rows] == ["Sleeping Bag Polar", "Sleeping Bag Dacron"]
+        assert "Sleeping Bag Polar: 3 unit ready." in answer
+        assert "Sleeping Bag Dacron: 8 unit ready." in answer
+
+    def test_kandidat_dihitung_dalam_batas_lima(self):
+        ids = ["A-1", "A-2", "A-3", "B-1", "B-2", "C-1"]
+        s = {i: stock(i, f"Alat {i}") for i in ids}
+        mentions = [mention("a", *ids[:3]), mention("b", *ids[3:5]), mention("c", ids[5])]
+        answer, card = answer_stock(mentions, s, AS_OF)
+        assert len(card.rows) == 5
+        assert "Belum dicek: c." in answer
+
+    def test_kondisi_nol_tidak_ditampilkan(self):
+        s = {"TND-03": stock(ready=0, kotor=0, dicuci=0, rusak=0, diperbaiki=2, total=2)}
+        _, card = answer_stock([mention("tenda", "TND-03")], s, AS_OF)
+        value = card.rows[0].value
+        assert value == "ready 0 · diperbaiki 2 · total 2"
+        assert "kotor" not in value and "dicuci" not in value and "rusak" not in value
+
+    def test_alat_tidak_ditemukan_disebut(self):
+        s = {"TND-03": stock()}
+        answer, card = answer_stock(
+            [mention("tenda 4", "TND-03"), mention("hammock")], s, AS_OF
+        )
+        assert "Tidak ditemukan: hammock." in answer
+        assert len(card.rows) == 1
+
+    def test_alat_dobel_tidak_dihitung_dua_kali(self):
+        s = {"TND-03": stock()}
+        _, card = answer_stock([mention("tenda", "TND-03"), mention("tnd", "TND-03")], s, AS_OF)
+        assert len(card.rows) == 1
+
+    def test_data_stok_hilang_dianggap_belum_dicek(self):
+        answer, card = answer_stock([mention("tenda", "TND-03")], {}, AS_OF)
+        assert card.rows == []
+        assert "Belum dicek: tenda." in answer
+
+
+class TestInfoAlat:
+    def test_harga_dan_kapasitas(self):
+        cat = {
+            "TND-03": CatalogItem(
+                item_id="TND-03", name="Tenda Borneo 4", category="Tenda",
+                capacity="4-5 Orang", price_per_day=50000, price_3day=1250000 // 10,
+            )
+        }
+        answer, card = answer_item_info([mention("tenda 4", "TND-03")], cat, AS_OF)
+        assert answer == (
+            "Tenda Borneo 4: Rp50.000 per hari, Rp125.000 untuk 3 hari, kapasitas 4-5 Orang."
+        )
+        assert card.function == AssistantFunction.INFO_ALAT
+        assert card.rows[0].label == "Tenda Borneo 4"
+        assert card.rows[0].value.endswith("Tenda")
+        assert "Rp50.000 per hari" in card.rows[0].value
+
+    def test_harga_kosong(self):
+        cat = {"SPT-01": CatalogItem(item_id="SPT-01", name="Sepatu Hiking", category="Sepatu")}
+        answer, card = answer_item_info([mention("sepatu", "SPT-01")], cat, AS_OF)
+        assert answer == "Sepatu Hiking: harga belum tersedia."
+        assert "Rp" not in answer and "Rp" not in card.rows[0].value
+
+    def test_harga_sebagian_kosong(self):
+        cat = {"AKS-05": CatalogItem(item_id="AKS-05", name="Powerbank", category="Aksesori",
+                                     price_per_day=15000)}
+        answer, _ = answer_item_info([mention("powerbank", "AKS-05")], cat, AS_OF)
+        assert answer == "Powerbank: Rp15.000 per hari."
+
+    def test_lebih_dari_lima_alat(self):
+        cat = {f"X-{i}": CatalogItem(item_id=f"X-{i}", name=f"Alat {i}", category="K",
+                                     price_per_day=1000) for i in range(1, 8)}
+        mentions = [mention(f"x{i}", f"X-{i}") for i in range(1, 8)]
+        answer, card = answer_item_info(mentions, cat, AS_OF)
+        assert len(card.rows) == 5
+        assert "Belum dicek: x6 dan x7." in answer
+
+
+class TestRekap:
+    def _recap(self, **kw) -> RecapResult:
+        base = {
+            "recap_date": TODAY, "total_disiapkan": 0, "total_diambil": 0,
+            "total_dikembalikan": 0, "total_terlambat": 0,
+        }
+        base.update(kw)
+        return RecapResult(**base)
+
+    def test_total_dan_urutan_terlambat_dulu(self):
+        late = order("ORD-L", days_late=2, name="Yoga P.")
+        prep = order("ORD-P", OrderStatus.DISIAPKAN, name="Rani S.")
+        picked = order("ORD-D", OrderStatus.DIAMBIL, name="Dewi A.")
+        # the late order is also in `diambil`; it must appear once, first
+        recap = self._recap(
+            total_disiapkan=1, total_diambil=2, total_dikembalikan=0, total_terlambat=1,
+            terlambat=[late], disiapkan=[prep], diambil=[picked, late],
+        )
+        answer, card = answer_recap(recap, AS_OF)
+        assert answer.startswith(
+            "Rekap hari ini: 1 pesanan perlu disiapkan, 2 diambil, 0 dijadwalkan kembali."
+        )
+        assert "1 pesanan terlambat dikembalikan." in answer
+        assert [r.label for r in card.rows] == [
+            "Yoga P. · ORD-L", "Rani S. · ORD-P", "Dewi A. · ORD-D"
+        ]
+        assert "terlambat 2 hari" in card.rows[0].value
+        assert card.function == AssistantFunction.REKAP_HARIAN
+
+    def test_urutan_di_dalam_kelompok_dipertahankan(self):
+        a, b = order("ORD-A", OrderStatus.DISIAPKAN), order("ORD-B", OrderStatus.DISIAPKAN)
+        _, card = answer_recap(self._recap(total_disiapkan=2, disiapkan=[b, a]), AS_OF)
+        assert [r.label.split(" · ")[1] for r in card.rows] == ["ORD-B", "ORD-A"]
+
+    def test_lebih_dari_lima_baris_dipotong(self):
+        orders = [order(f"ORD-{i:03d}", OrderStatus.DISIAPKAN) for i in range(12)]
+        recap = self._recap(total_disiapkan=12, disiapkan=orders)
+        answer, card = answer_recap(recap, AS_OF)
+        assert len(card.rows) == 5
+        assert card.total_rows == 12 and card.truncated is True
+        assert "Menampilkan 5 dari 12 pesanan." in answer
+
+    def test_rekap_kosong(self):
+        answer, card = answer_recap(self._recap(), AS_OF)
+        assert answer == "Tidak ada pesanan untuk hari ini."
+        assert card.rows == [] and card.total_rows == 0 and card.truncated is False
+
+    def test_tanggal_lain_memakai_tanggal_pendek(self):
+        answer, _ = answer_recap(self._recap(recap_date=date(2026, 12, 3)), AS_OF)
+        assert answer == "Tidak ada pesanan untuk 3 Des."
+
+    def test_hari_ini_memakai_zona_wib(self):
+        late_utc = datetime(2026, 12, 5, 18, 0, tzinfo=UTC)  # 6 Dec 01:00 WIB
+        answer, _ = answer_recap(self._recap(recap_date=date(2026, 12, 6)), late_utc)
+        assert answer == "Tidak ada pesanan untuk hari ini."
+
+    def test_tanpa_terlambat(self):
+        recap = self._recap(total_diambil=1, diambil=[order()])
+        answer, _ = answer_recap(recap, AS_OF)
+        assert "Tidak ada pesanan yang terlambat." in answer
+        assert 2 <= sentence_count(answer) <= 3
+
+
+class TestPesanan:
+    def test_kode_pesanan_dengan_jaminan(self):
+        o = order(
+            "ORD-123", OrderStatus.DIAMBIL, "Rani S.",
+            lines=[OrderLine(item_name="Tenda 4 orang", quantity=2),
+                   OrderLine(item_name="Sleeping Bag", quantity=1)],
+            ctype=CollateralType.KTP, cstatus=CollateralStatus.DITAHAN,
+        )
+        answer, card = answer_orders(OrderSearchResult(orders=[o], total=1), AS_OF)
+        assert "ORD-123" in answer and "Rani S." in answer
+        assert "sudah diambil" in answer
+        assert "ambil 1 Des" in answer and "kembali 3 Des" in answer
+        assert "Jaminan KTP ditahan." in answer
+        assert [(r.label, r.value) for r in card.rows] == [
+            ("Jaminan", "KTP ditahan"),
+            ("Tenda 4 orang", "2 unit"),
+            ("Sleeping Bag", "1 unit"),
+        ]
+        assert card.function == AssistantFunction.CARI_PESANAN
+        assert 2 <= sentence_count(answer) <= 3
+
+    def test_jaminan_kartu_pelajar_dikembalikan(self):
+        o = order(ctype=CollateralType.KARTU_PELAJAR, cstatus=CollateralStatus.DIKEMBALIKAN)
+        answer, _ = answer_orders(OrderSearchResult(orders=[o], total=1), AS_OF)
+        assert "Jaminan kartu pelajar sudah dikembalikan." in answer
+
+    def test_tanpa_jaminan_tercatat(self):
+        answer, card = answer_orders(OrderSearchResult(orders=[order()], total=1), AS_OF)
+        assert "Jaminan belum tercatat." in answer
+        assert card.rows[0].value == "belum tercatat"
+
+    def test_pesanan_terlambat_disebut(self):
+        o = order(days_late=3)
+        answer, _ = answer_orders(OrderSearchResult(orders=[o], total=1), AS_OF)
+        assert "terlambat 3 hari" in answer
+
+    def test_jaminan_tidak_terpotong_saat_barang_banyak(self):
+        lines = [OrderLine(item_name=f"Alat {i}", quantity=1) for i in range(7)]
+        o = order(lines=lines, ctype=CollateralType.SIM, cstatus=CollateralStatus.DITAHAN)
+        _, card = answer_orders(OrderSearchResult(orders=[o], total=1), AS_OF)
+        assert card.rows[0].label == "Jaminan"
+        assert len(card.rows) == 5
+        assert card.total_rows == 8 and card.truncated is True
+
+    def test_hasil_kosong(self):
+        answer, card = answer_orders(OrderSearchResult(orders=[], total=0), AS_OF)
+        assert answer == "Tidak ada pesanan yang cocok."
+        assert card.rows == [] and card.truncated is False
+
+    def test_banyak_pesanan_urutan_dipertahankan(self):
+        orders = [
+            order("ORD-B", days_late=1),
+            order("ORD-A"),
+            order("ORD-C", OrderStatus.DIKEMBALIKAN),
+        ]
+        answer, card = answer_orders(OrderSearchResult(orders=orders, total=3), AS_OF)
+        assert answer.startswith("Ditemukan 3 pesanan.")
+        assert [r.label.split(" · ")[1] for r in card.rows] == ["ORD-B", "ORD-A", "ORD-C"]
+        assert card.truncated is False
+
+    def test_banyak_pesanan_dipotong(self):
+        orders = [order(f"ORD-{i}") for i in range(5)]
+        answer, card = answer_orders(OrderSearchResult(orders=orders, total=9), AS_OF)
+        assert "Menampilkan 5 dari 9 pesanan." in answer
+        assert card.total_rows == 9 and card.truncated is True
+
+    def test_active_only_menyebut_riwayat_tidak_ditampilkan(self):
+        orders = [order(f"ORD-{i}") for i in range(5)]
+        result = OrderSearchResult(orders=orders, total=8, active_only=True)
+        answer, card = answer_orders(result, AS_OF)
+        assert "8 pesanan aktif" in answer
+        assert "Riwayat tidak ditampilkan; tulis nama yang lebih lengkap." in answer
+        assert card.total_rows == 8 and card.truncated is True
+
+    def test_active_only_satu_pesanan(self):
+        result = OrderSearchResult(orders=[order()], total=1, active_only=True)
+        answer, _ = answer_orders(result, AS_OF)
+        assert "Riwayat tidak ditampilkan" in answer
+
+    def test_active_only_hasil_kosong(self):
+        answer, _ = answer_orders(OrderSearchResult(orders=[], total=0, active_only=True), AS_OF)
+        assert "Tidak ada pesanan aktif yang cocok." in answer
+        assert "tulis nama yang lebih lengkap" in answer
+
+    def test_tanpa_active_only_tidak_ada_catatan_riwayat(self):
+        result = OrderSearchResult(orders=[order(), order("ORD-2")], total=2)
+        answer, _ = answer_orders(result, AS_OF)
+        assert "Riwayat" not in answer and "aktif" not in answer
+
+    def test_nama_pelanggan_hanya_bentuk_pendek(self):
+        result = OrderSearchResult(orders=[order(name="Rani S.")], total=1)
+        answer, card = answer_orders(result, AS_OF)
+        assert "Rani S." in answer
+        assert all(not r.label.startswith("Rani Sulistyo") for r in card.rows)
+
+
+class TestStatusLain:
+    def test_clarify_rejected_error_satu_kalimat(self):
+        opts = [Option(label="Tenda", query="stok tenda")]
+        texts = [answer_clarify(r, opts) for r in ClarifyReason]
+        texts += [answer_clarify(r) for r in ClarifyReason]
+        texts += [answer_rejected(), answer_rejected(write_command=True), answer_error()]
+        for text in texts:
+            assert sentence_count(text) == 1, text
+            assert "\n" not in text
+
+    def test_alasan_clarify_kalimat_berbeda(self):
+        texts = {answer_clarify(r) for r in ClarifyReason}
+        assert len(texts) == len(ClarifyReason)
+
+    def test_clarify_dengan_dan_tanpa_tombol(self):
+        opts = [Option(label="Tenda 4", query="stok tenda 4")]
+        with_opts = answer_clarify(ClarifyReason.ALAT_TIDAK_DITEMUKAN, opts)
+        without = answer_clarify(ClarifyReason.ALAT_TIDAK_DITEMUKAN)
+        assert with_opts != without
+        assert "salah satu" in with_opts
+        assert "tulis" in without
+
+    def test_clarify_alat_kosong_dan_bahasa(self):
+        assert answer_clarify(ClarifyReason.ALAT_KOSONG) == "Alat apa yang ingin dicek?"
+        assert "bahasa Indonesia" in answer_clarify(ClarifyReason.BUKAN_BAHASA_INDONESIA)
+
+    def test_rejected_perintah_tulis(self):
+        assert "hanya membaca" in answer_rejected(write_command=True)
+        assert "di luar kemampuan" in answer_rejected()
+
+    def test_error(self):
+        assert answer_error() == "Data belum bisa diambil, coba lagi."
+
+
+class TestFormat:
+    def test_format_rupiah(self):
+        assert format_rupiah(50000) == "Rp50.000"
+        assert format_rupiah(1250000) == "Rp1.250.000"
+        assert format_rupiah(0) == "Rp0"
+        assert format_rupiah(500) == "Rp500"
+
+    def test_format_tanggal(self):
+        assert format_date(date(2026, 12, 5)) == "5 Des"
+
+    @pytest.mark.parametrize(
+        ("month", "label"),
+        [(1, "Jan"), (2, "Feb"), (3, "Mar"), (4, "Apr"), (5, "Mei"), (6, "Jun"),
+         (7, "Jul"), (8, "Agu"), (9, "Sep"), (10, "Okt"), (11, "Nov"), (12, "Des")],
+    )
+    def test_singkatan_bulan(self, month, label):
+        assert format_date(date(2026, month, 15)) == f"15 {label}"

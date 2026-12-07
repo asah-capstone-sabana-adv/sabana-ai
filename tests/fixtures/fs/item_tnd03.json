@@ -1,0 +1,30 @@
+{
+  "data": {
+    "id_alat": "TND-03",
+    "id_kategori": "KAT-01",
+    "nama_alat": "Tenda Contoh 4P",
+    "gambar_url": null,
+    "nama_kategori": "Tenda",
+    "kapasitas_unit": "4 orang",
+    "harga_per_hari": 45000,
+    "harga_3hari": 110000,
+    "total_stok": 12,
+    "stok_tersedia": 8,
+    "stok_kotor": 1,
+    "stok_dicuci": 1,
+    "stok_rusak": 1,
+    "stok_diperbaiki": 1,
+    "is_active": true,
+    "created_at": "2026-12-01T02:15:00.000Z",
+    "updated_at": "2026-12-01T02:15:00.000Z",
+    "item_id": "TND-03",
+    "name": "Tenda Contoh 4P",
+    "image_url": null,
+    "category": "Tenda",
+    "capacity": "4 orang",
+    "price_per_day": 45000,
+    "price_3day": 110000,
+    "total_stock": 12,
+    "available_stock": 8
+  }
+}

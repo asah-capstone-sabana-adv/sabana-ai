@@ -1,0 +1,211 @@
+"""Tests for the argument policy (`app/services/policy.py`, ASST-07)."""
+
+from datetime import date, timedelta
+
+import pytest
+
+from app.schemas.assistant import AssistantFunction
+from app.schemas.assistant_internal import AssistantArgs, ItemMatch, OrderStatus
+from app.services.policy import (
+    PolicyOutcome,
+    PolicyReason,
+    PolicyResult,
+    check_arguments,
+    normalize_order_code,
+)
+
+TODAY = date(2026, 12, 5)
+STOK = AssistantFunction.CARI_STOK
+INFO = AssistantFunction.INFO_ALAT
+REKAP = AssistantFunction.REKAP_HARIAN
+PESANAN = AssistantFunction.CARI_PESANAN
+NAMES = {
+    "MSK-01": "Kompor Portable",
+    "MSK-02": "Kompor Windproof",
+    "MSK-03": "Kompor Gas Mini",
+}
+
+
+def mention(raw_name: str, *item_ids: str, weak: tuple[str, ...] = ()) -> ItemMatch:
+    return ItemMatch(raw_name=raw_name, item_ids=list(item_ids), weak_candidates=list(weak))
+
+
+def check(function: AssistantFunction, **fields) -> PolicyResult:
+    return check_arguments(function, AssistantArgs(**fields), TODAY, NAMES)
+
+
+def buttons(result: PolicyResult) -> list[tuple[str, str]]:
+    return [(option.label, option.query) for option in result.options]
+
+
+def days(offset: int) -> date:
+    return TODAY + timedelta(days=offset)
+
+
+class TestNormalizeOrderCode:
+    @pytest.mark.parametrize(
+        ("raw", "expected"),
+        [
+            ("ord 202612 7", "ORD-202612-7"),
+            (" ORD-202612-0007 ", "ORD-202612-0007"),
+            ("ord-202612-7", "ORD-202612-7"),
+            ("ORD - 202612 - 7", "ORD-202612-7"),
+            ("ord  202612  0007", "ORD-202612-0007"),
+            ("ord-12", "ORD-12"),
+        ],
+    )
+    def test_dirapikan(self, raw, expected):
+        assert normalize_order_code(raw) == expected
+
+
+class TestKunciPesanan:
+    def test_tanpa_kunci_clarify(self):
+        result = check(PESANAN)
+        assert (result.outcome, result.reason) == (PolicyOutcome.CLARIFY, PolicyReason.NO_ORDER_KEY)
+        assert result.options == []
+
+
+class TestKodePesanan:
+    def test_kode_dirapikan(self):
+        result = check(PESANAN, order_code="ord 202612 7")
+        assert (result.outcome, result.reason) == (PolicyOutcome.PROCEED, PolicyReason.OK)
+        assert result.args.order_code == "ORD-202612-7"
+
+    @pytest.mark.parametrize("code", ["ORD-12", "ORD-202612-00007", "ORD-2026-7", "202612-0007"])
+    def test_kode_salah_clarify(self, code):
+        result = check(PESANAN, order_code=code)
+        assert (result.outcome, result.reason) == (PolicyOutcome.CLARIFY, PolicyReason.BAD_ORDER_CODE)
+
+    @pytest.mark.parametrize("fields", [{"order_status": OrderStatus.DIAMBIL}, {"customer_name": "Rani"}])
+    def test_tanpa_kode_lanjut(self, fields):
+        result = check(PESANAN, **fields)
+        assert (result.outcome, result.reason) == (PolicyOutcome.PROCEED, PolicyReason.OK)
+        assert result.args.order_code is None
+
+
+class TestRentang:
+    @pytest.mark.parametrize(
+        ("date_from", "date_to", "expected"),
+        [
+            (None, None, TODAY),
+            (days(1), None, days(1)),
+            (None, days(-1), days(-1)),
+            (days(2), days(2), days(2)),
+            (days(365), None, days(365)),
+        ],
+    )
+    def test_satu_hari_lanjut(self, date_from, date_to, expected):
+        result = check(REKAP, date_from=date_from, date_to=date_to)
+        assert (result.outcome, result.reason) == (PolicyOutcome.PROCEED, PolicyReason.OK)
+        assert (result.args.date_from, result.args.date_to) == (expected, expected)
+
+    @pytest.mark.parametrize(
+        ("date_from", "date_to"),
+        [(TODAY, days(1)), (days(-6), TODAY), (TODAY, days(30)), (days(3), TODAY)],
+    )
+    def test_beberapa_hari_clarify(self, date_from, date_to):
+        result = check(REKAP, date_from=date_from, date_to=date_to)
+        assert (result.outcome, result.reason) == (PolicyOutcome.CLARIFY, PolicyReason.DATE_RANGE_MULTI_DAY)
+        assert buttons(result) == [("Hari ini", "rekap hari ini"), ("Besok", "rekap besok")]
+
+    @pytest.mark.parametrize(
+        "fields",
+        [
+            {"date_from": TODAY, "date_to": days(31)},
+            {"date_from": TODAY, "date_to": days(-39)},
+            {"date_from": days(366)},
+            {"date_from": days(-366)},
+            {"date_unclear": True},
+        ],
+    )
+    def test_terlalu_lebar_atau_jauh(self, fields):
+        result = check(REKAP, **fields)
+        assert (result.outcome, result.reason) == (PolicyOutcome.CLARIFY, PolicyReason.DATE_RANGE_TOO_WIDE)
+        assert buttons(result) == [("Hari ini", "rekap hari ini"), ("Besok", "rekap besok")]
+
+
+class TestTanpaAlat:
+    @pytest.mark.parametrize("function", [STOK, INFO])
+    def test_tanpa_alat_clarify(self, function):
+        result = check(function)
+        assert (result.outcome, result.reason) == (PolicyOutcome.CLARIFY, PolicyReason.NO_ITEMS)
+        assert result.options == []
+
+
+class TestAlatTidakKetemu:
+    def test_tidak_ada_tanpa_tombol(self):
+        result = check(STOK, items=[mention("golok")])
+        assert (result.outcome, result.reason) == (PolicyOutcome.CLARIFY, PolicyReason.ITEM_NOT_FOUND)
+        assert result.options == []
+
+    def test_tombol_untuk_alat_yang_ketemu(self):
+        result = check(STOK, items=[mention("tenda", "TND-01", "TND-03"), mention("golok")])
+        assert result.reason == PolicyReason.ITEM_NOT_FOUND
+        assert buttons(result) == [("Cek tenda saja", "stok tenda")]
+
+    def test_dua_alat_ketemu_satu_tombol(self):
+        items = [mention("tenda", "TND-01"), mention("golok"), mention("sb", "TDR-01")]
+        result = check(STOK, items=items)
+        assert buttons(result) == [("Cek tenda, sb saja", "stok tenda, sb")]
+
+    def test_ragu_beri_dua_alat_serupa(self):
+        result = check(STOK, items=[mention("kompor gas", weak=("MSK-01", "MSK-02", "MSK-03"))])
+        assert (result.outcome, result.reason) == (PolicyOutcome.CLARIFY, PolicyReason.ITEM_UNCLEAR)
+        assert buttons(result) == [
+            ("Kompor Portable", "stok Kompor Portable"),
+            ("Kompor Windproof", "stok Kompor Windproof"),
+        ]
+
+    def test_tombol_info_alat_menanyakan_harga(self):
+        result = check(INFO, items=[mention("kompor gas", weak=("MSK-01",))])
+        assert buttons(result) == [("Kompor Portable", "harga sewa Kompor Portable")]
+
+    @pytest.mark.parametrize(
+        ("items", "reason"),
+        [
+            ([mention("golok"), mention("kompor gas", weak=("MSK-01",))], PolicyReason.ITEM_NOT_FOUND),
+            ([mention("kompor gas", weak=("MSK-01",)), mention("golok")], PolicyReason.ITEM_UNCLEAR),
+        ],
+    )
+    def test_sebutan_pertama_yang_gagal_menentukan(self, items, reason):
+        assert check(STOK, items=items).reason == reason
+
+
+class TestBatasAlat:
+    @pytest.mark.parametrize(
+        ("items", "kept", "unchecked"),
+        [
+            ([mention("tenda", "TND-01", "TND-03")], ["tenda"], []),
+            ([mention("tenda", "A", "B", "C"), mention("sb", "D", "E")], ["tenda", "sb"], []),
+            (
+                [mention("tenda", "A", "B"), mention("sb", "C", "D"), mention("matras", "E"), mention("kompor", "F")],
+                ["tenda", "sb", "matras"],
+                ["kompor"],
+            ),
+            ([mention("tenda", "A", "B", "C"), mention("sb", "D", "E", "F")], ["tenda"], ["sb"]),
+            (
+                [mention("tenda", "A", "B", "C"), mention("sb", "D", "E", "F"), mention("matras", "G")],
+                ["tenda"],
+                ["sb", "matras"],
+            ),
+        ],
+    )
+    def test_maksimal_lima_id(self, items, kept, unchecked):
+        result = check(STOK, items=items)
+        assert (result.outcome, result.reason) == (PolicyOutcome.PROCEED, PolicyReason.OK)
+        assert [item.raw_name for item in result.args.items] == kept
+        assert result.unchecked_items == unchecked
+
+
+class TestUmum:
+    def test_fungsi_di_luar_daftar_ditolak(self):
+        result = check_arguments("daftar_anomali", AssistantArgs(), TODAY, NAMES)
+        assert (result.outcome, result.reason) == (PolicyOutcome.REJECT, PolicyReason.UNKNOWN_FUNCTION)
+
+    def test_args_pemanggil_tidak_berubah(self):
+        recap = AssistantArgs()
+        stock = AssistantArgs(items=[mention("tenda", "A", "B", "C"), mention("sb", "D", "E", "F")])
+        check_arguments(REKAP, recap, TODAY, NAMES)
+        check_arguments(STOK, stock, TODAY, NAMES)
+        assert recap.date_from is None
+        assert [item.raw_name for item in stock.items] == ["tenda", "sb"]

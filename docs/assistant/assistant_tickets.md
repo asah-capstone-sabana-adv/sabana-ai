@@ -6,46 +6,87 @@ Dibuat 2026-12-01. Penyusun: AI Engineering. Desain lengkap ada di `docs/assista
 
 Backend FS bisa memanggil endpoint asisten di layanan AI, dan pegawai bisa bertanya lewat kotak chat di HP untuk empat fungsi baca dasar (`cari_stok`, `info_alat`, `rekap_harian`, `cari_pesanan` termasuk status jaminan), dengan klarifikasi, penolakan, kartu data, dan tombol umpan balik. **Integrasi dengan FS termasuk MVP.**
 
-**Target:** 1-8 Desember 2026. Uji pra-MVP (curl ke layanan AI dengan server tiruan FS) sampai 6 Desember; deploy dan uji di sistem 7-8 Desember. Route FS perlu siap sekitar 5-6 Desember.
+**Target:** 1-8 Desember 2026. Uji pra-MVP (curl ke layanan AI dengan server tiruan FS) 6-7 Desember; deploy dan uji di sistem 7-8 Desember. Endpoint penerus, token asisten, dan penjaga cakupan di FS sudah selesai 2026-12-04.
 
 **Selesai bila:**
 - Endpoint asisten ter-deploy di Render dengan `X-API-Key`, dan kontraknya ada di `sabana-docs`.
 - Router dan ekstraksi argumen punya angka evaluasi di set uji berlabel.
 - Pertanyaan uji yang sudah dirancang lolos lewat curl ke layanan AI lokal dengan server tiruan FS (uji pra-MVP).
-- Satu pertanyaan per fungsi MVP berhasil dijawab end-to-end dari HP di sistem, dengan route FS sungguhan.
+- Satu pertanyaan per fungsi MVP berhasil dijawab end-to-end dari HP di sistem, dengan backend FS sungguhan.
 - Jalur tanpa LLM (templat) tetap menjawab saat LLM dimatikan.
 
-**Prinsip pengerjaan:** kontrak dulu. Layanan AI dikembangkan terhadap server tiruan route baca FS, supaya tidak menunggu FS. Kontrak dan permintaan route dibawa ke rapat tim 2 Desember.
+**Prinsip pengerjaan:** kontrak dulu. Sejak 2026-12-03 layanan AI memakai route baca FS yang sudah ada dan menyaring hasilnya sendiri, jadi FS tidak perlu membuat route `/assistant/*` untuk membaca data. Pengembangan tetap memakai server tiruan yang meniru bentuk respons route itu.
+
+**Batas alat:** `cari_stok` dan `info_alat` menampilkan maksimal 5 alat per pertanyaan, termasuk kandidat alat ambigu. Bila lebih, 5 alat pertama dijawab dan `answer` menyebut alat yang belum dicek.
+
+---
+
+## Pembagian kerja AI (2026-12-04)
+
+| Penanggung jawab | Peran | Tiket |
+| --- | --- | --- |
+| AI 1 | Pipeline: pertanyaan menjadi fungsi dan argumen, pengambilan data, gerbang LLM, endpoint, deploy | P1-P3, ASST-05a (bersama), ASST-05b, ASST-06, ASST-07, ASST-08, ASST-10a, ASST-10b, ASST-12, ASST-13 |
+| AI 2 | Eksplorasi model dan penyusunan jawaban | ASST-09, ASST-11, ASST-14a, ASST-14b, ASST-05a (bersama) |
+
+Modul saling terhubung lewat bentuk data di `app/schemas/assistant_internal.py`: `AssistantArgs` (ASST-06 ke ASST-07 dan ASST-08), `StockResult`, `OrderSearchResult`, dan `RecapResult` (ASST-08 ke ASST-09 dan ASST-11), serta `LlmGate` (ASST-10 ke ASST-11). Karena bentuk itu sudah tetap, ASST-09, ASST-11, dan ASST-14a bisa dikerjakan dengan data dan gerbang tiruan tanpa menunggu ASST-08 atau ASST-10. Perubahan bentuk diajukan lewat PR dan ditinjau AI 1.
+
+Titik temu AI 1 dan AI 2 hanya ASST-05a (setelah P3), ASST-11 dengan model asli (setelah ASST-10a), dan ASST-12.
+
+### Persiapan sebelum ASST-05a dibagi
+
+| ID | Tugas | Target |
+| --- | --- | --- |
+| P1 | Pecah `train_router.py` menjadi modul di `research/intent_classification/`; preprocess dan penanda di `app/intent/features.py`, `decide` di `app/intent/policy.py` (pola sama dengan `app/matching/`). **Selesai 2026-12-04** | 4 Des |
+| P2 | Dataset v2, total sekitar 500 pertanyaan. Semua tambahan masuk data latih dan berupa kelompok pertanyaan baru; 75 pertanyaan uji tetap | 4 Des |
+| P3 | Jalankan ulang out-of-fold, cek ambang, dan kunci ulang `router_config.json` | 5 Des |
+
+### ASST-05a: eksplorasi router
+
+| Pendekatan | Penanggung jawab | Catatan |
+| --- | --- | --- |
+| Aturan kata kunci, TF-IDF + regresi logistik, hibrida R1c | AI 1 | Sudah ada; R1c menjadi default MVP |
+| fastText + regresi logistik | AI 1 | Vektor pralatih; subkata membantu salah ketik |
+| TF-IDF + Linear SVM | AI 2 | Perlu kalibrasi probabilitas |
+| TF-IDF + Naive Bayes | AI 2 | |
+| word2vec + regresi logistik | AI 2 | Vektor pralatih |
+| Embedding ringan | AI 2 | Ukur juga RAM dan latensi; boleh bergeser ke setelah MVP |
+
+Semua kandidat dibandingkan secara out-of-fold dengan fold, seed, dan metrik yang sama. R1c diganti hanya bila ada kandidat yang jelas lebih baik. Data uji dijalankan **sekali**, setelah satu pemenang dikunci (ASST-05b), dan tidak dibuka untuk menyusun aturan atau fitur.
 
 ---
 
 ## Tiket MVP (sisi AI)
 
-| ID | Tiket | Hasil | Bergantung pada | Target |
-| --- | --- | --- | --- | --- |
-| ASST-01 | Draf kontrak `POST /v1/assistant/ask` di kontrak AI 0.4.0 (request, header `X-API-Key` + `Authorization: Bearer <token turunan>`, respons `status`/`answer`/`data`/`options`/`meta`, kode galat) dan usulan empat route baca FS | PR di `sabana-docs` | A1 (diputuskan) | 2 Des |
-| ASST-02 | Aturan pelabelan pertanyaan (`docs/assistant/labeling_guide.md`) | Diperbarui 2026-12-02; sisa butir bagian 9 | | 2 Des |
-| ASST-03 | Lembar eksperimen (`docs/assistant/experiment_sheet.md`) | Diperbarui 2026-12-02; target bagian 5 disetujui | ASST-02 | 2 Des |
-| ASST-04 | Set pertanyaan sintetis berlabel (sekitar 30 latih + 15 uji per kelas, 5 kelas; termasuk "tidak dikenal" dengan tag `mencurigakan`), pembagian per `group_id`, set uji salah ketik | Berkas data + statistik per kelas | ASST-02, DS-A1, DS-A2 | 2-3 Des |
-| ASST-05 | Router: baseline aturan kata kunci dan TF-IDF + regresi logistik, ambang dari validasi silang out-of-fold, artefak model | Modul router + angka di lembar eksperimen | ASST-04 | 3 Des |
-| ASST-06 | Ekstraksi argumen: tanggal dan rentang, beberapa alat (matcher Model B, kandidat ambigu maks 3), kode resi, status, nama pelanggan | Modul + tes | ASST-04 | 3-4 Des |
-| ASST-07 | Policy engine: daftar putih fungsi, validasi argumen, batas 500 karakter dan 31 hari, daftar putih field, nama sebagian, tolak perintah tulis | Modul + tes | ASST-05, ASST-06 | 4 Des |
-| ASST-08 | `fs_client.py`: fungsi pemanggil route baca FS (httpx, timeout, meneruskan token turunan, token tidak masuk log) + server tiruan untuk uji end-to-end | Modul + tiruan | ASST-01 | 4 Des |
-| ASST-09 | Penyusun jawaban: templat untuk semua fungsi dan status (`cari_stok` dan `info_alat` selalu templat), panjang per fungsi, potong 5 baris, total dihitung di kode | Modul + tes | ASST-07 | 5 Des |
-| ASST-10 | Gerbang LLM: ember RPM/TPM/RPD per hari penyedia, semaphore, retry berbatas tenggat, metering log, satu titik kait observability | `app/services/llm.py` + tes | | 5 Des |
-| ASST-11 | Penyusun jawaban lewat LLM untuk `rekap_harian` dan `cari_pesanan`, cek angka, jatuh ke templat | Modul + tes | ASST-09, ASST-10 | 6 Des |
-| ASST-12 | Endpoint asisten di FastAPI (`require_api_key`, tenggat internal 8-10 detik), tes end-to-end dengan server tiruan, uji pra-MVP lewat curl | Router FastAPI + tes | ASST-07 s.d. ASST-11 | 6 Des |
-| ASST-13 | Matikan `/docs`, `/redoc`, `/openapi.json` di produksi; deploy ke Render; uji di sistem dari HP dengan route FS sungguhan | Deploy + uji sistem | ASST-12, FS-A1, FS-A1b, FS-A2, FS-A3 | 7-8 Des |
-| ASST-14 | Uji kandidat model putaran pertama (20-30 pertanyaan, satu kunci resmi, model berversi tetap) | Tabel di lembar eksperimen | ASST-11 | 7-8 Des |
-| ASST-15 | Hapus router chatbot lama (`app/routers/assistant.py`, Groq) | Kode bersih | ASST-12 | 6 Des |
+Kolom "Bisa mulai" menunjukkan kapan pekerjaan bisa dimulai (dengan tiruan bila perlu); kolom "Disambung setelah" menunjukkan apa yang harus selesai sebelum hasilnya dipakai bersama.
+
+| ID | Tiket | Hasil | Oleh | Bisa mulai | Disambung setelah | Target |
+| --- | --- | --- | --- | --- | --- | --- |
+| ASST-01 | Kontrak `POST /v1/assistant/ask` (kontrak AI 0.4.0) dan usulan akses baca backend | PR di `sabana-docs` | AI 1 | selesai | | PR menunggu merge |
+| ASST-02 | Aturan pelabelan pertanyaan (`labeling_guide.md`) | Diperbarui 2026-12-02 | AI 1 | selesai | | 2 Des |
+| ASST-03 | Lembar eksperimen (`experiment_sheet.md`) | Diperbarui 2026-12-02 | AI 1 | selesai | | 2 Des |
+| ASST-04 | Set pertanyaan berlabel (`data/assistant/`) | Draf v1 selesai 2026-12-02 (231 pertanyaan); lanjut sebagai P2 | AI 1 | selesai | | 2 Des |
+| ASST-05a | Eksplorasi router (tabel di atas) | Angka per kandidat di lembar eksperimen | AI 1, AI 2 | setelah P3 | | 6 Des |
+| ASST-05b | Pilih pemenang, kunci ambang, uji data uji sekali, simpan artefak model dan pemuatnya (`app/intent/router.py`), sambungkan lewat `app/services/router_intent.py` | Modul router + artefak + angka uji | AI 1 | setelah ASST-05a | | 6 Des |
+| ASST-06 | Ekstraksi argumen ke `AssistantArgs`: tanggal dan rentang, beberapa alat (matcher Model B, kandidat ambigu maks 3, maks 5 alat), kode resi, status, nama pelanggan | Modul + tes. **Selesai 2026-12-06**; di data latih alat top-1 0,965 dan tanggal 1,000 (`experiment_sheet.md` 7.2), angka data uji diambil di ASST-05b | AI 1 | sekarang | | 5 Des |
+| ASST-07 | Policy engine: daftar putih fungsi, validasi argumen, batas 500 karakter, 31 hari, dan 5 alat, tolak perintah tulis | Modul + tes. **Selesai 2026-12-05** (`8b996eb`); batas 500 karakter dijaga skema permintaan dan penolakan perintah tulis oleh kebijakan routing | AI 1 | sekarang, dengan `AssistantArgs` tiruan | ASST-06 | 6 Des |
+| ASST-08 | `fs_client.py`: route FS yang sudah ada (`GET /items/{id}`, `/orders`, `/orders/{id}`, `/recaps/daily`) dengan httpx (dipindah ke dependensi utama), timeout 3 detik, alamat dari env; token diteruskan dan tidak masuk log; daftar putih field dan **penyamaran nama** ("Rani S.") sesaat setelah respons diterima; rumus ready di satu fungsi (mengurangi pesanan `DIAMBIL` dan `DISIAPKAN`, ambil halaman berikutnya bila lebih dari 100); keluaran `StockResult`, `OrderSearchResult`, `RecapResult`; server tiruan dan tes kontrak | Modul + tiruan + tes. **Selesai 2026-12-05** (`66bfc5e`), diuji ke backend FS ter-deploy dengan login pegawai; token asisten diuji saat integrasi | AI 1 | sekarang | | 5 Des |
+| ASST-09 | Penyusun jawaban templat dari `StockResult`, `OrderSearchResult`, `RecapResult`, dan `CatalogItem`, untuk semua fungsi dan status (`cari_stok` dan `info_alat` selalu templat, satu kalimat per alat, maksimal 5 alat), panjang per fungsi (desain 8.3), potong 5 baris, total dihitung di kode | Modul + tes | AI 2 | sekarang, dengan hasil tiruan | ASST-08 | 6 Des |
+| ASST-10a | Gerbang LLM minimal sesuai `LlmGate`: satu klien Chat Completions format OpenAI (`httpx`), Cloudflare dulu lalu Groq, timeout, `None` saat gagal, metering ke log | Modul + tes (`tests/test_llm_gate.py`). **Selesai 2026-12-05** (`24bd667`) | AI 1 | sekarang | | 5 Des |
+| ASST-10b | Gerbang LLM lengkap: ember RPM/TPM/RPD per hari penyedia, jatah per fitur, semaphore, retry berbatas tenggat, model cadangan berurutan, RPD dibangun ulang saat restart | Modul + tes. **Selesai 2026-12-06**; kuota Cloudflare diperkirakan 3000 per hari untuk semua modelnya, batas token harian Groq tidak dijaga | AI 1 | setelah ASST-10a | | 6-7 Des |
+| ASST-11 | Jawaban LLM untuk `rekap_harian` dan `cari_pesanan` (desain 8.7): fakta, prompt, cek bentuk, cek angka, jatuh ke templat. Boleh bergeser ke setelah MVP | Modul + tes | AI 2 | sekarang, dengan gerbang tiruan | ASST-09, ASST-10a | 6 Des |
+| ASST-12 | Endpoint asisten di FastAPI (`require_api_key`, tenggat internal 8-10 detik), tes end-to-end dengan server tiruan, uji pra-MVP lewat curl. LLM disambung bila ASST-10 dan ASST-11 sudah siap | Router FastAPI + tes | AI 1 | setelah modul siap | ASST-05b, ASST-07, ASST-08, ASST-09 | 6-7 Des |
+| ASST-13 | Matikan `/docs`, `/redoc`, `/openapi.json` di produksi; deploy ke Render; kirim `AI_SERVICE_URL` dan `AI_API_KEY` ke FS lewat jalur privat; FS mengubah `VITE_USE_MOCK_ASSISTANT` menjadi `false`; uji dari HP dengan backend FS sungguhan | Deploy + uji sistem | AI 1 | setelah ASST-12 | FS-A3 | 7-8 Des |
+| ASST-14a | Set Q-jawaban: 20-30 pertanyaan dengan data fungsi contoh dalam bentuk `assistant_internal.py`, tanpa data pribadi, termasuk hasil kosong dan pesanan terlambat | Data + skrip | AI 2 | sekarang | | 5 Des |
+| ASST-14b | Uji kandidat model: Gemma (Cloudflare) dan Qwen 3.8 27B (Groq) berdampingan sebagai kandidat utama (urutan di `model_candidates.md` bagian 7; Gemini hanya pilihan terakhir). Boleh bergeser ke setelah MVP | Tabel di lembar eksperimen | AI 2 | setelah ASST-10a dan ASST-11 | | 7-8 Des |
+| ASST-15 | Hapus router chatbot lama (`app/routers/assistant.py`, Groq) | **Selesai** (`8eea545`, diganti stub asisten) | AI 1 | selesai | | 2 Des |
 
 ## Kebutuhan dari FS untuk MVP
 
 | ID | Tiket FS | Dibutuhkan untuk |
 | --- | --- | --- |
-| FS-A1 | Empat route baca asisten: `cari_stok` dan `info_alat` (daftar alat), `rekap_harian`, `cari_pesanan` (kode resi, status, atau nama; termasuk jaminan), tanpa nomor WA, membungkus fungsi yang sudah ada; rumus ready per alat dikurangi unit `DIAMBIL`. Target 5-6 Des | ASST-08 (tiruan dulu, route asli untuk ASST-13) |
-| FS-A1b | Token turunan (60 detik, `assistant:read`) + middleware cek cakupan di route asisten | ASST-13 |
-| FS-A2 | Endpoint backend yang meneruskan pertanyaan, tanggal hari ini, dan daftar alat ke layanan AI; timeout 15 detik | ASST-13 |
+| FS-A1 | ~~Empat route baca asisten~~ **dicabut 2026-12-03**: layanan AI memakai route yang sudah ada. Jawaban rumus ready **diterima 2026-12-04**: kolom stok tidak dikurangi manual; ready = `max(0, stok_tersedia − DIAMBIL − DISIAPKAN)` | Rumus ready di ASST-08 |
+| FS-A1b | Token asisten (60 detik, `assistant:read`) dan penjaga cakupan di `authenticate` **dan** `apiKeyOrJwtAuth`: token itu hanya boleh `GET` ke `/items`, `/orders`, dan `/recaps`. **Selesai 2026-12-04** (`c87dddb`) | ASST-13 |
+| FS-A2 | `POST /api/v1/assistant/ask`: meneruskan pertanyaan, tanggal hari ini, dan daftar alat ke layanan AI; timeout 15 detik. Frontend sudah memanggilnya. **Selesai 2026-12-04** (`c87dddb`); frontend mengubah `VITE_USE_MOCK_ASSISTANT` menjadi `false` setelah layanan AI ter-deploy | ASST-13 |
 | FS-A3 | Kotak chat asisten di HP: teks jawaban, satu komponen kartu data umum, tombol pilihan, tombol Benar dan Salah | Demo MVP |
 | FS-A4 | Tabel riwayat pertanyaan (skema dari DS) dan penulisannya, termasuk umpan balik; umpan balik sepenuhnya di FS | Data latih router (boleh menyusul di minggu yang sama) |
 
@@ -61,10 +102,12 @@ Backend FS bisa memanggil endpoint asisten di layanan AI, dan pegawai bisa berta
 
 | Risiko | Penanganan |
 | --- | --- |
-| Route FS belum siap 5-6 Des (integrasi termasuk MVP) | Kontrak dan permintaan dibawa ke rapat 2 Des; pengembangan AI tetap jalan dengan server tiruan; bila FS terlambat, uji sistem bergeser dan uji pra-MVP menjadi bukti sementara |
+| Endpoint penerus, token, atau penjaga cakupan FS belum siap 5-6 Des (integrasi termasuk MVP) | Pengembangan AI tetap jalan dengan server tiruan; jika FS terlambat, uji sistem bergeser dan uji pra-MVP menjadi bukti sementara. Asisten tidak dinyalakan di produksi sebelum penjaga cakupan terpasang |
+| Bentuk respons route FS berubah, karena layanan AI bergantung padanya | Daftar field yang dipakai ditulis di usulan; tes kontrak di ASST-08; FS mengabari sebelum mengubahnya |
+| Data pribadi (nomor WA, nama lengkap, catatan) ikut masuk ke layanan AI dari `/orders` dan `/recaps` | Daftar putih field sesaat setelah respons diterima; respons mentah tidak masuk log dan tidak masuk LLM; ada tes untuk keduanya |
 | Data latih sintetis terlalu mudah | Ditulis dengan variasi santai, singkatan, dan salah ketik; angka dibaca sebagai batas atas |
-| Kuota atau kualitas LLM mengecewakan | Templat untuk semua fungsi sudah jadi sebelum LLM disambung (ASST-09 sebelum ASST-11) |
-| Waktu satu minggu sempit | Urutan di atas memprioritaskan jalur tanpa LLM; ASST-11 dan ASST-14 boleh bergeser tanpa menggagalkan MVP |
+| Kuota atau kualitas LLM mengecewakan | Templat untuk semua fungsi sudah jadi sebelum LLM disambung (ASST-09 sebelum ASST-11); urutan penyedia Cloudflare, Groq, lalu Gemini (`model_candidates.md`) |
+| Waktu satu minggu sempit | Urutan di atas memprioritaskan jalur tanpa LLM; ASST-10b, ASST-11, ASST-14b, dan embedding di ASST-05a boleh bergeser tanpa menggagalkan MVP |
 
 ---
 
@@ -93,6 +136,10 @@ Diurutkan dari yang paling dekat dengan MVP. Prioritas akhirnya ditentukan setel
 | POST-15 | **Peran pegawai dan batas laju per pegawai** di policy engine | Keamanan saat aksi tulis dibuka | Rendah di AI | Kolom peran di FS |
 | POST-16 | **Deploy di Raspberry Pi** dengan lapisan keamanan (bagian 4.6) | Eksplorasi ops | Sedang | |
 | POST-17 | **Model pencocokan v3** (fitur TF-IDF n-gram karakter + kamus alias, latih ulang, ambang dari OOF) | Matcher lebih baik untuk ekstraksi dan asisten | Sedang | Kamus alias dan eksplorasi TF-IDF selesai |
+| POST-18 | **Warna baris kartu** (`rows[].tone`: `default`, `warning`, `danger`, `success`), opsional di kontrak, kontrak 0.5.0. Ditunda dari MVP 2026-12-02: di MVP nilainya kecil, di `daftar_anomali` dan briefing menjadi prioritas visual. Aturan deterministik di penyusun jawaban (terlambat atau stok habis → `danger`) | Prioritas visual untuk anomali dan daftar campuran | Rendah (satu field + aturan + tes) | POST-04; FS sudah menyiapkan tampilannya (`AssistantDataCard`) |
+| POST-19 | **`options[].function_hint`**: penanda fungsi pada tombol agar ketukan melewati router. Ditunda 2026-12-02: FS belum memakainya di logika UI. Dipertimbangkan hanya bila teks tombol sering salah diklasifikasi router | Mencegah tombol memicu `clarify` berulang | Sedang (mengubah kontrak request, jalur kedua di router) | ASST-05b selesai dan terukur |
+| POST-20 | **Beberapa permintaan dalam satu pesan**: pesan dipecah menjadi segmen (mis. "Yoga udah balikin belum? terus sleeping bag polar tebal ada ga? ORD-... udah kembali?"), setiap segmen dirouting dan dieksekusi, lalu jawabannya digabung. Berbeda dari POST-01 (tawaran maksud kedua). **Prioritas paling rendah:** dikerjakan hanya bila sebagian besar kandidat post-MVP lain (minimal separuhnya) sudah selesai | Pegawai tidak perlu bertanya satu per satu | Tinggi (pemecah segmen, batas jumlah permintaan, status gabungan, kontrak `data` menjadi daftar kartu, tampilan FS, data dan metrik pemotongan) | POST-01, kontrak AI dan app versi baru |
+| POST-21 | **Metering dan ember kuota di Upstash Redis** (free tier), lewat antarmuka yang sama dengan `MeteringLog`. **Prioritas paling belakang** | Hitungan kuota tidak hilang saat layanan tidur atau redeploy | Rendah-sedang (dependensi dan rahasia baru) | ASST-10b |
 
 ### Arah yang diusulkan
 

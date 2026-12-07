@@ -1,0 +1,18 @@
+{
+  "question": "stok tenda 4 orang sama sleeping bag",
+  "today": "2026-12-02",
+  "catalog_version": "2026-12-02T08:00:00Z",
+  "catalog": [
+    {
+      "item_id": "TND-03",
+      "name": "Tenda Dome Kapasitas 4",
+      "category": "Tenda",
+      "capacity": "4-5 Orang"
+    },
+    {
+      "item_id": "TDR-01",
+      "name": "Sleeping Bag Polar Standar",
+      "category": "Tidur"
+    }
+  ]
+}

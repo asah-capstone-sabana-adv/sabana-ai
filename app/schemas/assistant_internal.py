@@ -1,0 +1,142 @@
+"""Internal data shapes passed between assistant modules.
+
+Flow of one question:
+    router_intent -> arguments (AssistantArgs) -> policy -> fs_client (results below)
+    -> answer (template) or answer_llm (through the LLM gate)
+
+These shapes never leave the AI service; the public response is `AskResponse` in
+`app/schemas/assistant.py`.
+"""
+
+from datetime import date
+from enum import StrEnum
+from typing import Protocol
+
+from pydantic import BaseModel, Field
+
+
+# enums
+class OrderStatus(StrEnum):
+    DIAJUKAN = "DIAJUKAN"
+    DISIAPKAN = "DISIAPKAN"
+    DIAMBIL = "DIAMBIL"
+    DIKEMBALIKAN = "DIKEMBALIKAN"
+    BATAL = "BATAL"
+
+
+class CollateralType(StrEnum):
+    KTP = "KTP"
+    SIM = "SIM"
+    KTM = "KTM"
+    KARTU_PELAJAR = "KARTU_PELAJAR"
+
+
+class CollateralStatus(StrEnum):
+    DITAHAN = "DITAHAN"
+    DIKEMBALIKAN = "DIKEMBALIKAN"
+
+
+# Arguments: arguments -> policy -> fs_client
+class ItemMatch(BaseModel):
+    """One item mention in the question and the catalog items it may refer to."""
+
+    raw_name: str = Field(description="Text as typed by the staff member, e.g. 'sb'.")
+    item_ids: list[str] = Field(
+        default_factory=list,
+        max_length=3,
+        description="One id when the match is sure, two or three when ambiguous, empty when not found.",
+    )
+    weak_candidates: list[str] = Field(
+        default_factory=list,
+        max_length=3,
+        description="Closest ids when item_ids is empty but some catalog items scored below the review threshold.",
+    )
+
+
+class AssistantArgs(BaseModel):
+    """Arguments extracted from the question; which fields are used depends on the function."""
+
+    items: list[ItemMatch] = Field(default_factory=list, description="cari_stok and info_alat.")
+    date_from: date | None = Field(default=None, description="rekap_harian.")
+    date_to: date | None = None
+    date_unclear: bool = Field(
+        default=False, description="A date range was mentioned but could not be read (e.g. 'dari Oktober sampai sekarang')."
+    )
+    order_code: str | None = Field(default=None, description="cari_pesanan, as typed.")
+    order_status: OrderStatus | None = None
+    customer_name: str | None = Field(default=None, description="Search text only; never shown in an answer.")
+
+
+# Results: fs_client -> answer and answer_llm
+class StockResult(BaseModel):
+    """Stock of one item. `ready` = max(0, stok_tersedia - disewa - disiapkan), computed in fs_client."""
+
+    item_id: str
+    name: str
+    ready: int
+    disiapkan: int = Field(description="Units in orders with status DISIAPKAN.")
+    disewa: int = Field(description="Units in orders with status DIAMBIL.")
+    kotor: int
+    dicuci: int
+    rusak: int
+    diperbaiki: int
+    total: int
+
+
+class OrderLine(BaseModel):
+    item_name: str
+    quantity: int
+
+
+class OrderResult(BaseModel):
+    """One order after the field whitelist. The full customer name and phone number never reach this shape."""
+
+    order_id: str
+    status: OrderStatus
+    customer_short: str = Field(description="First name and initial, e.g. 'Rani S.'.")
+    pickup_date: date
+    return_date: date
+    days_late: int | None = Field(default=None, description="Set when the order is DIAMBIL and past return_date.")
+    lines: list[OrderLine] = Field(default_factory=list)
+    collateral_type: CollateralType | None = None
+    collateral_status: CollateralStatus | None = None
+
+
+class OrderSearchResult(BaseModel):
+    orders: list[OrderResult] = Field(max_length=5, description="Already sorted; at most five.")
+    total: int = Field(ge=0, description="Number of matching orders before truncation.")
+    active_only: bool = Field(
+        default=False,
+        description="A name matched too many orders to read the history: orders and total cover "
+        "DIAJUKAN, DISIAPKAN, and DIAMBIL only.",
+    )
+
+
+class RecapResult(BaseModel):
+    """Daily recap; totals come from the backend summary, lists from its groups."""
+
+    recap_date: date
+    total_disiapkan: int
+    total_diambil: int
+    total_dikembalikan: int
+    total_terlambat: int
+    disiapkan: list[OrderResult] = Field(default_factory=list)
+    diambil: list[OrderResult] = Field(default_factory=list)
+    dikembalikan: list[OrderResult] = Field(default_factory=list)
+    terlambat: list[OrderResult] = Field(default_factory=list)
+
+
+# LLM gate: llm -> answer_llm
+class LlmReply(BaseModel):
+    text: str
+    model: str = Field(description="Full model name with version, as sent to the provider.")
+    tokens_in: int
+    tokens_out: int
+
+
+class LlmGate(Protocol):
+    async def generate(
+        self, feature: str, system: str, user: str, max_tokens: int, timeout_s: float
+    ) -> LlmReply | None:
+        """Returns None when the call is skipped or fails (empty bucket, quota, provider error, timeout)."""
+        ...
