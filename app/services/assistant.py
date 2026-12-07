@@ -47,6 +47,7 @@ from app.services.policy import (
 
 WIB = ZoneInfo("Asia/Jakarta")
 MAX_QUERY_CHARS = 500
+LLM_MARGIN_S = 0.5  # part of the deadline kept back to send the template answer
 # Policy reasons asked back with a sentence of the answer templates (ASST-09).
 CLARIFY_REASON = {
     PolicyReason.NO_ITEMS: ClarifyReason.ALAT_KOSONG,
@@ -133,12 +134,35 @@ async def _answer(body: AskRequest, token: str, request_id: str, deps: Assistant
     text, answered_by = reply.text, AnsweredBy.TEMPLATE
     if reply.facts is not None and deps.llm_enabled and deps.gate is not None:
         remaining = deps.deadline_s - (time.monotonic() - started)
-        phrased = await compose_llm_answer(body.question, function, reply.facts, deps.gate, remaining)
+        phrased = await _phrase_with_llm(body.question, function, reply.facts, deps.gate, remaining, request_id)
         if phrased is not None:
-            text, answered_by = phrased[0], AnsweredBy.LLM
+            text, answered_by = phrased, AnsweredBy.LLM
     return _response(
         AssistantStatus.ANSWERED, text, request_id, data=reply.card, answered_by=answered_by, **shared
     )
+
+
+async def _phrase_with_llm(
+    question: str,
+    function: AssistantFunction,
+    facts: RecapResult | OrderSearchResult,
+    gate: LlmGate,
+    remaining_s: float,
+    request_id: str,
+) -> str | None:
+    """The LLM sentence, or None when it is skipped, fails, or runs too long; the template
+    answer then stands. The log names only the error type, because its message may hold data.
+    """
+    budget = remaining_s - LLM_MARGIN_S
+    if budget <= 0:
+        return None
+    try:
+        async with asyncio.timeout(budget):
+            phrased = await compose_llm_answer(question, function, facts, gate, budget)
+    except Exception as error:  # noqa: BLE001 - a ready template answer must survive any LLM fault
+        logger.warning(f"LLM answer failed: {type(error).__name__}, request_id={request_id}")
+        return None
+    return phrased[0] if phrased else None
 
 
 def _response(

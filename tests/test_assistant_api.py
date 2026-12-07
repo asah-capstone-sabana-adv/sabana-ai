@@ -285,6 +285,30 @@ class TestLlm:
         assert data["answer"].startswith("Rekap hari ini:")
         assert data["meta"]["answered_by"] == "template"
 
+    @pytest.mark.parametrize("fault", [NotImplementedError, RuntimeError, ValueError])
+    def test_llm_melempar_tetap_templat(self, serve, monkeypatch, fault):
+        async def compose(*args):
+            raise fault("rusak")
+
+        monkeypatch.setattr("app.services.assistant.compose_llm_answer", compose)
+        serve(gate=FakeGate(), llm_enabled=True)
+        response = ask("rekap hari ini")
+
+        assert response.status_code == 200
+        data = response.json()
+        assert (data["status"], data["meta"]["answered_by"]) == ("answered", "template")
+        assert data["answer"].startswith("Rekap hari ini:")
+
+    def test_llm_terlalu_lama_tetap_templat(self, serve, monkeypatch):
+        async def compose(*args):
+            await asyncio.sleep(5)
+
+        monkeypatch.setattr("app.services.assistant.compose_llm_answer", compose)
+        serve(gate=FakeGate(), llm_enabled=True, deadline_s=1.0)
+        data = ask("rekap hari ini").json()
+
+        assert (data["status"], data["meta"]["answered_by"]) == ("answered", "template")
+
     def test_llm_mati_tidak_dipanggil(self, serve, monkeypatch):
         called = []
 
