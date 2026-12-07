@@ -15,7 +15,6 @@ import asyncio
 import logging
 import re
 import time
-from collections.abc import Awaitable, Callable
 from datetime import date, datetime
 from enum import StrEnum
 from urllib.parse import quote
@@ -243,15 +242,6 @@ def _units_of(orders: list[_FsOrder], item_id: str) -> int:
     return sum(Orderline.quantity for order in orders for Orderline in order.items if Orderline.item_id == item_id)
 
 
-def _case_variants(name: str) -> list[str]:
-    """Usual capitalisations of a name: title case, as typed, lower case, upper case; no repeats."""
-    return list(dict.fromkeys((name.title(), name, name.lower(), name.upper())))
-
-
-def _booked_at(order: _FsOrder) -> float:
-    return order.created_at.timestamp() if order.created_at else 0.0
-
-
 def _parse[Body: _FsModel](model: type[Body], payload: object) -> Body:
     """Validates a response body; a changed FS shape is reported by field name only."""
     try:
@@ -333,11 +323,11 @@ class FsClient:
         active_only = False
         if name:
             try:
-                found = await self._search_name(self._get_all_orders, params, name, token)
+                found = await self._get_all_orders({**params, "q": name}, token)
             except FsError as error:
                 if error.kind != FsErrorKind.INCOMPLETE or status is not None:
                     raise
-                found = await self._search_name(self._get_active_orders, params, name, token)
+                found = await self._get_active_orders({**params, "q": name}, token)
                 active_only = True
             found = filter_by_name(found, name)
         elif status in ACTIVE_STATUSES:
@@ -394,23 +384,6 @@ class FsClient:
             if number >= page.pagination.total_pages:
                 return orders
         raise FsError(FsErrorKind.INCOMPLETE)
-
-    async def _search_name(
-        self,
-        fetch: Callable[[dict, str], Awaitable[list[_FsOrder]]],
-        params: dict,
-        name: str,
-        token: str,
-    ) -> list[_FsOrder]:
-        """Orders whose `q` search matches any usual capitalisation of `name`, newest booking first.
-
-        FS compares `q` case-sensitively (its tables use a binary collation), so "budi" alone
-        would miss "Budi". Mixed capitals such as "McDonald" are only found when typed that way.
-        Search `name` once when FS compares in lower case.
-        """
-        groups = await asyncio.gather(*(fetch({**params, "q": variant}, token) for variant in _case_variants(name)))
-        merged = {order.id: order for group in groups for order in group}
-        return sorted(merged.values(), key=_booked_at, reverse=True)
 
     async def _get_active_orders(self, params: dict, token: str) -> list[_FsOrder]:
         """Every active order matching `params`; FS takes one status per call."""

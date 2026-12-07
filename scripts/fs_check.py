@@ -15,6 +15,7 @@ Needs FS_BASE_URL in .env, ending in /api/v1.
 
 Run: uv run python -m scripts.fs_check
      uv run python -m scripts.fs_check --item TND-03 --code ORD-202612-0007 --name rani --name budi
+     uv run python -m scripts.fs_check --probe-name budi    # does FS still tell upper and lower case apart?
 """
 
 import argparse
@@ -142,6 +143,27 @@ def show_orders(result: OrderSearchResult | None) -> None:
         )
 
 
+async def probe_case(http: httpx.AsyncClient, base_url: str, token: str, name: str) -> int:
+    """Asks FS for orders matching `name` as title case, lower case, and upper case, without the
+    client's capitalisation workaround, and says whether FS still tells the cases apart.
+    Prints counts only.
+    """
+    totals = {}
+    for label, text in (("Title Case", name.title()), ("huruf kecil", name.lower()), ("HURUF BESAR", name.upper())):
+        body = await raw(http, base_url, token, "/orders", {"q": text, "limit": 1})
+        totals[label] = ((body or {}).get("pagination") or {}).get("total_items")
+        print(f"  q {label}: {totals[label]} pesanan")
+    counts = set(totals.values())
+    if counts <= {0, None}:
+        print("Tidak ada hasil untuk nama itu; coba nama pelanggan yang ada.")
+        return 1
+    if len(counts) == 1:
+        print("FS tidak lagi membedakan huruf besar dan kecil: akalan kapital boleh dicabut.")
+        return 0
+    print("FS masih membedakan huruf besar dan kecil: akalan kapital masih diperlukan.")
+    return 1
+
+
 def short_code(code: str) -> str | None:
     """The code with a 3-digit sequence, to try the zero-padding retry; None when not possible."""
     head, hyphen, sequence = code.rpartition("-")
@@ -162,6 +184,8 @@ async def run(args: argparse.Namespace) -> int:
     async with httpx.AsyncClient() as http:
         try:
             token = await login(http, base_url)
+            if args.probe_name:
+                return await probe_case(http, base_url, token, args.probe_name)
             listing = await raw(http, base_url, token, "/orders", {"include_details": "true", "limit": 20})
         except httpx.HTTPError as error:
             raise SystemExit(f"Backend tidak bisa dihubungi: {type(error).__name__}") from None
@@ -213,6 +237,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Uji FsClient ke backend FS dengan login pegawai.")
     parser.add_argument("--item", action="append", help="id alat, boleh diulang; default dari daftar pesanan")
     parser.add_argument("--code", help="kode pesanan; default dari daftar pesanan")
+    parser.add_argument("--probe-name", help="hanya cek apakah pencarian nama FS masih membedakan huruf besar dan kecil")
     parser.add_argument(
         "--name", action="append", help="nama pelanggan untuk dicari, boleh diulang; default dari daftar pesanan, tidak dicetak"
     )

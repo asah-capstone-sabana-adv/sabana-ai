@@ -88,9 +88,10 @@ class FakeFs:
             return answer
         query = request.url.params.get("q")
         if query and "data" in answer:
-            # Like FS: `q` is a case-sensitive substring of the code, name, or phone number.
+            # Like FS: `q` is a case-insensitive substring of the code, name, or phone number.
             fields = ("id", "customer_name", "customer_phone")
-            rows = [row for row in answer["data"] if any(query in str(row.get(field, "")) for field in fields)]
+            rows = [row for row in answer["data"]
+                    if any(query.lower() in str(row.get(field, "")).lower() for field in fields)]
             answer = {**answer, "data": rows}
         return httpx.Response(200, json=answer)
 
@@ -407,9 +408,9 @@ class TestPesananPerNama:
 
         assert (result.active_only, result.total) == (True, 2)
         assert [order.order_id for order in result.orders] == ["TELAT", "AMBIL"]
-        # Three capitalisations: each rejected as a full search, then once per active status.
-        assert len(fs.requests) == 12
-        assert {request.url.params["q"] for request in fs.requests} == {"Zulaikha", "zulaikha", "ZULAIKHA"}
+        # One full search rejected, then one search per active status.
+        assert len(fs.requests) == 4
+        assert {request.url.params["q"] for request in fs.requests} == {"zulaikha"}
 
     @pytest.mark.asyncio
     async def test_hasil_lengkap_tidak_ditandai(self):
@@ -426,7 +427,7 @@ class TestPesananPerNama:
             await fs.client.search_orders(TOKEN, TODAY, status=OrderStatus.DIKEMBALIKAN, customer_name="zulaikha")
 
         assert caught.value.kind == FsErrorKind.INCOMPLETE
-        assert len(fs.requests) == 3  # one per capitalisation, no fallback
+        assert len(fs.requests) == 1  # no fallback
 
     @pytest.mark.asyncio
     async def test_aktif_juga_terlalu_banyak_jadi_galat(self):
@@ -443,42 +444,29 @@ class TestPesananPerNama:
 
         await fs.client.search_orders(TOKEN, TODAY, status=OrderStatus.DIAMBIL, customer_name=" Zulaikha ")
 
-        assert [request.url.params["q"] for request in fs.requests] == ["Zulaikha", "zulaikha", "ZULAIKHA"]
+        assert [request.url.params["q"] for request in fs.requests] == ["Zulaikha"]
         params = fs.requests[0].url.params
         assert (params["status"], params["include_details"]) == ("DIAMBIL", "true")
 
 
 class TestKapitalNama:
-    """FS compares `q` case-sensitively, so several capitalisations are searched."""
+    """FS compares `q` without regard to case, so the name is sent once, as typed."""
 
     @staticmethod
     async def search(name: str, *orders: dict):
         fs = FakeFs({"/orders?&1": orders_page(list(orders))})
-        return await fs.client.search_orders(TOKEN, TODAY, customer_name=name)
+        return await fs.client.search_orders(TOKEN, TODAY, customer_name=name), fs
 
     @pytest.mark.asyncio
     async def test_huruf_kecil_menemukan_nama_berkapital(self):
-        result = await self.search("budi santoso", order_json(customer_name="Budi Santoso"))
+        result, fs = await self.search("budi santoso", order_json(customer_name="Budi Santoso"))
 
         assert result.total == 1
+        assert [request.url.params["q"] for request in fs.requests] == ["budi santoso"]
 
     @pytest.mark.asyncio
-    async def test_gabungan_tanpa_dobel_dan_booking_terbaru_dulu(self):
-        rows = [
-            ("LAMA", "BUDI Hartono", "2026-09-01T00:00:00.000Z"),
-            ("BARU", "budi wijaya", "2026-11-01T00:00:00.000Z"),
-            ("TENGAH", "Budi budiman", "2026-10-01T00:00:00.000Z"),
-        ]
-        orders = [order_json(id=i, customer_name=n, created_at=c, status="DIKEMBALIKAN") for i, n, c in rows]
-
-        result = await self.search("bUdi", *orders)
-
-        assert result.total == 3
-        assert [order.order_id for order in result.orders] == ["BARU", "TENGAH", "LAMA"]
-
-    @pytest.mark.asyncio
-    async def test_kapital_campur_ketemu_bila_diketik_persis(self):
-        result = await self.search("McDonald", order_json(customer_name="Ronald McDonald"))
+    async def test_kapital_campur_ketemu_dengan_huruf_kecil(self):
+        result, _ = await self.search("mcdonald", order_json(customer_name="Ronald McDonald"))
 
         assert result.total == 1
 
