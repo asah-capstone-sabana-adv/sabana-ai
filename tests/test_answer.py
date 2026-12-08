@@ -19,6 +19,7 @@ from app.schemas.assistant_internal import (
     OrderSearchResult,
     OrderStatus,
     RecapResult,
+    StockOnDate,
     StockResult,
 )
 from app.schemas.extract import CatalogItem
@@ -31,6 +32,7 @@ from app.services.answer import (
     answer_recap,
     answer_rejected,
     answer_stock,
+    answer_stock_on_date,
     format_date,
     format_rupiah,
 )
@@ -64,6 +66,54 @@ def order(order_id="ORD-001", status=OrderStatus.DIAMBIL, name="Rani S.",
         return_date=ret, days_late=days_late, lines=lines or [],
         collateral_type=ctype, collateral_status=cstatus,
     )
+
+
+
+def on_date(item_id="TND-03", name="Tenda 4 orang", available=2, booked=3, first=date(2026, 12, 12), last=None):
+    return StockOnDate(
+        item_id=item_id, name=name, date_from=first, date_to=last or first,
+        available=available, booked=booked, stock_now=available + booked,
+    )
+
+
+class TestStokTanggal:
+    def test_satu_hari(self):
+        s = {"TND-03": on_date()}
+        text, card = answer_stock_on_date([mention("tenda 4", "TND-03")], s, AS_OF)
+        assert text == "Tenda 4 orang: 2 unit tersedia 12 Des. Belum termasuk pesanan yang belum dikonfirmasi."
+        assert card.function == AssistantFunction.CARI_STOK
+        assert [(r.label, r.value) for r in card.rows] == [("Tenda 4 orang", "tersedia 2 · terpesan 3")]
+
+    @pytest.mark.parametrize(
+        ("first", "last", "label"),
+        [
+            (date(2026, 12, 12), date(2026, 12, 14), "sepanjang 12-14 Des"),
+            (date(2026, 12, 30), date(2027, 1, 2), "sepanjang 30 Des - 2 Jan"),
+        ],
+    )
+    def test_rentang_menyebut_sepanjang(self, first, last, label):
+        s = {"TND-03": on_date(first=first, last=last)}
+        text, _ = answer_stock_on_date([mention("tenda 4", "TND-03")], s, AS_OF)
+        assert f"2 unit tersedia {label}." in text
+
+    def test_catatan_hanya_sekali(self):
+        s = {"A": on_date("A", "Alat A"), "B": on_date("B", "Alat B", available=0, booked=4)}
+        text, card = answer_stock_on_date([mention("a", "A"), mention("b", "B")], s, AS_OF)
+        assert text.count("Belum termasuk") == 1
+        assert "Alat B: 0 unit tersedia 12 Des." in text
+        assert len(card.rows) == 2
+
+    def test_alat_tidak_ditemukan_tanpa_catatan(self):
+        text, card = answer_stock_on_date([ItemMatch(raw_name="golok")], {}, AS_OF)
+        assert text == "Tidak ditemukan: golok."
+        assert card.rows == []
+
+    def test_lebih_dari_lima_alat_sebut_yang_belum_dicek(self):
+        ids = [f"AKS-0{i}" for i in range(1, 8)]
+        s = {i: on_date(i, f"Alat {i}") for i in ids}
+        text, card = answer_stock_on_date([mention(f"alat{n}", i) for n, i in enumerate(ids, 1)], s, AS_OF)
+        assert len(card.rows) == 5
+        assert "Belum dicek: alat6 dan alat7." in text
 
 
 class TestStok:

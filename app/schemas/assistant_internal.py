@@ -83,6 +83,23 @@ class StockResult(BaseModel):
     total: int
 
 
+class StockOnDate(BaseModel):
+    """Availability of one item over `date_from` to `date_to` (one day when they are equal).
+
+    `available` is the lowest number of units free on any day of the range, so it is what can be
+    rented for the whole range. `booked` is the highest number of units kept away on one day, and
+    `stock_now` the units that are not dirty, being washed, broken, or in repair today.
+    """
+
+    item_id: str
+    name: str
+    date_from: date
+    date_to: date
+    available: int
+    booked: int
+    stock_now: int
+
+
 class OrderLine(BaseModel):
     item_name: str
     quantity: int

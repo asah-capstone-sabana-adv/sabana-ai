@@ -21,6 +21,7 @@ MAX_ITEM_IDS = 5
 MAX_SUGGESTIONS = 2
 MAX_RANGE_DAYS = 31
 MAX_DAYS_FROM_TODAY = 365
+MAX_STOCK_DAYS_AHEAD = 60
 ORDER_CODE_PATTERN = r"^ORD-\d{6}-\d{1,4}$"
 QUERY_PREFIX = {AssistantFunction.CARI_STOK: "stok", AssistantFunction.INFO_ALAT: "harga sewa"}
 
@@ -40,6 +41,7 @@ class PolicyReason(StrEnum):
     BAD_ORDER_CODE = "bad_order_code"
     DATE_RANGE_TOO_WIDE = "date_range_too_wide"
     DATE_RANGE_MULTI_DAY = "date_range_multi_day"
+    STOCK_DATE_UNAVAILABLE = "stock_date_unavailable"
     UNKNOWN_FUNCTION = "unknown_function"
 
 
@@ -168,6 +170,35 @@ def _check_date_range(args: AssistantArgs, context: RuleContext) -> PolicyResult
     return _proceed(args.model_copy(update={"date_from": start, "date_to": end}))
 
 
+def _check_stock_date(args: AssistantArgs, context: RuleContext) -> PolicyResult:
+    """Dates of a stock question: no date proceeds as it is; otherwise the range is ordered and both
+    ends are filled. CLARIFY with STOCK_DATE_UNAVAILABLE for an unreadable range, a day before today,
+    a day more than MAX_STOCK_DAYS_AHEAD ahead, or a range longer than MAX_RANGE_DAYS.
+    """
+    # unreadable dates
+    if args.date_unclear:
+        return _clarify(PolicyReason.STOCK_DATE_UNAVAILABLE, args)
+
+    # both date is empty
+    if not args.date_from and not args.date_to:
+        return _proceed(args)
+    
+    # fill empty and sort the range
+    start = args.date_from or args.date_to 
+    end = args.date_to or args.date_from
+    start, end = sorted((start, end))
+
+    
+    if start < context.today:
+        return _clarify(PolicyReason.STOCK_DATE_UNAVAILABLE, args)
+    if (end - context.today).days > MAX_STOCK_DAYS_AHEAD:
+        return _clarify(PolicyReason.STOCK_DATE_UNAVAILABLE, args)
+    if (end - start).days + 1 > MAX_RANGE_DAYS:
+            return _clarify(PolicyReason.STOCK_DATE_UNAVAILABLE, args)
+    return _proceed(args.model_copy(update={"date_from": start, "date_to": end}))
+    
+
+
 def _require_order_key(args: AssistantArgs, context: RuleContext) -> PolicyResult:
     """CLARIFY with NO_ORDER_KEY when order code, order status, and customer name are all empty."""
     if args.order_code or args.order_status or args.customer_name:
@@ -187,7 +218,7 @@ def _check_order_code(args: AssistantArgs, context: RuleContext) -> PolicyResult
     return _proceed(args.model_copy(update={"order_code": normalized}))
 
 RULES_BY_FUNCTION: dict[AssistantFunction, list[Rule]] = {
-    AssistantFunction.CARI_STOK: [_require_items, _reject_unknown_items, _limit_items],
+    AssistantFunction.CARI_STOK: [_require_items, _reject_unknown_items, _limit_items, _check_stock_date],
     AssistantFunction.INFO_ALAT: [_require_items, _reject_unknown_items, _limit_items],
     AssistantFunction.REKAP_HARIAN: [_check_date_range],
     AssistantFunction.CARI_PESANAN: [_require_order_key, _check_order_code],

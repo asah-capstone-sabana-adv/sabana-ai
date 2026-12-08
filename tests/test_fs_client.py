@@ -22,6 +22,7 @@ from app.services.fs_client import (
     FsError,
     FsErrorKind,
     _FsOrder,
+    booked_on,
     compute_ready,
     filter_by_name,
     shorten_name,
@@ -120,6 +121,66 @@ class TestComputeReady:
     )
     def test_rumus_ready(self, stok_tersedia, disewa, disiapkan, expected):
         assert compute_ready(stok_tersedia, disewa, disiapkan) == expected
+
+
+def booking_json(item_id: str, quantity: int, pickup: str, back: str, status: str = "DISIAPKAN") -> dict:
+    return order_json(
+        status=status,
+        pickup_date=pickup,
+        return_date=back,
+        items=[{"item_id": item_id, "item_name": "alat", "quantity": quantity}],
+    )
+
+
+def booking(item_id: str, quantity: int, pickup: str, back: str, status: str = "DISIAPKAN") -> _FsOrder:
+    return _FsOrder.model_validate(booking_json(item_id, quantity, pickup, back, status))
+
+
+class TestBookedOn:
+    """TODAY is Saturday 2026-12-05."""
+
+    def test_pesanan_menutupi_tanggal(self):
+        orders = [booking("TND-03", 2, "2026-12-12", "2026-12-14")]
+
+        assert booked_on(orders, "TND-03", date(2026, 12, 13), TODAY) == 2
+        assert booked_on(orders, "TND-03", date(2026, 12, 15), TODAY) == 0
+        assert booked_on(orders, "TND-03", date(2026, 12, 11), TODAY) == 0
+
+    def test_hari_ambil_dan_hari_kembali_ikut(self):
+        orders = [booking("TND-03", 2, "2026-12-12", "2026-12-14")]
+
+        assert booked_on(orders, "TND-03", date(2026, 12, 12), TODAY) == 2
+        assert booked_on(orders, "TND-03", date(2026, 12, 14), TODAY) == 2
+
+    def test_hanya_alat_yang_ditanya_dan_dijumlahkan(self):
+        orders = [
+            booking("TND-03", 2, "2026-12-12", "2026-12-14"),
+            booking("TND-03", 3, "2026-12-13", "2026-12-15", status="DIAMBIL"),
+            booking("SB-01", 9, "2026-12-12", "2026-12-14"),
+        ]
+
+        assert booked_on(orders, "TND-03", date(2026, 12, 13), TODAY) == 5
+        assert booked_on(orders, "SB-01", date(2026, 12, 13), TODAY) == 9
+
+    def test_pesanan_telat_masih_di_luar(self):
+        orders = [booking("TND-03", 2, "2026-12-01", "2026-12-03", status="DIAMBIL")]
+
+        assert booked_on(orders, "TND-03", TODAY, TODAY) == 2
+        assert booked_on(orders, "TND-03", date(2026, 12, 12), TODAY) == 2
+
+    def test_diambil_yang_kembali_sebelum_tanggal_tidak_ikut(self):
+        orders = [booking("TND-03", 2, "2026-12-04", "2026-12-07", status="DIAMBIL")]
+
+        assert booked_on(orders, "TND-03", date(2026, 12, 6), TODAY) == 2
+        assert booked_on(orders, "TND-03", date(2026, 12, 8), TODAY) == 0
+
+    def test_disiapkan_yang_periodenya_lewat_tidak_ikut(self):
+        orders = [booking("TND-03", 2, "2026-12-01", "2026-12-03", status="DISIAPKAN")]
+
+        assert booked_on(orders, "TND-03", date(2026, 12, 12), TODAY) == 0
+
+    def test_tanpa_pesanan(self):
+        assert booked_on([], "TND-03", date(2026, 12, 12), TODAY) == 0
 
 
 class TestShortenName:
@@ -323,6 +384,81 @@ class TestStok:
     async def test_lebih_dari_lima_alat_ditolak(self):
         with pytest.raises(ValueError):
             await FakeFs({}).client.get_stock(["a", "b", "c", "d", "e", "f"], TOKEN)
+
+
+class TestStokTanggal:
+    """TND-03 has 8 units that are not dirty, being washed, broken, or in repair (fixture); TODAY is 2026-12-05."""
+
+    DAY = date(2026, 12, 13)
+
+    async def stock_on(self, taken=(), preparing=(), first=DAY, last=DAY, ids=("TND-03",)):
+        fs = FakeFs(stock_routes(taken=list(taken), preparing=list(preparing)))
+        result = await fs.client.get_stock_on(list(ids), first, last, TOKEN, TODAY)
+        return result, fs
+
+    @pytest.mark.asyncio
+    async def test_tanpa_pesanan_semua_tersedia(self):
+        result, _ = await self.stock_on()
+
+        stock = result["TND-03"]
+        assert (stock.name, stock.available, stock.booked, stock.stock_now) == ("Tenda Contoh 4P", 8, 0, 8)
+        assert (stock.date_from, stock.date_to) == (self.DAY, self.DAY)
+
+    @pytest.mark.asyncio
+    async def test_pesanan_yang_menutupi_tanggal_mengurangi(self):
+        preparing = [booking_json("TND-03", 3, "2026-12-12", "2026-12-14")]
+
+        stock = (await self.stock_on(preparing=preparing))[0]["TND-03"]
+
+        assert (stock.available, stock.booked) == (5, 3)
+
+    @pytest.mark.asyncio
+    async def test_pesanan_di_luar_tanggal_tidak_mengurangi(self):
+        preparing = [booking_json("TND-03", 3, "2026-12-20", "2026-12-22")]
+
+        assert (await self.stock_on(preparing=preparing))[0]["TND-03"].available == 8
+
+    @pytest.mark.asyncio
+    async def test_pesanan_telat_mengurangi(self):
+        taken = [booking_json("TND-03", 2, "2026-12-01", "2026-12-03", status="DIAMBIL")]
+
+        assert (await self.stock_on(taken=taken))[0]["TND-03"].available == 6
+
+    @pytest.mark.asyncio
+    async def test_rentang_memakai_hari_terpadat(self):
+        preparing = [
+            booking_json("TND-03", 3, "2026-12-12", "2026-12-13"),
+            booking_json("TND-03", 4, "2026-12-14", "2026-12-14"),
+        ]
+
+        stock = (await self.stock_on(preparing=preparing, first=date(2026, 12, 12), last=date(2026, 12, 14)))[0]["TND-03"]
+
+        assert (stock.available, stock.booked) == (4, 4)
+
+    @pytest.mark.asyncio
+    async def test_tidak_negatif(self):
+        preparing = [booking_json("TND-03", 20, "2026-12-12", "2026-12-14")]
+
+        assert (await self.stock_on(preparing=preparing))[0]["TND-03"].available == 0
+
+    @pytest.mark.asyncio
+    async def test_alat_404_tidak_masuk_hasil(self):
+        result, _ = await self.stock_on(ids=("TND-03", "NONE-99"))
+
+        assert list(result) == ["TND-03"]
+
+    @pytest.mark.asyncio
+    async def test_tanpa_panggilan_tambahan_dari_get_stock(self):
+        _, fs = await self.stock_on()
+
+        assert sorted(fs.paths) == ["/items/TND-03", "/orders", "/orders"]
+
+    @pytest.mark.asyncio
+    async def test_terlalu_banyak_alat(self):
+        fs = FakeFs(stock_routes(taken=[]))
+
+        with pytest.raises(ValueError):
+            await fs.client.get_stock_on([f"A-{n}" for n in range(6)], self.DAY, self.DAY, TOKEN, TODAY)
 
 
 class TestPesananPerKode:

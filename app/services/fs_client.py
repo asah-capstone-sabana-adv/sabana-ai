@@ -15,7 +15,7 @@ import asyncio
 import logging
 import re
 import time
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from enum import StrEnum
 from urllib.parse import quote
 
@@ -31,6 +31,7 @@ from app.schemas.assistant_internal import (
     OrderSearchResult,
     OrderStatus,
     RecapResult,
+    StockOnDate,
     StockResult,
 )
 
@@ -242,6 +243,26 @@ def _units_of(orders: list[_FsOrder], item_id: str) -> int:
     return sum(Orderline.quantity for order in orders for Orderline in order.items if Orderline.item_id == item_id)
 
 
+def booked_on(orders: list[_FsOrder], item_id: str, day: date, today: date) -> int:
+    """Units of `item_id` that `orders` keep off the shelf on `day`, which is `today` or later.
+
+    `orders` are the DIAMBIL and DISIAPKAN orders. An order counts when its rental period covers
+    `day`, both ends included, or when it is DIAMBIL and overdue (`return_date` before `today`):
+    those units are still with the customer. A DISIAPKAN order whose period has passed does not count.
+    """
+    orders = [order for order in orders if any(line.item_id == item_id for line in order.items)]
+    return sum(
+        line.quantity
+        for order in orders
+        for line in order.items
+        if line.item_id == item_id
+        and (
+            order.pickup_date <= day <= order.return_date
+            or (order.status == OrderStatus.DIAMBIL and order.return_date < today)
+        )
+    )
+
+
 def _parse[Body: _FsModel](model: type[Body], payload: object) -> Body:
     """Validates a response body; a changed FS shape is reported by field name only."""
     try:
@@ -257,18 +278,55 @@ class FsClient:
         self._http = http
         self._base_url = base_url.rstrip("/")
 
-    async def get_stock(self, item_ids: list[str], token: str) -> dict[str, StockResult]:
-        """Stock per found item; items that FS answers with 404 are left out."""
+    async def _stock_inputs(
+        self, item_ids: list[str], token: str
+    ) -> tuple[list[_FsItem | None], list[_FsOrder], list[_FsOrder]]:
+        """The items, the DIAMBIL orders, and the DISIAPKAN orders, fetched together: the calls one
+        after another could exceed the answer deadline.
+        """
         if len(item_ids) > MAX_ITEMS:
-            raise ValueError(f"get_stock takes at most {MAX_ITEMS} items")
-        if not item_ids:
-            return {}
-        # Run together: the calls one after another could exceed the answer deadline.
+            raise ValueError(f"stock takes at most {MAX_ITEMS} items")
         items, taken, preparing = await asyncio.gather(
             asyncio.gather(*(self._get_item(item_id, token) for item_id in item_ids)),
             self._get_all_orders({"status": OrderStatus.DIAMBIL.value, "include_details": "true"}, token),
             self._get_all_orders({"status": OrderStatus.DISIAPKAN.value, "include_details": "true"}, token),
         )
+        return list(items), taken, preparing
+
+    async def get_stock_on(
+        self, item_ids: list[str], date_from: date, date_to: date, token: str, today: date
+    ) -> dict[str, StockOnDate]:
+        """Availability per found item over `date_from` to `date_to`, both `today` or later.
+
+        Units kept away on a day come from `booked_on` over the DIAMBIL and DISIAPKAN orders;
+        DIAJUKAN orders are not counted, like in `ready`. Items that FS answers with 404 are left out.
+        """
+        if not item_ids:
+            return {}
+        items, taken, preparing = await self._stock_inputs(item_ids, token)
+        orders = taken + preparing
+        days = [date_from + timedelta(days=offset) for offset in range((date_to - date_from).days + 1)]
+        results = {}
+        for item in items:
+            if item is None:
+                continue
+            peak = max(booked_on(orders, item.item_id, day, today) for day in days)
+            results[item.item_id] = StockOnDate(
+                item_id=item.item_id,
+                name=item.name,
+                date_from=date_from,
+                date_to=date_to,
+                available=max(0, item.stok_tersedia - peak),
+                booked=peak,
+                stock_now=item.stok_tersedia,
+            )
+        return results
+
+    async def get_stock(self, item_ids: list[str], token: str) -> dict[str, StockResult]:
+        """Stock per found item; items that FS answers with 404 are left out."""
+        if not item_ids:
+            return {}
+        items, taken, preparing = await self._stock_inputs(item_ids, token)
         results = {}
         for item in items:
             if item is None:

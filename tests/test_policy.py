@@ -209,3 +209,55 @@ class TestUmum:
         check_arguments(STOK, stock, TODAY, NAMES)
         assert recap.date_from is None
         assert [item.raw_name for item in stock.items] == ["tenda", "sb"]
+
+
+class TestTanggalStok:
+    def stock(self, **fields):
+        return check(STOK, items=[mention("kompor", "MSK-01")], **fields)
+
+    def test_tanpa_tanggal_lanjut_tanpa_diubah(self):
+        result = self.stock()
+        assert (result.outcome, result.reason) == (PolicyOutcome.PROCEED, PolicyReason.OK)
+        assert (result.args.date_from, result.args.date_to) == (None, None)
+
+    @pytest.mark.parametrize(
+        ("date_from", "date_to", "expected"),
+        [
+            (TODAY, TODAY, (TODAY, TODAY)),
+            (days(7), None, (days(7), days(7))),
+            (None, days(7), (days(7), days(7))),
+            (days(60), days(60), (days(60), days(60))),
+            (days(7), days(9), (days(7), days(9))),
+            (days(9), days(7), (days(7), days(9))),
+            (days(1), days(31), (days(1), days(31))),
+        ],
+    )
+    def test_tanggal_wajar_lanjut(self, date_from, date_to, expected):
+        result = self.stock(date_from=date_from, date_to=date_to)
+        assert (result.outcome, result.reason) == (PolicyOutcome.PROCEED, PolicyReason.OK)
+        assert (result.args.date_from, result.args.date_to) == expected
+
+    @pytest.mark.parametrize(
+        "fields",
+        [
+            {"date_from": days(-1), "date_to": days(-1)},
+            {"date_from": days(-1), "date_to": days(2)},
+            {"date_from": days(61), "date_to": days(61)},
+            {"date_from": days(1), "date_to": days(32)},
+            {"date_from": TODAY, "date_to": days(61)},
+            {"date_unclear": True},
+        ],
+    )
+    def test_tanggal_tidak_bisa_dijawab_clarify(self, fields):
+        result = self.stock(**fields)
+        assert (result.outcome, result.reason) == (PolicyOutcome.CLARIFY, PolicyReason.STOCK_DATE_UNAVAILABLE)
+        assert result.options == []
+
+    def test_alat_dicek_lebih_dulu(self):
+        result = check(STOK, date_from=days(7), date_to=days(7))
+        assert (result.outcome, result.reason) == (PolicyOutcome.CLARIFY, PolicyReason.NO_ITEMS)
+
+    def test_info_alat_tidak_memeriksa_tanggal(self):
+        result = check(INFO, items=[mention("kompor", "MSK-01")], date_from=days(-30), date_to=days(-30))
+        assert result.outcome == PolicyOutcome.PROCEED
+

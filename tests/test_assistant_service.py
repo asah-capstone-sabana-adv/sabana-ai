@@ -109,6 +109,7 @@ class TestKalimat:
         (PolicyReason.ITEM_UNCLEAR, "Nama alatnya belum jelas"),
         (PolicyReason.DATE_RANGE_TOO_WIDE, "Periodenya belum jelas"),
         (PolicyReason.DATE_RANGE_MULTI_DAY, "hari ini atau besok"),
+        (PolicyReason.STOCK_DATE_UNAVAILABLE, "hari ini sampai 60 hari ke depan"),
     ])
     def test_clarify_menurut_alasan(self, reason, expected):
         checked = PolicyResult(PolicyOutcome.CLARIFY, reason, AssistantArgs())

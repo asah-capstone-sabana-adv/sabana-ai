@@ -291,6 +291,14 @@ class TestSegmen:
             ("kompor portable ada engga", ["kompor portable"]),
             ("hammock ready gk", ["hammock"]),
             ("lusa carrier 60L masih ada ga", ["carrier 60l"]),
+            ("stok tenda 4 orang tgl 12 ada berapa", ["tenda 4 orang"]),
+            ("tenda dome tanggal 12 sampai 14 ready ga", ["tenda dome"]),
+            ("tenda dome tanggal 12 des 2026 ada berapa", ["tenda dome"]),
+            ("stok kompor 12 des", ["kompor"]),
+            ("stok kompor 12-14 des berapa", ["kompor"]),
+            ("stok kompor 5/12", ["kompor"]),
+            ("stok tenda 2-4 orang", ["tenda 2-4 orang"]),
+            ("stok kompor kotak 25x25cm", ["kompor kotak 25x25cm"]),
         ],
     )
     def test_segmen(self, question, segments):
@@ -498,10 +506,34 @@ class TestRangkaian:
         matcher = FakeMatcher({"kompor": [("MSK-01", 0.95)]})
         return extract_args(question, function, ITEMS, TODAY, matcher)
 
-    def test_cari_stok_hanya_alat(self):
+    def test_cari_stok_alat_dan_tanggal(self):
         args = self.run("stok kompor besok", AssistantFunction.CARI_STOK)
         assert [m.item_ids for m in args.items] == [["MSK-01"]]
-        assert (args.date_from, args.order_code, args.customer_name) == (None, None, None)
+        assert (args.date_from, args.date_to) == (december(3), december(3))
+        assert (args.order_code, args.customer_name) == (None, None)
+
+    @pytest.mark.parametrize(
+        ("question", "date_from", "date_to"),
+        [
+            ("kompor tgl 12 ready ga", december(12), december(12)),
+            ("stok kompor tanggal 12 sampai 14", december(12), december(14)),
+            ("stok kompor hari ini", None, None),
+            ("stok kompor", None, None),
+            ("stok kompor 25x25cm berapa", None, None),
+            ("stok kompor 4 orang berapa", None, None),
+        ],
+    )
+    def test_cari_stok_tanggal_hanya_bila_disebut(self, question, date_from, date_to):
+        args = self.run(question, AssistantFunction.CARI_STOK)
+        assert (args.date_from, args.date_to, args.date_unclear) == (date_from, date_to, False)
+
+    def test_cari_stok_rentang_tak_jelas_ditandai(self):
+        args = self.run("stok kompor sejak oktober", AssistantFunction.CARI_STOK)
+        assert args.date_unclear is True
+
+    def test_info_alat_tidak_membaca_tanggal(self):
+        args = self.run("harga kompor besok", AssistantFunction.INFO_ALAT)
+        assert (args.date_from, args.date_to, args.date_unclear) == (None, None, False)
 
     def test_rekap_hanya_tanggal(self):
         args = self.run("rekap sejak oktober", AssistantFunction.REKAP_HARIAN)

@@ -82,8 +82,16 @@ def extract_args(
 ) -> AssistantArgs:
     """Arguments for `function` read from `question`; slots that cannot be read stay empty."""
     entries = [item.model_dump() for item in catalog]
-    if function in (AssistantFunction.CARI_STOK, AssistantFunction.INFO_ALAT):
+    if function == AssistantFunction.INFO_ALAT:
         return AssistantArgs(items=extract_items(question, entries, matcher))
+    if function == AssistantFunction.CARI_STOK:
+        dates = extract_dates(question, today)
+        return AssistantArgs(
+            items=extract_items(question, entries, matcher),
+            date_from=dates.date_from,
+            date_to=dates.date_to,
+            date_unclear=dates.unclear,
+        )
     if function == AssistantFunction.REKAP_HARIAN:
         dates = extract_dates(question, today)
         return AssistantArgs(date_from=dates.date_from, date_to=dates.date_to, date_unclear=dates.unclear)
@@ -361,7 +369,17 @@ SEGMENT_BREAK = re.compile(
 )
 # "hari ini", a rental duration ("3 harinya", "paket 3 hari"), question and exclamation marks, and periods that are
 # not a decimal point.
-SEGMENT_NOISE = re.compile(r"\bhari ini\b|(?:\bpaket\s+)?\b\d+\s*hari(?:nya)?\b|[?!]|(?<!\d)\.|\.(?!\d)")
+# A date in the question is not part of an item name: "tgl 12", "tanggal 12 sampai 14 des", "12 des 2026",
+# "12-14 des", "5/12".
+DATE_PHRASE = (
+    r"\b(?:tgl|tanggal)\s*\d{1,2}(?:\s*(?:-|sampai|sampe|s/d)\s*(?:(?:tgl|tanggal)\s*)?\d{1,2})?"
+    rf"(?:\s+{MONTH_NAME}(?:\s+\d{{4}})?)?"
+    rf"|\b\d{{1,2}}(?:\s*(?:-|sampai|sampe|s/d)\s*\d{{1,2}})?\s+{MONTH_NAME}(?:\s+\d{{4}})?"
+    r"|(?<![\d/])\d{1,2}/\d{1,2}(?![\d/])"
+)
+SEGMENT_NOISE = re.compile(
+    rf"{DATE_PHRASE}|\bhari ini\b|(?:\bpaket\s+)?\b\d+\s*hari(?:nya)?\b|[?!]|(?<!\d)\.|\.(?!\d)"
+)
 LITER = re.compile(r"(\d)\s*liter\b")  # the catalog writes capacities as "60L"
 CAPACITY_WORDS = frozenset({"kap", "kapasitas", "kapasitasnya"})
 

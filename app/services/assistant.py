@@ -40,6 +40,8 @@ from app.services.answer_llm import compose_llm_answer
 from app.services.arguments import ItemMatcher, extract_args
 from app.services.fs_client import FsClient, FsError
 from app.services.policy import (
+    MAX_RANGE_DAYS,
+    MAX_STOCK_DAYS_AHEAD,
     PolicyOutcome,
     PolicyReason,
     PolicyResult,
@@ -61,6 +63,10 @@ CLARIFY_REASON = {
 OWN_CLARIFY_TEXT = {
     PolicyReason.NO_ORDER_KEY: "Sebutkan kode pesanan, nama pelanggan, atau status pesanannya.",
     PolicyReason.DATE_RANGE_MULTI_DAY: "Rekap bisa per hari. Mau hari ini atau besok?",
+    PolicyReason.STOCK_DATE_UNAVAILABLE: (
+        f"Stok bisa dicek untuk hari ini sampai {MAX_STOCK_DAYS_AHEAD} hari ke depan, "
+        f"paling lama {MAX_RANGE_DAYS} hari per pertanyaan. Tanggal berapa?"
+    ),
 }
 # Button per intent for a clarify decision of the router: (label, query template).
 CLARIFY_OPTION = {
@@ -248,8 +254,13 @@ async def reply_stock(
 ) -> Reply:
     """Stock of every item id in `checked.args.items`, phrased by the template, with `with_unchecked`."""
     item_ids = [item_id for mention in checked.args.items for item_id in mention.item_ids]
-    stock = await deps.fs.get_stock(item_ids, token=token)
-    text, card = answer.answer_stock(checked.args.items, stock, as_of=as_of)
+    args = checked.args
+    if args.date_from is not None and (args.date_from, args.date_to) != (today, today):
+        on_date = await deps.fs.get_stock_on(item_ids, args.date_from, args.date_to, token=token, today=today)
+        text, card = answer.answer_stock_on_date(args.items, on_date, as_of=as_of)
+    else:
+        stock = await deps.fs.get_stock(item_ids, token=token)
+        text, card = answer.answer_stock(args.items, stock, as_of=as_of)
     text = with_unchecked(text, checked.unchecked_items)
     return Reply(text=text, card=card)
 

@@ -168,6 +168,50 @@ class TestJalurJawaban:
         assert AskResponse.model_validate(ask("rekap hari ini").json())
 
 
+class TestStokBertanggal:
+    """The router is fixed to `cari_stok`, so these tests cover the date path, not the routing."""
+
+    @pytest.fixture(autouse=True)
+    def stock_router(self, serve):
+        serve(router=FixedRouter(RouteResult("dijawab", "cari_stok", 0.9, [("cari_stok", 0.9)])))
+
+    def test_tanggal_depan_dijawab_dari_pesanan(self, serve):
+        fs = serve(router=FixedRouter(RouteResult("dijawab", "cari_stok", 0.9, [("cari_stok", 0.9)])))
+        data = ask("stok tenda 4 orang tgl 12 ada berapa").json()
+
+        assert (data["status"], data["meta"]["function"]) == ("answered", "cari_stok")
+        assert "unit tersedia 12 Des" in data["answer"]
+        assert "Belum termasuk pesanan yang belum dikonfirmasi" in data["answer"]
+        assert data["data"]["rows"][0]["value"] == "tersedia 8 · terpesan 0"
+        assert data["meta"]["args"]["date_from"] == "2026-12-12"
+        assert sorted(request.url.path.removeprefix("/api/v1") for request in fs.requests) == [
+            "/items/TND-03", "/orders", "/orders",
+        ]
+
+    def test_besok_memakai_tanggal(self, serve):
+        data = ask("stok tenda 4 orang besok ada berapa").json()
+
+        assert "unit tersedia 3 Des" in data["answer"]
+
+    def test_hari_ini_tetap_jalur_lama(self, serve):
+        data = ask("stok tenda 4 orang hari ini").json()
+
+        assert "unit ready" in data["answer"]
+        assert "Belum termasuk" not in data["answer"]
+
+    def test_tanpa_tanggal_tetap_jalur_lama(self, serve):
+        data = ask("stok tenda 4 orang ada berapa").json()
+
+        assert "unit ready" in data["answer"]
+
+    def test_tanggal_lampau_ditanya_balik(self, serve):
+        data = ask("stok tenda 4 orang tgl 1 ada berapa").json()
+
+        assert data["status"] == "clarify"
+        assert "hari ini sampai 60 hari ke depan" in data["answer"]
+        assert data["options"] == []
+
+
 class TestDitolakDanClarify:
     def test_perintah_tulis_ditolak(self, serve):
         data = ask("hapus pesanan ORD-202612-0007").json()

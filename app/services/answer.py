@@ -31,6 +31,7 @@ from app.schemas.assistant_internal import (
     OrderSearchResult,
     OrderStatus,
     RecapResult,
+    StockOnDate,
     StockResult,
 )
 from app.schemas.extract import CatalogItem
@@ -177,6 +178,42 @@ def answer_stock(
     chosen, unchecked, not_found = _select_items(mentions, stocks)
     sentences = [f"{stocks[i].name}: {stocks[i].ready} unit ready." for i in chosen]
     rows = [DataRow(label=stocks[i].name, value=_stock_value(stocks[i])) for i in chosen]
+    answer = " ".join(_item_tail(sentences, unchecked, not_found))
+    return answer, _card(AssistantFunction.CARI_STOK, as_of, rows)
+
+
+def _range_label(first: date, last: date) -> str:
+    """"12 Des" for one day, "12-14 Des" within a month, "30 Des - 2 Jan" across months."""
+    if first == last:
+        return format_date(first)
+    if (first.year, first.month) == (last.year, last.month):
+        return f"{first.day}-{last.day} {_MONTHS[first.month - 1]}"
+    return f"{format_date(first)} - {format_date(last)}"
+
+
+_UNCONFIRMED_NOTE = "Belum termasuk pesanan yang belum dikonfirmasi."
+
+
+def answer_stock_on_date(
+    mentions: list[ItemMatch], stocks: dict[str, StockOnDate], as_of: datetime
+) -> tuple[str, DataCard]:
+    """Answer and card for `cari_stok` on a date or a range; `stocks` maps item_id to its availability.
+
+    Over a range the number is the lowest on any day, so it is what can be rented for all of it.
+    """
+    chosen, unchecked, not_found = _select_items(mentions, stocks)
+    sentences = []
+    for item_id in chosen:
+        stock = stocks[item_id]
+        span = "sepanjang " if stock.date_from != stock.date_to else ""
+        label = _range_label(stock.date_from, stock.date_to)
+        sentences.append(f"{stock.name}: {stock.available} unit tersedia {span}{label}.")
+    if chosen:
+        sentences.append(_UNCONFIRMED_NOTE)
+    rows = [
+        DataRow(label=stocks[i].name, value=f"tersedia {stocks[i].available} · terpesan {stocks[i].booked}")
+        for i in chosen
+    ]
     answer = " ".join(_item_tail(sentences, unchecked, not_found))
     return answer, _card(AssistantFunction.CARI_STOK, as_of, rows)
 
