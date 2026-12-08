@@ -285,10 +285,20 @@ class TestSegmen:
             ("sewa 3 hari berapa ya", []),
             ("paket 3 hari kompor kotak berapa", ["kompor kotak"]),
             ("harga 3 harinya brp", []),
+            ("carrier 60L masih ada nggak", ["carrier 60l"]),
+            ("tenda dome ada ngga", ["tenda dome"]),
+            ("matras ada enggak", ["matras"]),
+            ("kompor portable ada engga", ["kompor portable"]),
+            ("hammock ready gk", ["hammock"]),
+            ("lusa carrier 60L masih ada ga", ["carrier 60l"]),
         ],
     )
     def test_segmen(self, question, segments):
         assert _split_segments(question) == segments
+
+    @pytest.mark.parametrize("negation", ["nggak", "ngga", "enggak", "engga", "gk"])
+    def test_kata_tanya_santai_bukan_nama_alat(self, negation):
+        assert _split_segments(f"hammock ada {negation}") == ["hammock"]
 
 
 GREEDY_MATCHER = FakeMatcher(
@@ -433,6 +443,11 @@ class TestAlat:
         matcher = FakeMatcher({"tenda 4 orang": [("TND-01", 0.97)], "sb": [("TDR-01", 0.95)]})
         result = extract_items("stok tenda 4 orang sama sb", CATALOG, matcher)
         assert [(m.raw_name, m.item_ids) for m in result] == [("tenda 4 orang", ["TND-01"]), ("sb", ["TDR-01"])]
+
+    def test_kata_santai_di_ujung_tidak_merusak_pencocokan(self):
+        matcher = FakeMatcher({"hammock": [("HMK-01", 0.98)]})
+        result = extract_items("lusa hammock masih ada nggak", CATALOG, matcher)
+        assert [(m.raw_name, m.item_ids) for m in result] == [("hammock", ["HMK-01"])]
 
     def test_tanpa_penghubung_dipotong(self):
         matcher = FakeMatcher(
