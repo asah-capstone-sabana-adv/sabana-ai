@@ -172,11 +172,9 @@ class AnomalyData(BaseModel):
     late_orders: list[OrderResult] = Field(
         default_factory=list, description="Late group of the daily recap (DIAMBIL, return_date before today)."
     )
-    returned_orders: list[OrderResult] = Field(
-        default_factory=list, description="DIKEMBALIKAN orders picked up in the collateral window, with collateral."
-    )
     pending_orders: list[OrderResult] = Field(
-        default_factory=list, description="DIAJUKAN orders to be picked up today or later."
+        default_factory=list,
+        description="DIAJUKAN and DISIAPKAN orders picked up from the start of the pending window on.",
     )
     items: list[ItemStock] = Field(default_factory=list, description="Every active catalog item.")
 
@@ -185,7 +183,7 @@ class AnomalyKind(StrEnum):
     """Declaration order is the order in which kinds are counted in the answer."""
 
     LATE_RETURN = "late_return"
-    COLLATERAL_HELD = "collateral_held"
+    NOT_PICKED_UP = "not_picked_up"
     NOT_PREPARED = "not_prepared"
     INCONSISTENT_STOCK = "inconsistent_stock"
 

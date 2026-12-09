@@ -5,91 +5,114 @@ is the registry: a new rule is one function plus one entry. `find_anomalies` run
 sorts the result, most severe first, then by label.
 
 Rules:
-- `late_returns`: DIAMBIL order whose return date is before today (severity 3).
-- `collateral_not_returned`: DIKEMBALIKAN order whose collateral is still DITAHAN (severity 2).
-- `not_prepared_before_pickup`: DIAJUKAN order picked up today (severity 3) or tomorrow (2).
-- `inconsistent_stock`: kotor + dicuci + rusak + diperbaiki above total stock (severity 3).
+- `late_returns`: DIAMBIL order whose return date is before today; severity by days late.
+- `not_picked_up`: DISIAPKAN or DIAJUKAN order whose pickup date is before today; severity by
+  days overdue, one level lower for DIAJUKAN because no units were set aside for it.
+- `unprepared_pickup_today`: DIAJUKAN order picked up today, still to be prepared.
+- `inconsistent_stock`: kotor + dicuci + rusak + diperbaiki above total stock.
 
 The rules re-check the status and dates themselves instead of trusting the FS filter, so a
 record that does not qualify is never flagged.
 """
 
 from collections.abc import Callable
-from datetime import date, timedelta
+from datetime import date
 
 from app.schemas.assistant_internal import (
     Anomaly,
     AnomalyData,
     AnomalyKind,
-    CollateralStatus,
-    CollateralType,
     OrderStatus,
 )
 
 SEVERITY_HIGH = 3
 SEVERITY_MEDIUM = 2
+SEVERITY_LOW = 1
+HIGH_FROM_DAYS = 3  # overdue this many days or more is high; fewer is medium
 
 AnomalyRule = Callable[[AnomalyData, date], list[Anomaly]]
 
-_COLLATERAL_WORDS = {
-    CollateralType.KTP: "KTP",
-    CollateralType.SIM: "SIM",
-    CollateralType.KTM: "KTM",
-    CollateralType.KARTU_PELAJAR: "kartu pelajar",
-}
+
+def severity_by_days(days: int) -> int:
+    """Severity of something overdue by `days` (at least 1): medium below HIGH_FROM_DAYS, else high."""
+    return SEVERITY_HIGH if days >= HIGH_FROM_DAYS else SEVERITY_MEDIUM
 
 
 def late_returns(data: AnomalyData, today: date) -> list[Anomaly]:
-    """DIAMBIL orders past their return date, with the number of days late."""
-    return [
-        Anomaly(
-            kind=AnomalyKind.LATE_RETURN,
-            label=order.order_id,
-            detail=f"terlambat {(today - order.return_date).days} hari",
-            severity=SEVERITY_HIGH,
-        )
-        for order in data.late_orders
-        if order.status == OrderStatus.DIAMBIL and order.return_date < today
-    ]
+    """DIAMBIL orders in `data.late_orders` whose return date is before today.
 
-
-def collateral_not_returned(data: AnomalyData, today: date) -> list[Anomaly]:
-    """DIKEMBALIKAN orders whose collateral is still held; no collateral at all is not flagged."""
-    return [
-        Anomaly(
-            kind=AnomalyKind.COLLATERAL_HELD,
-            label=order.order_id,
-            detail=f"{_COLLATERAL_WORDS[order.collateral_type]} masih ditahan",
-            severity=SEVERITY_MEDIUM,
-        )
-        for order in data.returned_orders
-        if order.status == OrderStatus.DIKEMBALIKAN
-        and order.collateral_status == CollateralStatus.DITAHAN
-        and order.collateral_type is not None
-    ]
-
-
-def not_prepared_before_pickup(data: AnomalyData, today: date) -> list[Anomaly]:
-    """DIAJUKAN orders picked up today or tomorrow; today is more severe."""
-    tomorrow = today + timedelta(days=1)
+    One `LATE_RETURN` per order, label the order code, detail "terlambat {n} hari" where n is the
+    number of days since the return date, severity `severity_by_days(n)`. Orders with another
+    status or a return date of today or later are skipped.
+    """
     anomalies = []
-    for order in data.pending_orders:
-        if order.status != OrderStatus.DIAJUKAN:
+    for order in data.late_orders:
+        if order.status != OrderStatus.DIAMBIL or order.return_date >= today:
             continue
-        if order.pickup_date == today:
-            when, severity = "hari ini", SEVERITY_HIGH
-        elif order.pickup_date == tomorrow:
-            when, severity = "besok", SEVERITY_MEDIUM
-        else:
-            continue
+        days_late = (today - order.return_date).days
         anomalies.append(
             Anomaly(
-                kind=AnomalyKind.NOT_PREPARED,
+                kind=AnomalyKind.LATE_RETURN,
                 label=order.order_id,
-                detail=f"ambil {when}, belum disiapkan",
-                severity=severity,
+                detail=f"terlambat {days_late} hari",
+                severity=severity_by_days(days_late)
             )
         )
+    return anomalies
+
+def not_picked_up(data: AnomalyData, today: date) -> list[Anomaly]:
+    """Orders in `data.pending_orders` whose pickup date is before today and were not picked up.
+
+    One `NOT_PICKED_UP` per order, label the order code, n the number of days since the pickup
+    date:
+    - DISIAPKAN: detail "sudah disiapkan, belum diambil {n} hari", severity `severity_by_days(n)`.
+    - DIAJUKAN: detail "belum disiapkan, lewat {n} hari", severity one level below
+      `severity_by_days(n)`.
+    Other statuses and pickup dates of today or later are skipped.
+    """
+    anomalies = []
+    for order in data.pending_orders:
+        if order.status not in [OrderStatus.DIAJUKAN, OrderStatus.DISIAPKAN] or order.pickup_date >= today:
+            continue
+        days_overdue = (today - order.pickup_date).days
+        if order.status == OrderStatus.DISIAPKAN:
+            anomalies.append(
+                Anomaly(
+                    kind=AnomalyKind.NOT_PICKED_UP,
+                    label=order.order_id,
+                    detail=f"sudah disiapkan, belum diambil {days_overdue} hari",
+                    severity=severity_by_days(days_overdue)
+                )
+            )
+        else:  # DIAJUKAN
+            anomalies.append(
+                Anomaly(
+                    kind=AnomalyKind.NOT_PICKED_UP,
+                    label=order.order_id,
+                    detail=f"belum disiapkan, lewat {days_overdue} hari",
+                    severity=max(1, severity_by_days(days_overdue) - 1)
+                )
+            )
+    return anomalies
+        
+
+def unprepared_pickup_today(data: AnomalyData, today: date) -> list[Anomaly]:
+    """DIAJUKAN orders in `data.pending_orders` picked up today.
+
+    One `NOT_PREPARED` per order, label the order code, detail "ambil hari ini, belum disiapkan",
+    severity medium. DISIAPKAN orders picked up today are the normal flow and are skipped.
+    """
+    anomalies = []
+    for order in data.pending_orders:
+        if order.status == OrderStatus.DIAJUKAN and order.pickup_date == today:
+            anomalies.append(
+                Anomaly(
+                    kind=AnomalyKind.NOT_PREPARED,
+                    label=order.order_id,
+                    detail="ambil hari ini, belum disiapkan",
+                    severity=SEVERITY_MEDIUM
+                )
+            )
     return anomalies
 
 
@@ -112,8 +135,8 @@ def inconsistent_stock(data: AnomalyData, today: date) -> list[Anomaly]:
 
 RULES: list[AnomalyRule] = [
     late_returns,
-    collateral_not_returned,
-    not_prepared_before_pickup,
+    not_picked_up,
+    unprepared_pickup_today,
     inconsistent_stock,
 ]
 

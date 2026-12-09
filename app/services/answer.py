@@ -419,7 +419,7 @@ def answer_orders(result: OrderSearchResult, as_of: datetime) -> tuple[str, Data
 # anomalies
 _ANOMALY_WORDS = {
     AnomalyKind.LATE_RETURN: "terlambat kembali",
-    AnomalyKind.COLLATERAL_HELD: "jaminan masih ditahan",
+    AnomalyKind.NOT_PICKED_UP: "belum diambil",
     AnomalyKind.NOT_PREPARED: "belum disiapkan",
     AnomalyKind.INCONSISTENT_STOCK: "stok tidak konsisten",
 }

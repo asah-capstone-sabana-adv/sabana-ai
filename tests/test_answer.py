@@ -634,23 +634,25 @@ class TestAnomali:
 
     def test_hitungan_per_jenis_urutan_enum(self):
         found = [
-            anomaly(AnomalyKind.NOT_PREPARED, "ORD-5", "ambil besok, belum disiapkan", 2),
+            anomaly(AnomalyKind.NOT_PREPARED, "ORD-5", "ambil hari ini, belum disiapkan", 2),
             anomaly(AnomalyKind.INCONSISTENT_STOCK, "Tenda", "x", 3),
             anomaly(AnomalyKind.LATE_RETURN, "ORD-1"),
             anomaly(AnomalyKind.LATE_RETURN, "ORD-2"),
-            anomaly(AnomalyKind.COLLATERAL_HELD, "ORD-3", "KTP masih ditahan", 2),
+            anomaly(AnomalyKind.NOT_PICKED_UP, "ORD-3", "sudah disiapkan, belum diambil 2 hari", 2),
         ]
 
         answer, card = answer_anomalies(found, AS_OF, self.FUNCTION)
 
         assert answer == (
-            "Ada 5 hal yang perlu dicek: 2 terlambat kembali, 1 jaminan masih ditahan, "
+            "Ada 5 hal yang perlu dicek: 2 terlambat kembali, 1 belum diambil, "
             "1 belum disiapkan, 1 stok tidak konsisten."
         )
         assert [r.label for r in card.rows] == ["ORD-5", "Tenda", "ORD-1", "ORD-2", "ORD-3"]
 
     def test_jenis_tanpa_anomali_tidak_disebut(self):
-        answer, _ = answer_anomalies([anomaly(AnomalyKind.COLLATERAL_HELD, "ORD-3", "KTP masih ditahan", 2)], AS_OF, self.FUNCTION)
+        answer, _ = answer_anomalies(
+            [anomaly(AnomalyKind.NOT_PICKED_UP, "ORD-3", "sudah disiapkan, belum diambil 2 hari", 2)], AS_OF, self.FUNCTION
+        )
 
         assert "terlambat" not in answer and "stok" not in answer
 

@@ -45,7 +45,7 @@ PAGE_LIMIT = 100
 MAX_PAGES = 5
 MAX_ITEMS = 5
 SHOWN_ORDERS = 5
-COLLATERAL_WINDOW_DAYS = 30
+PENDING_WINDOW_DAYS = 14  # DIAJUKAN and DISIAPKAN orders older than this are not read
 CODE_SEQUENCE_DIGITS = 4
 
 # Statuses that still need work: every page is read so the most urgent orders can be picked.
@@ -428,29 +428,27 @@ class FsClient:
     async def get_anomaly_data(self, token: str, today: date) -> AnomalyData:
         """The four FS sources behind the anomaly rules, read together.
 
-        Late orders come from the daily recap of `today`. Returned orders with their collateral are
-        limited to those picked up in the last COLLATERAL_WINDOW_DAYS days, because DIKEMBALIKAN
-        orders pile up. Pending orders are the DIAJUKAN ones picked up from `today` on. Items are
-        every active catalog item. Any failing source raises its FsError: a partial list would
-        hide anomalies.
+        Late orders come from the daily recap of `today`. Pending orders are the DIAJUKAN and
+        DISIAPKAN ones picked up in the last PENDING_WINDOW_DAYS days or later, so stale requests
+        do not pile up. Items are every active catalog item. Any failing source raises its
+        FsError: a partial list would hide anomalies.
         """
-        window_start = today - timedelta(days=COLLATERAL_WINDOW_DAYS)
-        recap, returned, pending, items = await asyncio.gather(
+        window_start = (today - timedelta(days=PENDING_WINDOW_DAYS)).isoformat()
+        recap, submitted, prepared, items = await asyncio.gather(
             self.get_recap(today, token, today),
             self._get_all_orders(
-                {"status": OrderStatus.DIKEMBALIKAN.value, "include_details": "true", "start_date": window_start.isoformat()},
+                {"status": OrderStatus.DIAJUKAN.value, "include_details": "true", "start_date": window_start},
                 token,
             ),
             self._get_all_orders(
-                {"status": OrderStatus.DIAJUKAN.value, "include_details": "true", "start_date": today.isoformat()},
+                {"status": OrderStatus.DISIAPKAN.value, "include_details": "true", "start_date": window_start},
                 token,
             ),
             self._get_all_pages("/items", _FsItemPage, {"is_active": "true"}, token),
         )
         return AnomalyData(
             late_orders=recap.terlambat,
-            returned_orders=[to_order_result(order, today) for order in returned],
-            pending_orders=[to_order_result(order, today) for order in pending],
+            pending_orders=[to_order_result(order, today) for order in [*submitted, *prepared]],
             items=[
                 ItemStock(
                     item_id=item.item_id,

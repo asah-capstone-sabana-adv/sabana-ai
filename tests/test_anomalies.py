@@ -12,35 +12,25 @@ from app.schemas.assistant_internal import (
     Anomaly,
     AnomalyData,
     AnomalyKind,
-    CollateralStatus,
-    CollateralType,
     ItemStock,
     OrderResult,
     OrderStatus,
 )
 from app.services.anomalies import (
     RULES,
-    collateral_not_returned,
     find_anomalies,
     inconsistent_stock,
     late_returns,
-    not_prepared_before_pickup,
+    not_picked_up,
+    severity_by_days,
+    unprepared_pickup_today,
 )
 
 TODAY = date(2026, 12, 9)
 
 
-def order(order_id="ORD-001", status=OrderStatus.DIAMBIL, pickup=date(2026, 12, 1), ret=date(2026, 12, 5),
-          ctype=None, cstatus=None) -> OrderResult:
-    return OrderResult(
-        order_id=order_id, status=status, customer_short="Rani S.", pickup_date=pickup,
-        return_date=ret, collateral_type=ctype, collateral_status=cstatus,
-    )
-
-
-def held(order_id="ORD-001", status=OrderStatus.DIKEMBALIKAN, ctype=CollateralType.KTP,
-         cstatus=CollateralStatus.DITAHAN) -> OrderResult:
-    return order(order_id, status, ret=date(2026, 12, 3), ctype=ctype, cstatus=cstatus)
+def order(order_id="ORD-001", status=OrderStatus.DIAMBIL, pickup=date(2026, 12, 1), ret=date(2026, 12, 5)) -> OrderResult:
+    return OrderResult(order_id=order_id, status=status, customer_short="Rani S.", pickup_date=pickup, return_date=ret)
 
 
 def pending(order_id="ORD-001", pickup=TODAY, status=OrderStatus.DIAJUKAN) -> OrderResult:
@@ -52,18 +42,29 @@ def item(name="Tenda 4P", total=4, kotor=0, dicuci=0, rusak=0, diperbaiki=0) -> 
                      rusak=rusak, diperbaiki=diperbaiki)
 
 
+class TestKeparahanMenurutHari:
+    @pytest.mark.parametrize(("days", "severity"), [(1, 2), (2, 2), (3, 3), (4, 3), (10, 3)])
+    def test_satu_dua_hari_sedang_tiga_ke_atas_tinggi(self, days, severity):
+        assert severity_by_days(days) == severity
+
+
 class TestTerlambatKembali:
-    def test_terlambat_dua_hari_terdeteksi(self):
+    def test_terlambat_dua_hari_sedang(self):
         data = AnomalyData(late_orders=[order("ORD-A", ret=date(2026, 12, 7))])
 
         assert late_returns(data, TODAY) == [
-            Anomaly(kind=AnomalyKind.LATE_RETURN, label="ORD-A", detail="terlambat 2 hari", severity=3)
+            Anomaly(kind=AnomalyKind.LATE_RETURN, label="ORD-A", detail="terlambat 2 hari", severity=2)
         ]
 
-    def test_batas_kembali_kemarin_terlambat_satu_hari(self):
-        data = AnomalyData(late_orders=[order(ret=date(2026, 12, 8))])
+    def test_terlambat_satu_hari_sedang(self):
+        found = late_returns(AnomalyData(late_orders=[order(ret=date(2026, 12, 8))]), TODAY)
 
-        assert late_returns(data, TODAY)[0].detail == "terlambat 1 hari"
+        assert [(a.detail, a.severity) for a in found] == [("terlambat 1 hari", 2)]
+
+    def test_terlambat_tiga_hari_tinggi(self):
+        found = late_returns(AnomalyData(late_orders=[order(ret=date(2026, 12, 6))]), TODAY)
+
+        assert [(a.detail, a.severity) for a in found] == [("terlambat 3 hari", 3)]
 
     @pytest.mark.parametrize("ret", [date(2026, 12, 9), date(2026, 12, 10)])
     def test_kembali_hari_ini_atau_nanti_bukan_anomali(self, ret):
@@ -74,79 +75,80 @@ class TestTerlambatKembali:
 
         assert late_returns(data, TODAY) == []
 
+    def test_lintas_bulan(self):
+        found = late_returns(AnomalyData(late_orders=[order(ret=date(2026, 11, 30))]), date(2026, 12, 2))
+
+        assert [(a.detail, a.severity) for a in found] == [("terlambat 2 hari", 2)]
+
     def test_tanpa_data_kosong(self):
         assert late_returns(AnomalyData(), TODAY) == []
 
 
-class TestJaminanBelumDikembalikan:
-    def test_dikembalikan_jaminan_ditahan_terdeteksi(self):
-        data = AnomalyData(returned_orders=[held("ORD-B")])
+class TestBelumDiambil:
+    def test_disiapkan_lewat_dua_hari_sedang(self):
+        data = AnomalyData(pending_orders=[pending("ORD-D", pickup=date(2026, 12, 7), status=OrderStatus.DISIAPKAN)])
 
-        assert collateral_not_returned(data, TODAY) == [
-            Anomaly(kind=AnomalyKind.COLLATERAL_HELD, label="ORD-B", detail="KTP masih ditahan", severity=2)
+        assert not_picked_up(data, TODAY) == [
+            Anomaly(kind=AnomalyKind.NOT_PICKED_UP, label="ORD-D",
+                    detail="sudah disiapkan, belum diambil 2 hari", severity=2)
         ]
 
-    def test_jaminan_sudah_dikembalikan_bukan_anomali(self):
-        data = AnomalyData(returned_orders=[held(cstatus=CollateralStatus.DIKEMBALIKAN)])
+    def test_disiapkan_lewat_tiga_hari_tinggi(self):
+        data = AnomalyData(pending_orders=[pending(pickup=date(2026, 12, 6), status=OrderStatus.DISIAPKAN)])
 
-        assert collateral_not_returned(data, TODAY) == []
+        assert [a.severity for a in not_picked_up(data, TODAY)] == [3]
 
-    def test_tanpa_jaminan_bukan_anomali(self):
-        data = AnomalyData(returned_orders=[held(ctype=None, cstatus=None)])
+    def test_diajukan_lewat_dua_hari_rendah(self):
+        data = AnomalyData(pending_orders=[pending("ORD-E", pickup=date(2026, 12, 7))])
 
-        assert collateral_not_returned(data, TODAY) == []
+        assert not_picked_up(data, TODAY) == [
+            Anomaly(kind=AnomalyKind.NOT_PICKED_UP, label="ORD-E", detail="belum disiapkan, lewat 2 hari", severity=1)
+        ]
 
-    @pytest.mark.parametrize("status", [OrderStatus.DIAMBIL, OrderStatus.DISIAPKAN, OrderStatus.BATAL])
-    def test_pesanan_belum_dikembalikan_tidak_dihitung(self, status):
-        """A held collateral on an order still out is normal."""
-        assert collateral_not_returned(AnomalyData(returned_orders=[held(status=status)]), TODAY) == []
+    def test_diajukan_lewat_tiga_hari_sedang(self):
+        data = AnomalyData(pending_orders=[pending(pickup=date(2026, 12, 6))])
 
-    @pytest.mark.parametrize(
-        ("ctype", "words"),
-        [(CollateralType.KTP, "KTP"), (CollateralType.SIM, "SIM"), (CollateralType.KTM, "KTM"),
-         (CollateralType.KARTU_PELAJAR, "kartu pelajar")],
-    )
-    def test_nama_jenis_jaminan_di_detail(self, ctype, words):
-        found = collateral_not_returned(AnomalyData(returned_orders=[held(ctype=ctype)]), TODAY)
+        assert [a.severity for a in not_picked_up(data, TODAY)] == [2]
 
-        assert found[0].detail == f"{words} masih ditahan"
+    def test_lewat_satu_hari(self):
+        data = AnomalyData(pending_orders=[pending(pickup=date(2026, 12, 8), status=OrderStatus.DISIAPKAN)])
+
+        assert [(a.detail, a.severity) for a in not_picked_up(data, TODAY)] == [("sudah disiapkan, belum diambil 1 hari", 2)]
+
+    @pytest.mark.parametrize("pickup", [TODAY, date(2026, 12, 10)])
+    @pytest.mark.parametrize("status", [OrderStatus.DIAJUKAN, OrderStatus.DISIAPKAN])
+    def test_ambil_hari_ini_atau_nanti_bukan_anomali(self, pickup, status):
+        assert not_picked_up(AnomalyData(pending_orders=[pending(pickup=pickup, status=status)]), TODAY) == []
+
+    @pytest.mark.parametrize("status", [OrderStatus.DIAMBIL, OrderStatus.DIKEMBALIKAN, OrderStatus.BATAL])
+    def test_status_lain_tidak_dihitung(self, status):
+        data = AnomalyData(pending_orders=[pending(pickup=date(2026, 12, 1), status=status)])
+
+        assert not_picked_up(data, TODAY) == []
+
+    def test_tanpa_data_kosong(self):
+        assert not_picked_up(AnomalyData(), TODAY) == []
 
 
-class TestBelumDisiapkan:
-    def test_ambil_hari_ini_keparahan_tinggi(self):
+class TestAmbilHariIniBelumDisiapkan:
+    def test_diajukan_ambil_hari_ini_sedang(self):
         data = AnomalyData(pending_orders=[pending("ORD-C", pickup=TODAY)])
 
-        assert not_prepared_before_pickup(data, TODAY) == [
-            Anomaly(kind=AnomalyKind.NOT_PREPARED, label="ORD-C", detail="ambil hari ini, belum disiapkan", severity=3)
+        assert unprepared_pickup_today(data, TODAY) == [
+            Anomaly(kind=AnomalyKind.NOT_PREPARED, label="ORD-C", detail="ambil hari ini, belum disiapkan", severity=2)
         ]
 
-    def test_ambil_besok_keparahan_sedang(self):
-        data = AnomalyData(pending_orders=[pending("ORD-C", pickup=date(2026, 12, 10))])
+    def test_disiapkan_ambil_hari_ini_alur_normal(self):
+        data = AnomalyData(pending_orders=[pending(pickup=TODAY, status=OrderStatus.DISIAPKAN)])
 
-        assert not_prepared_before_pickup(data, TODAY) == [
-            Anomaly(kind=AnomalyKind.NOT_PREPARED, label="ORD-C", detail="ambil besok, belum disiapkan", severity=2)
-        ]
+        assert unprepared_pickup_today(data, TODAY) == []
 
-    def test_ambil_lusa_bukan_anomali(self):
-        data = AnomalyData(pending_orders=[pending(pickup=date(2026, 12, 11))])
+    @pytest.mark.parametrize("pickup", [date(2026, 12, 8), date(2026, 12, 10)])
+    def test_ambil_kemarin_atau_besok_di_luar_aturan(self, pickup):
+        assert unprepared_pickup_today(AnomalyData(pending_orders=[pending(pickup=pickup)]), TODAY) == []
 
-        assert not_prepared_before_pickup(data, TODAY) == []
-
-    def test_ambil_kemarin_di_luar_aturan(self):
-        data = AnomalyData(pending_orders=[pending(pickup=date(2026, 12, 8))])
-
-        assert not_prepared_before_pickup(data, TODAY) == []
-
-    @pytest.mark.parametrize("status", [OrderStatus.DISIAPKAN, OrderStatus.DIAMBIL, OrderStatus.BATAL])
-    def test_sudah_disiapkan_bukan_anomali(self, status):
-        data = AnomalyData(pending_orders=[pending(status=status)])
-
-        assert not_prepared_before_pickup(data, TODAY) == []
-
-    def test_batas_akhir_bulan_besok_lintas_bulan(self):
-        data = AnomalyData(pending_orders=[pending(pickup=date(2027, 1, 1))])
-
-        assert [a.detail for a in not_prepared_before_pickup(data, date(2026, 12, 31))] == ["ambil besok, belum disiapkan"]
+    def test_tanpa_data_kosong(self):
+        assert unprepared_pickup_today(AnomalyData(), TODAY) == []
 
 
 class TestStokTidakKonsisten:
@@ -185,13 +187,12 @@ class TestStokTidakKonsisten:
 
 class TestFindAnomalies:
     def test_registry_memuat_empat_aturan(self):
-        assert RULES == [late_returns, collateral_not_returned, not_prepared_before_pickup, inconsistent_stock]
+        assert RULES == [late_returns, not_picked_up, unprepared_pickup_today, inconsistent_stock]
 
     def test_tanpa_anomali_hasil_kosong(self):
         data = AnomalyData(
             late_orders=[order(ret=TODAY)],
-            returned_orders=[held(cstatus=CollateralStatus.DIKEMBALIKAN)],
-            pending_orders=[pending(pickup=date(2026, 12, 11))],
+            pending_orders=[pending(pickup=date(2026, 12, 11)), pending(pickup=TODAY, status=OrderStatus.DISIAPKAN)],
             items=[item(total=4, kotor=1)],
         )
 
@@ -203,23 +204,26 @@ class TestFindAnomalies:
     def test_urutan_keparahan_tinggi_di_atas_lalu_label(self):
         data = AnomalyData(
             late_orders=[order("ORD-9", ret=date(2026, 12, 7)), order("ORD-2", ret=date(2026, 12, 1))],
-            returned_orders=[held("ORD-1")],
-            pending_orders=[pending("ORD-3", pickup=date(2026, 12, 10)), pending("ORD-4", pickup=TODAY)],
+            pending_orders=[
+                pending("ORD-1", pickup=date(2026, 12, 5), status=OrderStatus.DISIAPKAN),
+                pending("ORD-3", pickup=date(2026, 12, 8)),
+                pending("ORD-4", pickup=TODAY),
+            ],
             items=[item("Carrier 60L", total=1, rusak=2)],
         )
 
         found = find_anomalies(data, TODAY)
 
         assert [(a.severity, a.label) for a in found] == [
-            (3, "Carrier 60L"), (3, "ORD-2"), (3, "ORD-4"), (3, "ORD-9"),
-            (2, "ORD-1"), (2, "ORD-3"),
+            (3, "Carrier 60L"), (3, "ORD-1"), (3, "ORD-2"),
+            (2, "ORD-4"), (2, "ORD-9"),
+            (1, "ORD-3"),
         ]
 
     def test_keempat_jenis_muncul(self):
         data = AnomalyData(
             late_orders=[order()],
-            returned_orders=[held("ORD-5")],
-            pending_orders=[pending("ORD-6")],
+            pending_orders=[pending("ORD-5", pickup=date(2026, 12, 7), status=OrderStatus.DISIAPKAN), pending("ORD-6")],
             items=[item(total=1, kotor=2)],
         )
 
@@ -232,7 +236,7 @@ class TestFindAnomalies:
         assert [a.label for a in find_anomalies(AnomalyData(), TODAY, [always])] == ["A"]
 
     def test_data_tidak_diubah(self):
-        data = AnomalyData(late_orders=[order()])
+        data = AnomalyData(late_orders=[order()], pending_orders=[pending(pickup=date(2026, 12, 7))])
         before = data.model_copy(deep=True)
 
         find_anomalies(data, TODAY)

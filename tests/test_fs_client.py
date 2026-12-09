@@ -756,10 +756,8 @@ def items_page(items: list[dict], total_pages: int = 1) -> dict:
 def anomaly_routes(**overrides) -> dict:
     routes = {
         "/recaps/daily": load("recap_daily.json"),
-        "/orders?DIKEMBALIKAN&1": orders_page([
-            order_json(id="ORD-KEMBALI", status="DIKEMBALIKAN", collateral={"type": "SIM", "status": "DITAHAN", "note": "CATATAN"}),
-        ]),
         "/orders?DIAJUKAN&1": orders_page([order_json(id="ORD-AJUKAN", status="DIAJUKAN", pickup_date="2026-12-06")]),
+        "/orders?DISIAPKAN&1": orders_page([order_json(id="ORD-SIAP", status="DISIAPKAN", pickup_date="2026-12-03")]),
         "/items": items_page([item_json("TND-03", total_stok=4, stok_kotor=3, stok_rusak=2), item_json("SB-01")]),
     }
     routes.update(overrides)
@@ -773,10 +771,10 @@ class TestDataAnomali:
 
         assert [order.order_id for order in data.late_orders] == ["ORD-202612-0001", "ORD-202612-0003"]
         assert [order.days_late for order in data.late_orders] == [(TODAY - order.return_date).days for order in data.late_orders]
-        assert [(o.order_id, o.status, o.collateral_type, o.collateral_status) for o in data.returned_orders] == [
-            ("ORD-KEMBALI", OrderStatus.DIKEMBALIKAN, "SIM", "DITAHAN")
+        assert [(o.order_id, o.status, o.pickup_date) for o in data.pending_orders] == [
+            ("ORD-AJUKAN", OrderStatus.DIAJUKAN, date(2026, 12, 6)),
+            ("ORD-SIAP", OrderStatus.DISIAPKAN, date(2026, 12, 3)),
         ]
-        assert [(o.order_id, o.pickup_date) for o in data.pending_orders] == [("ORD-AJUKAN", date(2026, 12, 6))]
         assert [(i.item_id, i.total, i.kotor, i.dicuci, i.rusak, i.diperbaiki) for i in data.items] == [
             ("TND-03", 4, 3, 1, 2, 1), ("SB-01", 12, 1, 1, 1, 1),
         ]
@@ -791,11 +789,10 @@ class TestDataAnomali:
         assert params["/recaps/daily"] == {"date": "2026-12-05"}
         assert params["/items"] == {"is_active": "true", "page": "1", "limit": "100"}
         sent = [dict(request.url.params) for request in fs.requests if request.url.path.endswith("/orders")]
-        returned = next(p for p in sent if p["status"] == "DIKEMBALIKAN")
-        pending = next(p for p in sent if p["status"] == "DIAJUKAN")
-        assert returned["include_details"] == pending["include_details"] == "true"
-        assert returned["start_date"] == (TODAY - timedelta(days=30)).isoformat() == "2026-11-05"
-        assert pending["start_date"] == "2026-12-05"
+        submitted = next(p for p in sent if p["status"] == "DIAJUKAN")
+        prepared = next(p for p in sent if p["status"] == "DISIAPKAN")
+        assert submitted["include_details"] == prepared["include_details"] == "true"
+        assert submitted["start_date"] == prepared["start_date"] == (TODAY - timedelta(days=14)).isoformat() == "2026-11-21"
 
     @pytest.mark.asyncio
     async def test_semua_halaman_alat_dibaca(self):
@@ -818,14 +815,14 @@ class TestDataAnomali:
             "/recaps/daily": {"data": {"date": "2026-12-05",
                                        "summary": {"total_disiapkan": 0, "total_diambil": 0, "total_dikembalikan": 0, "total_terlambat": 0},
                                        "groups": {"disiapkan": [], "diambil": [], "dikembalikan": [], "terlambat": []}}},
-            "/orders?DIKEMBALIKAN&1": orders_page([]),
             "/orders?DIAJUKAN&1": orders_page([]),
+            "/orders?DISIAPKAN&1": orders_page([]),
             "/items": items_page([]),
         }))
 
         data = await fs.client.get_anomaly_data(TOKEN, TODAY)
 
-        assert (data.late_orders, data.returned_orders, data.pending_orders, data.items) == ([], [], [], [])
+        assert (data.late_orders, data.pending_orders, data.items) == ([], [], [])
 
     @pytest.mark.asyncio
     async def test_header_token_terkirim_di_semua_panggilan(self):
@@ -845,7 +842,7 @@ class TestDataAnomali:
         assert [text for text in SENSITIVE if text in dumped] == []
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("route", ["/recaps/daily", "/orders?DIKEMBALIKAN&1", "/orders?DIAJUKAN&1", "/items"])
+    @pytest.mark.parametrize("route", ["/recaps/daily", "/orders?DIAJUKAN&1", "/orders?DISIAPKAN&1", "/items"])
     @pytest.mark.parametrize(
         "answer, kind",
         [(httpx.Response(503), "unavailable"), (httpx.Response(401, json={"code": "X"}), "auth"),
@@ -862,7 +859,7 @@ class TestDataAnomali:
         assert caught.value.kind == kind
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("route", ["/orders?DIKEMBALIKAN&1", "/orders?DIAJUKAN&1", "/items"])
+    @pytest.mark.parametrize("route", ["/orders?DIAJUKAN&1", "/orders?DISIAPKAN&1", "/items"])
     async def test_lebih_dari_lima_halaman_incomplete(self, route):
         body = items_page([], total_pages=7) if route == "/items" else orders_page([], total_pages=7)
         fs = FakeFs(anomaly_routes(**{route: body}))
