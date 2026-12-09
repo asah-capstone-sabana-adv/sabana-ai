@@ -259,6 +259,7 @@ class TestDitolakDanClarify:
         assert data["answer"] == "Alat apa yang ingin dicek?"
 
     def test_alat_tidak_ada_clarify(self, serve):
+        serve(router=FixedRouter(RouteResult("dijawab", "cari_stok", 0.9, [("cari_stok", 0.9)])))
         data = ask("stok golok berapa").json()
 
         assert data["status"] == "clarify"
