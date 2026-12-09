@@ -9,7 +9,7 @@ The first five classes test the pure functions on their own; the rest test `FsCl
 import copy
 import json
 import logging
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 import httpx
@@ -739,3 +739,145 @@ class TestGalat:
         logged = "".join(str(message) for message in messages) + caplog.text
         assert "fs GET /orders" in logged
         assert "Zulaikha" not in logged and TOKEN not in logged
+
+
+def item_json(item_id: str, **changes) -> dict:
+    """An entry of `GET /items`: the item of `item_tnd03.json` with some fields replaced."""
+    item = copy.deepcopy(load("item_tnd03.json")["data"])
+    item.update(item_id=item_id, name=f"Alat {item_id}", **changes)
+    return item
+
+
+def items_page(items: list[dict], total_pages: int = 1) -> dict:
+    pagination = {"page": 1, "limit": 100, "total_items": len(items), "total_pages": total_pages}
+    return {"data": items, "pagination": pagination, "meta": {"catalog_version": "2026-12-01T02:15:00.000Z"}}
+
+
+def anomaly_routes(**overrides) -> dict:
+    routes = {
+        "/recaps/daily": load("recap_daily.json"),
+        "/orders?DIKEMBALIKAN&1": orders_page([
+            order_json(id="ORD-KEMBALI", status="DIKEMBALIKAN", collateral={"type": "SIM", "status": "DITAHAN", "note": "CATATAN"}),
+        ]),
+        "/orders?DIAJUKAN&1": orders_page([order_json(id="ORD-AJUKAN", status="DIAJUKAN", pickup_date="2026-12-06")]),
+        "/items": items_page([item_json("TND-03", total_stok=4, stok_kotor=3, stok_rusak=2), item_json("SB-01")]),
+    }
+    routes.update(overrides)
+    return routes
+
+
+class TestDataAnomali:
+    @pytest.mark.asyncio
+    async def test_empat_sumber_menjadi_satu_hasil(self):
+        data = await FakeFs(anomaly_routes()).client.get_anomaly_data(TOKEN, TODAY)
+
+        assert [order.order_id for order in data.late_orders] == ["ORD-202612-0001", "ORD-202612-0003"]
+        assert [order.days_late for order in data.late_orders] == [(TODAY - order.return_date).days for order in data.late_orders]
+        assert [(o.order_id, o.status, o.collateral_type, o.collateral_status) for o in data.returned_orders] == [
+            ("ORD-KEMBALI", OrderStatus.DIKEMBALIKAN, "SIM", "DITAHAN")
+        ]
+        assert [(o.order_id, o.pickup_date) for o in data.pending_orders] == [("ORD-AJUKAN", date(2026, 12, 6))]
+        assert [(i.item_id, i.total, i.kotor, i.dicuci, i.rusak, i.diperbaiki) for i in data.items] == [
+            ("TND-03", 4, 3, 1, 2, 1), ("SB-01", 12, 1, 1, 1, 1),
+        ]
+
+    @pytest.mark.asyncio
+    async def test_parameter_setiap_sumber(self):
+        fs = FakeFs(anomaly_routes())
+
+        await fs.client.get_anomaly_data(TOKEN, TODAY)
+
+        params = {request.url.path.removeprefix("/api/v1"): dict(request.url.params) for request in fs.requests}
+        assert params["/recaps/daily"] == {"date": "2026-12-05"}
+        assert params["/items"] == {"is_active": "true", "page": "1", "limit": "100"}
+        sent = [dict(request.url.params) for request in fs.requests if request.url.path.endswith("/orders")]
+        returned = next(p for p in sent if p["status"] == "DIKEMBALIKAN")
+        pending = next(p for p in sent if p["status"] == "DIAJUKAN")
+        assert returned["include_details"] == pending["include_details"] == "true"
+        assert returned["start_date"] == (TODAY - timedelta(days=30)).isoformat() == "2026-11-05"
+        assert pending["start_date"] == "2026-12-05"
+
+    @pytest.mark.asyncio
+    async def test_semua_halaman_alat_dibaca(self):
+        pages = {"1": items_page([item_json("A-01")], total_pages=2), "2": items_page([item_json("A-02")], total_pages=2)}
+
+        class PagedItems(FakeFs):
+            def __call__(self, request):
+                if request.url.path.endswith("/items"):
+                    self.requests.append(request)
+                    return httpx.Response(200, json=pages[request.url.params["page"]])
+                return super().__call__(request)
+
+        data = await PagedItems(anomaly_routes()).client.get_anomaly_data(TOKEN, TODAY)
+
+        assert [item.item_id for item in data.items] == ["A-01", "A-02"]
+
+    @pytest.mark.asyncio
+    async def test_semua_kosong_hasil_sah(self):
+        fs = FakeFs(anomaly_routes(**{
+            "/recaps/daily": {"data": {"date": "2026-12-05",
+                                       "summary": {"total_disiapkan": 0, "total_diambil": 0, "total_dikembalikan": 0, "total_terlambat": 0},
+                                       "groups": {"disiapkan": [], "diambil": [], "dikembalikan": [], "terlambat": []}}},
+            "/orders?DIKEMBALIKAN&1": orders_page([]),
+            "/orders?DIAJUKAN&1": orders_page([]),
+            "/items": items_page([]),
+        }))
+
+        data = await fs.client.get_anomaly_data(TOKEN, TODAY)
+
+        assert (data.late_orders, data.returned_orders, data.pending_orders, data.items) == ([], [], [], [])
+
+    @pytest.mark.asyncio
+    async def test_header_token_terkirim_di_semua_panggilan(self):
+        fs = FakeFs(anomaly_routes())
+
+        await fs.client.get_anomaly_data(TOKEN, TODAY)
+
+        assert len(fs.requests) == 4
+        assert all(request.headers["authorization"] == f"Bearer {TOKEN}" for request in fs.requests)
+
+    @pytest.mark.asyncio
+    async def test_hasil_tanpa_data_pribadi(self):
+        data = await FakeFs(anomaly_routes()).client.get_anomaly_data(TOKEN, TODAY)
+
+        dumped = data.model_dump_json()
+        assert "Zulaikha P." in dumped
+        assert [text for text in SENSITIVE if text in dumped] == []
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("route", ["/recaps/daily", "/orders?DIKEMBALIKAN&1", "/orders?DIAJUKAN&1", "/items"])
+    @pytest.mark.parametrize(
+        "answer, kind",
+        [(httpx.Response(503), "unavailable"), (httpx.Response(401, json={"code": "X"}), "auth"),
+         (httpx.Response(422, json={"code": "X"}), "invalid"), (httpx.Response(200, content=b"<html>"), "unavailable"),
+         (httpx.Response(200, json={"oops": 1}), "unavailable"), (httpx.ReadTimeout("lambat"), "unavailable")],
+    )
+    async def test_satu_sumber_gagal_seluruhnya_galat(self, route, answer, kind):
+        """A missing source would hide anomalies, so no partial result is returned."""
+        fs = FakeFs(anomaly_routes(**{route: answer}))
+
+        with pytest.raises(FsError) as caught:
+            await fs.client.get_anomaly_data(TOKEN, TODAY)
+
+        assert caught.value.kind == kind
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("route", ["/orders?DIKEMBALIKAN&1", "/orders?DIAJUKAN&1", "/items"])
+    async def test_lebih_dari_lima_halaman_incomplete(self, route):
+        body = items_page([], total_pages=7) if route == "/items" else orders_page([], total_pages=7)
+        fs = FakeFs(anomaly_routes(**{route: body}))
+
+        with pytest.raises(FsError) as caught:
+            await fs.client.get_anomaly_data(TOKEN, TODAY)
+
+        assert caught.value.kind == FsErrorKind.INCOMPLETE
+
+    @pytest.mark.asyncio
+    async def test_route_hilang_jadi_galat(self):
+        routes = anomaly_routes()
+        del routes["/items"]
+
+        with pytest.raises(FsError) as caught:
+            await FakeFs(routes).client.get_anomaly_data(TOKEN, TODAY)
+
+        assert (caught.value.kind, caught.value.status_code) == (FsErrorKind.UNAVAILABLE, 404)

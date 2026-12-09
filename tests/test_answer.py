@@ -11,6 +11,8 @@ import pytest
 
 from app.schemas.assistant import AssistantFunction, Option
 from app.schemas.assistant_internal import (
+    Anomaly,
+    AnomalyKind,
     CollateralStatus,
     CollateralType,
     ItemMatch,
@@ -26,6 +28,7 @@ from app.schemas.assistant_internal import (
 from app.schemas.extract import CatalogItem
 from app.services.answer import (
     ClarifyReason,
+    answer_anomalies,
     answer_clarify,
     answer_error,
     answer_item_info,
@@ -605,3 +608,63 @@ class TestFormat:
     )
     def test_singkatan_bulan(self, month, label):
         assert format_date(date(2026, month, 15)) == f"15 {label}"
+
+
+def anomaly(kind=AnomalyKind.LATE_RETURN, label="ORD-001", detail="terlambat 2 hari", severity=3) -> Anomaly:
+    return Anomaly(kind=kind, label=label, detail=detail, severity=severity)
+
+
+class TestAnomali:
+    # The enum has no member for the anomaly list yet, so the card is tagged with a stand-in.
+    FUNCTION = AssistantFunction.REKAP_HARIAN
+
+    def test_kosong_jawaban_sah(self):
+        answer, card = answer_anomalies([], AS_OF, self.FUNCTION)
+
+        assert answer == "Tidak ada yang perlu dicek hari ini."
+        assert (card.rows, card.total_rows, card.truncated) == ([], 0, False)
+        assert card.function == self.FUNCTION and card.as_of == AS_OF
+
+    def test_satu_anomali(self):
+        answer, card = answer_anomalies([anomaly()], AS_OF, self.FUNCTION)
+
+        assert answer == "Ada 1 hal yang perlu dicek: 1 terlambat kembali."
+        assert [(r.label, r.value) for r in card.rows] == [("ORD-001", "terlambat 2 hari")]
+        assert (card.total_rows, card.truncated) == (1, False)
+
+    def test_hitungan_per_jenis_urutan_enum(self):
+        found = [
+            anomaly(AnomalyKind.NOT_PREPARED, "ORD-5", "ambil besok, belum disiapkan", 2),
+            anomaly(AnomalyKind.INCONSISTENT_STOCK, "Tenda", "x", 3),
+            anomaly(AnomalyKind.LATE_RETURN, "ORD-1"),
+            anomaly(AnomalyKind.LATE_RETURN, "ORD-2"),
+            anomaly(AnomalyKind.COLLATERAL_HELD, "ORD-3", "KTP masih ditahan", 2),
+        ]
+
+        answer, card = answer_anomalies(found, AS_OF, self.FUNCTION)
+
+        assert answer == (
+            "Ada 5 hal yang perlu dicek: 2 terlambat kembali, 1 jaminan masih ditahan, "
+            "1 belum disiapkan, 1 stok tidak konsisten."
+        )
+        assert [r.label for r in card.rows] == ["ORD-5", "Tenda", "ORD-1", "ORD-2", "ORD-3"]
+
+    def test_jenis_tanpa_anomali_tidak_disebut(self):
+        answer, _ = answer_anomalies([anomaly(AnomalyKind.COLLATERAL_HELD, "ORD-3", "KTP masih ditahan", 2)], AS_OF, self.FUNCTION)
+
+        assert "terlambat" not in answer and "stok" not in answer
+
+    def test_lima_teratas_lalu_dipotong(self):
+        found = [anomaly(label=f"ORD-{n}") for n in range(7)]
+
+        answer, card = answer_anomalies(found, AS_OF, self.FUNCTION)
+
+        assert answer == "Ada 7 hal yang perlu dicek: 7 terlambat kembali. Menampilkan 5 dari 7 hal."
+        assert [r.label for r in card.rows] == [f"ORD-{n}" for n in range(5)]
+        assert (card.total_rows, card.truncated) == (7, True)
+
+    def test_tepat_lima_tidak_dipotong(self):
+        answer, card = answer_anomalies([anomaly(label=f"ORD-{n}") for n in range(5)], AS_OF, self.FUNCTION)
+
+        assert "Menampilkan" not in answer
+        assert (card.total_rows, card.truncated) == (5, False)

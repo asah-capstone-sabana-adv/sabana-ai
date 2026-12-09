@@ -24,8 +24,10 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 
 from app.logger import logger
 from app.schemas.assistant_internal import (
+    AnomalyData,
     CollateralStatus,
     CollateralType,
+    ItemStock,
     OrderLine,
     OrderResult,
     OrderSearchResult,
@@ -43,6 +45,7 @@ PAGE_LIMIT = 100
 MAX_PAGES = 5
 MAX_ITEMS = 5
 SHOWN_ORDERS = 5
+COLLATERAL_WINDOW_DAYS = 30
 CODE_SEQUENCE_DIGITS = 4
 
 # Statuses that still need work: every page is read so the most urgent orders can be picked.
@@ -119,6 +122,11 @@ class _FsOrderBody(_FsModel):
 
 class _FsOrderPage(_FsModel):
     data: list[_FsOrder]
+    pagination: _FsPagination
+
+
+class _FsItemPage(_FsModel):
+    data: list[_FsItem]
     pagination: _FsPagination
 
 
@@ -417,31 +425,82 @@ class FsClient:
             terlambat=sorted(convert(recap.groups.terlambat), key=urgency_key),
         )
 
+    async def get_anomaly_data(self, token: str, today: date) -> AnomalyData:
+        """The four FS sources behind the anomaly rules, read together.
+
+        Late orders come from the daily recap of `today`. Returned orders with their collateral are
+        limited to those picked up in the last COLLATERAL_WINDOW_DAYS days, because DIKEMBALIKAN
+        orders pile up. Pending orders are the DIAJUKAN ones picked up from `today` on. Items are
+        every active catalog item. Any failing source raises its FsError: a partial list would
+        hide anomalies.
+        """
+        window_start = today - timedelta(days=COLLATERAL_WINDOW_DAYS)
+        recap, returned, pending, items = await asyncio.gather(
+            self.get_recap(today, token, today),
+            self._get_all_orders(
+                {"status": OrderStatus.DIKEMBALIKAN.value, "include_details": "true", "start_date": window_start.isoformat()},
+                token,
+            ),
+            self._get_all_orders(
+                {"status": OrderStatus.DIAJUKAN.value, "include_details": "true", "start_date": today.isoformat()},
+                token,
+            ),
+            self._get_all_pages("/items", _FsItemPage, {"is_active": "true"}, token),
+        )
+        return AnomalyData(
+            late_orders=recap.terlambat,
+            returned_orders=[to_order_result(order, today) for order in returned],
+            pending_orders=[to_order_result(order, today) for order in pending],
+            items=[
+                ItemStock(
+                    item_id=item.item_id,
+                    name=item.name,
+                    total=item.total_stok,
+                    kotor=item.stok_kotor,
+                    dicuci=item.stok_dicuci,
+                    rusak=item.stok_rusak,
+                    diperbaiki=item.stok_diperbaiki,
+                )
+                for item in items
+            ],
+        )
+
     async def _get_item(self, item_id: str, token: str) -> _FsItem | None:
         payload = await self._get(f"/items/{quote(item_id, safe='')}", "/items/{id}", token)
         return None if payload is None else _parse(_FsItemBody, payload).data
 
     async def _get_order_page(self, params: dict, token: str) -> _FsOrderPage:
-        payload = await self._get("/orders", "/orders", token, params)
+        return await self._get_page("/orders", _FsOrderPage, params, token)
+
+    async def _get_page[Page: (_FsOrderPage, _FsItemPage)](
+        self, path: str, model: type[Page], params: dict, token: str
+    ) -> Page:
+        payload = await self._get(path, path, token, params)
         if payload is None:
             # A list route never answers 404 when the base URL is right.
             raise FsError(FsErrorKind.UNAVAILABLE, 404)
-        return _parse(_FsOrderPage, payload)
+        return _parse(model, payload)
 
-    async def _get_all_orders(self, params: dict, token: str) -> list[_FsOrder]:
-        """Every page of GET /orders; a partial list is never returned.
+    async def _get_all_pages[Page: (_FsOrderPage, _FsItemPage)](
+        self, path: str, model: type[Page], params: dict, token: str
+    ) -> list:
+        """Every page of one FS list route; a partial list is never returned.
 
         A list longer than MAX_PAGES raises FsError(INCOMPLETE) as soon as FS reports its size.
         """
-        orders: list[_FsOrder] = []
+        rows: list = []
         for number in range(1, MAX_PAGES + 1):
-            page = await self._get_order_page({**params, "page": number, "limit": PAGE_LIMIT}, token)
+            page = await self._get_page(path, model, {**params, "page": number, "limit": PAGE_LIMIT}, token)
             if page.pagination.total_pages > MAX_PAGES:
                 break
-            orders.extend(page.data)
+            rows.extend(page.data)
             if number >= page.pagination.total_pages:
-                return orders
+                return rows
         raise FsError(FsErrorKind.INCOMPLETE)
+
+    async def _get_all_orders(self, params: dict, token: str) -> list[_FsOrder]:
+        """Every page of GET /orders."""
+        return await self._get_all_pages("/orders", _FsOrderPage, params, token)
 
     async def _get_active_orders(self, params: dict, token: str) -> list[_FsOrder]:
         """Every active order matching `params`; FS takes one status per call."""

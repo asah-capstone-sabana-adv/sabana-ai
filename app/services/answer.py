@@ -29,6 +29,8 @@ from enum import StrEnum
 
 from app.schemas.assistant import AssistantFunction, DataCard, DataRow, Option
 from app.schemas.assistant_internal import (
+    Anomaly,
+    AnomalyKind,
     CollateralStatus,
     CollateralType,
     ItemMatch,
@@ -412,6 +414,40 @@ def answer_orders(result: OrderSearchResult, as_of: datetime) -> tuple[str, Data
         for o in result.orders
     ]
     return " ".join(sentences), _card(function, as_of, rows, total_rows=result.total)
+
+
+# anomalies
+_ANOMALY_WORDS = {
+    AnomalyKind.LATE_RETURN: "terlambat kembali",
+    AnomalyKind.COLLATERAL_HELD: "jaminan masih ditahan",
+    AnomalyKind.NOT_PREPARED: "belum disiapkan",
+    AnomalyKind.INCONSISTENT_STOCK: "stok tidak konsisten",
+}
+
+
+def answer_anomalies(
+    anomalies: list[Anomaly], as_of: datetime, function: AssistantFunction
+) -> tuple[str, DataCard]:
+    """Answer and card for the anomaly list; `anomalies` are already sorted by `find_anomalies`.
+
+    The answer counts the anomalies per kind, in the order of `AnomalyKind`. The card lists
+    them in the given order. An empty list is a valid answer, not an error. `function` tags the
+    card with the assistant function that asked for it.
+    """
+    if not anomalies:
+        return "Tidak ada yang perlu dicek hari ini.", _card(function, as_of, [])
+
+    counts = [
+        f"{sum(1 for a in anomalies if a.kind == kind)} {words}"
+        for kind, words in _ANOMALY_WORDS.items()
+        if any(a.kind == kind for a in anomalies)
+    ]
+    sentences = [f"Ada {len(anomalies)} hal yang perlu dicek: {', '.join(counts)}."]
+    rows = [DataRow(label=a.label, value=a.detail) for a in anomalies]
+    card = _card(function, as_of, rows)
+    if card.truncated:
+        sentences.append(f"Menampilkan {len(card.rows)} dari {card.total_rows} hal.")
+    return " ".join(sentences), card
 
 
 # clarify, rejected, error: one sentence each

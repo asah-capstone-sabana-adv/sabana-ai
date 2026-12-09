@@ -153,6 +153,50 @@ class RecapResult(BaseModel):
     terlambat: list[OrderResult] = Field(default_factory=list)
 
 
+# Anomalies: fs_client -> anomalies -> answer
+class ItemStock(BaseModel):
+    """Stock counts of one catalog item as listed by FS, before any rental arithmetic."""
+
+    item_id: str
+    name: str
+    total: int
+    kotor: int
+    dicuci: int
+    rusak: int
+    diperbaiki: int
+
+
+class AnomalyData(BaseModel):
+    """Everything the anomaly rules read; each list comes from one FS source."""
+
+    late_orders: list[OrderResult] = Field(
+        default_factory=list, description="Late group of the daily recap (DIAMBIL, return_date before today)."
+    )
+    returned_orders: list[OrderResult] = Field(
+        default_factory=list, description="DIKEMBALIKAN orders picked up in the collateral window, with collateral."
+    )
+    pending_orders: list[OrderResult] = Field(
+        default_factory=list, description="DIAJUKAN orders to be picked up today or later."
+    )
+    items: list[ItemStock] = Field(default_factory=list, description="Every active catalog item.")
+
+
+class AnomalyKind(StrEnum):
+    """Declaration order is the order in which kinds are counted in the answer."""
+
+    LATE_RETURN = "late_return"
+    COLLATERAL_HELD = "collateral_held"
+    NOT_PREPARED = "not_prepared"
+    INCONSISTENT_STOCK = "inconsistent_stock"
+
+
+class Anomaly(BaseModel):
+    kind: AnomalyKind
+    label: str = Field(description="Order code or item name.")
+    detail: str = Field(description="Why it was flagged, e.g. 'terlambat 2 hari'.")
+    severity: int = Field(ge=1, le=3, description="3 high, 2 medium, 1 low; sorts the list.")
+
+
 # LLM gate: llm -> answer_llm
 class LlmReply(BaseModel):
     text: str
