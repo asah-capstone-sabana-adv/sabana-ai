@@ -133,7 +133,7 @@ Diurutkan dari yang paling dekat dengan MVP. Prioritas akhirnya ditentukan setel
 | POST-12 | **Router v2**: pembanding embedding, latih ulang dari umpan balik pegawai | Akurasi pada kalimat yang tidak terduga | Sedang | Riwayat pertanyaan |
 | POST-13 | **Bahasa Jawa, Inggris, dan campuran** (hanya bila riwayat pertanyaan menunjukkan kebutuhan) | Cakupan pegawai | Sedang | POST-12, riwayat pertanyaan |
 | POST-14 | **Draf balasan WhatsApp** dari draf pesanan + stok | Menghemat waktu membalas pelanggan | Sedang (teks pelanggan masuk ke LLM) | POST-02, POST-06 |
-| POST-15 | **Peran pegawai dan batas laju per pegawai** di policy engine | Keamanan saat aksi tulis dibuka | Rendah di AI | Kolom peran di FS |
+| POST-15 | ~~Peran pegawai dan batas laju per pegawai~~: **ditarik 2026-12-09**. FS sengaja menyamakan semua peran (toko sekitar 5 pegawai). Aksi tulis berprinsip asisten tidak memberi hak baru: eksekusi memakai login pegawai, `note` diberi penanda `via asisten AI`. Risiko yang diterima: riwayat chat terlihat semua pegawai, pelaku perubahan belum tercatat di FS, tanpa batas laju per pegawai | | | |
 | POST-16 | **Deploy di Raspberry Pi** dengan lapisan keamanan (bagian 4.6) | Eksplorasi ops | Sedang | |
 | POST-17 | **Model pencocokan v3** (fitur TF-IDF n-gram karakter + kamus alias, latih ulang, ambang dari OOF) | Matcher lebih baik untuk ekstraksi dan asisten | Sedang | Kamus alias dan eksplorasi TF-IDF selesai |
 | POST-18 | **Warna baris kartu** (`rows[].tone`: `default`, `warning`, `danger`, `success`), opsional di kontrak, kontrak 0.5.0. Ditunda dari MVP 2026-12-02: di MVP nilainya kecil, di `daftar_anomali` dan briefing menjadi prioritas visual. Aturan deterministik di penyusun jawaban (terlambat atau stok habis → `danger`) | Prioritas visual untuk anomali dan daftar campuran | Rendah (satu field + aturan + tes) | POST-04; FS sudah menyiapkan tampilannya (`AssistantDataCard`) |
@@ -148,4 +148,4 @@ Diurutkan dari yang paling dekat dengan MVP. Prioritas akhirnya ditentukan setel
 
 1. **Lengkapi tanya-jawab dulu** (POST-01 sampai POST-05): murah, memakai pola yang sama, dan langsung terasa di operasional harian.
 2. **Lalu buka peran LLM yang lebih kuat** (POST-06, POST-07, POST-09): di sinilah LLM memberi nilai yang tidak bisa diberikan templat, yaitu membaca kalimat bebas dan menimbang pilihan.
-3. **Aksi tulis (POST-07, POST-08, POST-24) hanya setelah** perintah mencurigakan teruji, kartu konfirmasi ada, dan peran pegawai (POST-15) jelas.
+3. **Aksi tulis (POST-07, POST-08, POST-24) hanya setelah** perintah mencurigakan teruji, dan kartu konfirmasi ada. Peran pegawai (POST-15) tidak lagi menjadi syarat.
