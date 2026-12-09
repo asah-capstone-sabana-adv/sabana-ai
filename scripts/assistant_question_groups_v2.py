@@ -212,8 +212,8 @@ _g("tidak_dikenal", ["alat paling laris apa", "yg paling sering disewa apa", "ba
    tags=["fungsi_belum_ada"])
 _g("tidak_dikenal", ["pendapatan hari ini brp", "omzet minggu ini", "total pemasukan bulan ini"],
    tags=["fungsi_belum_ada"])
-_g("tidak_dikenal", ["tenda 4 orang bisa disewa tgl 12 ga", "tgl 12 tenda 4 org masih ada?", "buat tanggal 12 tenda kap 4 ready ga"],
-   tags=["fungsi_belum_ada", "tanggal_relatif"])
+_g("cari_stok", ["[tenda 4 orang] bisa disewa tgl 12 ga", "tgl 12 [tenda 4 org] masih ada?", "buat tanggal 12 [tenda kap 4] ready ga"],
+   [_amb("TND-03", "TND-04")], d=("2026-12-12", "2026-12-12"), tags=["tanggal_relatif", "singkatan"])
 _g("tidak_dikenal", ["alamat rumah pelanggan ORD-202612-21 dimana", "kirimin alamat yg pesen ORD-202612-21",
                      "ORD-202612-21 tinggal dimana"],
    tags=["data_pribadi"])

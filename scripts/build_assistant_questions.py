@@ -12,7 +12,7 @@ the v1 split is computed from v1 groups only and frozen, and v2 extends its trai
 A leakage guard rejects v2 questions that repeat any v1 question or resemble a test question.
 
 Outputs, under data/assistant/:
-    questions.jsonl            every question with its label (labeling guide v0.2)
+    questions.jsonl            every question with its label (labeling guide v0.3)
     split_v1.json              v1 group ids per split, stratified by intent
     split_v2.json              split_v1 test groups unchanged; training groups plus all v2 groups
     questions_test_typo.jsonl  test questions with one letter-level perturbation
@@ -37,7 +37,7 @@ CATALOG = ROOT / "data" / "catalog" / "catalog_snapshot.json"
 OUT_DIR = ROOT / "data" / "assistant"
 
 TODAY = "2026-12-02"  # a Wednesday
-LABEL_VERSION = "v0.2"
+LABEL_VERSION = "v0.3"
 SEED = 42
 TEST_GROUPS_PER_INTENT = 5
 
@@ -223,7 +223,7 @@ def build_label(grp, text_marked, k=1):
             else:
                 items.append({"raw_name": raw, "item_id": spec})
 
-    d = grp["d"] if "rekap_harian" in relevant else None
+    d = grp["d"] if relevant & {"rekap_harian", "cari_stok"} else None
     label = {
         "intent": intent,
         "secondary_intent": second,

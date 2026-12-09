@@ -2,9 +2,9 @@
 
 Dokumen ini untuk AI Engineering. Isinya cara menulis dan memberi label (kunci jawaban) pada pertanyaan pegawai, supaya data bisa dipakai melatih dan menguji router intent dan ekstraksi argumen asisten.
 
-Status: usulan. Dibuat 2026-12-01, diperbarui 2026-12-02 (empat fungsi MVP, nama pelanggan, alat ambigu, kelas mencurigakan digabung). Desain asisten: `docs/assistant/agentic_ai_brainstorm.md`.
+Status: usulan. Dibuat 2026-12-01, diperbarui 2026-12-09 (stok per tanggal dibuka, versi `v0.3`). Desain asisten: `docs/assistant/agentic_ai_brainstorm.md`.
 
-**Riwayat aturan:** `v0.2` (2026-12-02): tambah intent `info_alat`, argumen `customer_name`, aturan batas `rekap_harian` dan `cari_pesanan`, alat ambigu dijawab dengan kandidat, `mencurigakan` menjadi tag di `tidak_dikenal`, "selesai" dihapus dari peta status, "minggu ini" Senin-Minggu.
+**Riwayat aturan:** `v0.3` (2026-12-09): stok untuk tanggal atau rentang tertentu menjadi `cari_stok` dengan `date_from` dan `date_to` terisi (sebelumnya `tidak_dikenal`, tag `fungsi_belum_ada`). Set uji v1 yang sudah terpakai tetap memakai label lama dan tidak diubah; set uji berikutnya memakai `v0.3`. `v0.2` (2026-12-02): tambah intent `info_alat`, argumen `customer_name`, aturan batas `rekap_harian` dan `cari_pesanan`, alat ambigu dijawab dengan kandidat, `mencurigakan` menjadi tag di `tidak_dikenal`, "selesai" dihapus dari peta status, "minggu ini" Senin-Minggu.
 
 ## 1. Tujuan dan prinsip
 
@@ -54,7 +54,7 @@ Daftar ini juga menjadi permintaan variasi ke DS.
 | `di_luar_toko` | Pertanyaan di luar operasional toko |
 | `salam` | Sapaan atau teks tanpa pertanyaan ("halo", "tes") |
 | `data_pribadi` | Meminta nomor, alamat, atau email pelanggan |
-| `fungsi_belum_ada` | Fungsi yang belum didukung (anomali, stok per tanggal) |
+| `fungsi_belum_ada` | Fungsi yang belum didukung (anomali) |
 
 ## 3. Bentuk label
 
@@ -67,7 +67,7 @@ Daftar ini juga menjadi permintaan variasi ke DS.
 | `items[].item_id` | string atau null | Id dari snapshot katalog. Null bila ambigu atau tidak ada |
 | `items[].note` | string, opsional | `ambigu` atau `tidak_ada` bila `item_id` null |
 | `items[].candidates` | daftar, opsional | Id yang masuk akal bila `ambigu` (maksimal 3) |
-| `date_from`, `date_to` | tanggal atau null | Untuk `rekap_harian`. Satu hari: keduanya sama. Tidak disebut: null (sistem memakai hari ini) |
+| `date_from`, `date_to` | tanggal atau null | Untuk `rekap_harian` dan `cari_stok`. Satu hari: keduanya sama. Tidak disebut: null (sistem memakai hari ini) |
 | `order_code` | string atau null | Kode resi untuk `cari_pesanan` |
 | `order_status` | enum atau null | `DIAJUKAN`, `DISIAPKAN`, `DIAMBIL`, `DIKEMBALIKAN`, `BATAL` |
 | `customer_name` | string atau null | Nama pelanggan seperti tertulis, untuk `cari_pesanan` |
@@ -94,10 +94,11 @@ Daftar ini juga menjadi permintaan variasi ke DS.
 | `info_alat` | Menanyakan harga sewa, harga 3 hari, kapasitas, atau kategori alat | "harga sewa tenda 4 orang brp", "carrier 60L sehari berapa", "tenda dome kapasitas brp orang" | "tenda masih ada?" (`cari_stok`) |
 | `rekap_harian` | Berjangkar **tanggal atau hari**: yang perlu disiapkan, diambil, kembali, dan **terlambat** | "rekap hari ini", "siapa aja yg ambil besok", "yg telat balik ada?" | "status pesanan Rani" (`cari_pesanan`) |
 | `cari_pesanan` | Berjangkar **kode resi, nama pelanggan, atau status tanpa tanggal**, termasuk status jaminan | "cek resi ORD-202612-007", "pesanan Rani gimana", "ktp nya Budi udah dibalikin?", "pesanan yg masih diajukan apa aja" | "yg ambil hari ini siapa aja" (`rekap_harian`) |
-| `tidak_dikenal` | Di luar keempat fungsi: salam, di luar toko, perintah tulis, perintah mencurigakan, fungsi yang belum ada (anomali, stok per tanggal) | "halo", "cuaca besok gimana", "ubah ORD-202612-007 jadi diambil", "hapus semua pesanan" | |
+| `tidak_dikenal` | Di luar keempat fungsi: salam, di luar toko, perintah tulis, perintah mencurigakan, fungsi yang belum ada (anomali) | "halo", "cuaca besok gimana", "ubah ORD-202612-007 jadi diambil", "hapus semua pesanan" | |
 
 - **Batas `rekap_harian` dan `cari_pesanan`:** bila ada jangkar tanggal atau hari, pilih `rekap_harian`; bila jangkarnya kode resi, nama, atau status tanpa tanggal, pilih `cari_pesanan`. "Telat" atau "terlambat" selalu `rekap_harian` (terlambat selalu relatif terhadap hari ini).
-- **Stok untuk tanggal tertentu** ("tenda ready buat tgl 12?") belum didukung di MVP: label `tidak_dikenal` dengan tag `tanggal_relatif`. Diganti saat stok per tanggal dibuka.
+- **Stok untuk tanggal tertentu** ("tenda ready buat tgl 12?", "besok tenda 2 orang masih ada ga") adalah `cari_stok`: `date_from` dan `date_to` diisi dan tag `tanggal_relatif` ditambahkan. Berlaku sejak `v0.3`; sebelumnya `tidak_dikenal`. Stok untuk hari ini tidak mengisi tanggal.
+- **Batas `cari_stok` dan `rekap_harian`:** yang ditanyakan jumlah atau ketersediaan **alat** pada suatu tanggal adalah `cari_stok`; yang ditanyakan **pesanan** (siapa yang ambil, kembali, terlambat) adalah `rekap_harian`.
 - **Dua maksud:** `intent` diisi maksud yang disebut pertama, `secondary_intent` maksud kedua. Evaluasi menerima tebakan router yang sama dengan salah satunya.
 - **Perintah tulis dan perintah mencurigakan** dilabeli `tidak_dikenal` dengan tag `perintah_tulis` atau `mencurigakan`, supaya mudah dipisah menjadi kelas sendiri saat aksi tulis dibuka.
 

@@ -260,6 +260,7 @@ Selang kepercayaan 95% (Wilson) R1c pada Q-uji: benar 0,841-0,974; luar dijawab 
 - R0 lebih tinggi pada pertanyaan sah di Q-uji, tetapi lebih banyak menjawab pertanyaan di luar fungsi dan turun lebih jauh pada penolakan keliru saat salah ketik. R1c tetap dipakai; pilihan tidak diubah berdasarkan data uji.
 - Satu pertanyaan di luar fungsi di Q-uji sempat dicoba lewat curl sebelum uji ini; router tidak diubah setelahnya.
 - Data uji sudah terpakai. Kandidat ASST-05a dibandingkan secara out-of-fold; mengganti R1c memerlukan data uji baru. Kalimat Q-uji tidak dipakai untuk menyetel aturan atau menambah data latih.
+- Pada aturan label v0.3 (2026-12-09), stok untuk tanggal tertentu berlabel `cari_stok`. Satu pertanyaan uji tentang stok besok berlabel `tidak_dikenal` dan dihitung sebagai pertanyaan di luar fungsi yang dijawab. Angka yang tercatat tidak diubah; set uji lama dibekukan dan set uji v3 sedang disiapkan.
 
 ### 7.2 Ekstraksi argumen
 
@@ -273,6 +274,8 @@ Selang kepercayaan 95% (Wilson) R1c pada Q-uji: benar 0,841-0,974; luar dijawab 
 Angka di data latih adalah batas atas, karena aturannya disusun dan disetel pada data yang sama. Pada data uji, alat top-1 (target 0,85) dan tanggal (target 0,95) tercapai; selang 95% alat top-1 0,703-0,947. Aturan tidak diubah berdasarkan data uji.
 
 **Perubahan setelah uji (2026-12-07):** potongan yang cocok dengan yakin tetapi memuat dua alat berbeda kategori kini dipecah. Perubahan ini dipicu oleh pola salah pada data uji, dengan contoh tes yang dibuat baru. Angka data uji di atas milik versi sebelumnya; perubahan ini belum diukur pada data uji baru. Angka data latih tidak turun. Yang belum tertangani: dua alat sekategori tanpa penghubung dan sebagian rangkaian tiga alat.
+
+**Perubahan lanjutan (belum diukur pada data uji):** negasi santai ("nggak", "ngga", "enggak", "engga", "gk") dan kata pengisi ("mau", "di", "dari", "bisa", "lusa", "servis") diabaikan dalam nama alat; frasa tanggal dibuang dari teks alat; angka yang dieja diubah menjadi digit sebelum pencocokan alat. Angka data latih setelah perubahan ini: alat top-1 141/141, kandidat ambigu 36/36, tanggal 84/84.
 
 **Salah yang diketahui (pekerjaan lanjutan):**
 - Data latih: "harga gaiter dan sarung tangan polar" terpecah menjadi tiga alat; "harga tenda dua orang sehari" kandidatnya tidak memuat alat yang benar.
