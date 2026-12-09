@@ -1,14 +1,15 @@
 # app/routers/assistant.py
 import time
 import uuid
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 
 from app.errors import AppError
 from app.logger import logger
+from app.observability import get_tracer
 from app.request_context import request_id_var
-from app.schemas.assistant import AskRequest, AskResponse
+from app.schemas.assistant import AskRequest, AskResponse, AssistantStatus
 from app.schemas.errors import ErrorCode, ErrorResponse
 from app.security import require_api_key
 from app.services.assistant import AssistantDeps, answer_question
@@ -23,6 +24,18 @@ router = APIRouter(
 def get_assistant_deps(request: Request) -> AssistantDeps | None:
     """The objects built in the application lifespan; None when they could not be built."""
     return getattr(request.app.state, "assistant", None)
+
+
+def trace_output(response: AskResponse) -> dict[str, Any]:
+    """The outcome of an answer as recorded on its trace; the answer text and card rows are left out."""
+    return {
+        "status": response.status,
+        "function": response.meta.function,
+        "answered_by": response.meta.answered_by,
+        "router_confidence": response.meta.router_confidence,
+        "options": len(response.options),
+        "card_rows": response.data.total_rows if response.data else None,
+    }
 
 
 def bearer_token(authorization: str | None) -> str:
@@ -59,7 +72,15 @@ async def ask(
     if deps is None:
         raise AppError(503, ErrorCode.AI_UNAVAILABLE, "Asisten belum siap")
     started = time.perf_counter()
-    response = await answer_question(body, token, request_id, deps)
+    tracer = get_tracer()
+    with tracer.trace("assistant.ask", request_id=request_id, tags=("assistant",)) as root:
+        response = await answer_question(body, token, request_id, deps)
+        root.update(
+            input=tracer.describe_text("question", body.question),
+            output=trace_output(response),
+            level="ERROR" if response.status == AssistantStatus.ERROR else None,
+            status_message="answered with status error" if response.status == AssistantStatus.ERROR else None,
+        )
     logger.info(
         f"assistant request_id={request_id} function={response.meta.function} status={response.status} "
         f"answered_by={response.meta.answered_by} ms={int((time.perf_counter() - started) * 1000)}"

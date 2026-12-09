@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, Header, Request
 
 from app.errors import AppError
 from app.matching.ranker import get_ranker, ranker_loaded
+from app.observability import get_tracer, remember_names
 from app.request_context import request_id_var
 from app.schemas.assistant_internal import LlmGate
 from app.schemas.errors import ErrorCode, ErrorResponse
@@ -135,7 +136,20 @@ async def extract_order(
 
     request_id_var.set(request_id)
 
-    result = await extract_draft(body, ranker, gate)
+    tracer = get_tracer()
+    with tracer.trace("extract.order", request_id=request_id, tags=("extract",)) as root:
+        result = await extract_draft(body, ranker, gate)
+        draft = result.draft
+        remember_names(draft.customer_name)  # before any text reaches the tracer
+        root.update(
+            input=tracer.describe_text("chat_text", body.chat_text),
+            output={
+                "items": len(draft.items),
+                "needs_review": sum(item.needs_review for item in draft.items),
+                "warnings": draft.warnings,
+                "llm_model": result.llm_model,
+            },
+        )
     model = f"llm-{result.llm_model}" if result.llm_model else "rule-parser"
 
     elapsed_ms = int((time.perf_counter() - started) * 1000)

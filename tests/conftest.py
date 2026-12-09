@@ -5,6 +5,9 @@ import os
 # Panjangnya 39 karakter, jadi lolos batas minimum 32 di config.py.
 os.environ["AI_API_KEY"] = "test-key-" + "0123456789" * 3
 os.environ["ENABLE_DOCS"] = "false"
+# Tests never send traces, even when a local .env holds Langfuse keys (tests/test_observability.py
+# builds its own tracer on an in-memory exporter).
+os.environ["LANGFUSE_TRACING_ENABLED"] = "false"
 
 from app.intent.router import get_router
 from app.matching.ranker import get_ranker

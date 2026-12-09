@@ -12,6 +12,7 @@ from enum import StrEnum
 import httpx
 
 from app.llm.config import ModelConfig
+from app.observability import get_tracer
 
 
 class Outcome(StrEnum):
@@ -118,6 +119,27 @@ class ChatClient:
         self._http = http
 
     async def complete(
+        self, model: ModelConfig, system: str, user: str, max_tokens: int, timeout_s: float
+    ) -> ChatResult:
+        """One provider call, recorded as a Langfuse generation with its usage and outcome."""
+        tracer = get_tracer()
+        prompt = {**tracer.describe_text("system", system), **tracer.describe_text("user", user)}
+        with tracer.generation(
+            "llm.call", model=model.model, input=prompt,
+            model_parameters={"max_tokens": max_tokens, "temperature": 0},
+            metadata={"provider": model.provider},
+        ) as generation:
+            result = await self._post(model, system, user, max_tokens, timeout_s)
+            generation.update(
+                output={"outcome": result.outcome, "status_code": result.status_code,
+                        **tracer.describe_text("reply", result.text or "")},
+                usage_details={"input": result.tokens_in, "output": result.tokens_out},
+                level=None if result.outcome == Outcome.OK else "WARNING",
+                status_message=None if result.outcome == Outcome.OK else str(result.outcome),
+            )
+        return result
+
+    async def _post(
         self, model: ModelConfig, system: str, user: str, max_tokens: int, timeout_s: float
     ) -> ChatResult:
         """One POST to `{base_url}/chat/completions` with temperature 0 and `model.extra_body`."""

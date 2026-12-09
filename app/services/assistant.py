@@ -18,6 +18,7 @@ from zoneinfo import ZoneInfo
 from app.intent.features import WRITE
 from app.intent.router import IntentRouter, RouteResult
 from app.logger import logger
+from app.observability import get_tracer
 from app.schemas.assistant import (
     AnsweredBy,
     AskMeta,
@@ -113,7 +114,15 @@ async def _answer(body: AskRequest, token: str, request_id: str, deps: Assistant
     as_of = deps.now()
     today = body.today or as_of.astimezone(WIB).date()
 
-    route = deps.router.route(body.question)
+    with get_tracer().span("router", input={"question_chars": len(body.question)}) as span:
+        route = deps.router.route(body.question)
+        span.update(output={
+            "decision": route.decision,
+            "intent": route.intent,
+            "confidence": route.confidence,
+            "decided_by_rule": route.confidence is None,
+            "top_intents": route.top_intents,
+        })
     if route.decision == "ditolak":
         text = answer.answer_rejected(write_command=bool(WRITE.search(body.question)))
         return _response(AssistantStatus.REJECTED, text, request_id, confidence=route.confidence)

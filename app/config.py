@@ -26,6 +26,16 @@ class Settings(BaseSettings):
     assistant_deadline_s: float = Field(default=9.0, gt=0, validation_alias="ASSISTANT_DEADLINE_S")
     # LLM reading of free-form chats in /v1/extract-order (POST-09); off unless switched on.
     extraction_llm_enabled: bool = Field(default=False, validation_alias="EXTRACTION_LLM_ENABLED")
+    # Langfuse tracing (app/observability.py); names follow the Langfuse SDK. Without both keys, or with
+    # LANGFUSE_TRACING_ENABLED=false, tracing is a no-op and the SDK is never imported.
+    langfuse_public_key: str | None = Field(default=None, validation_alias="LANGFUSE_PUBLIC_KEY")
+    langfuse_secret_key: SecretStr | None = Field(default=None, validation_alias="LANGFUSE_SECRET_KEY")
+    langfuse_base_url: str | None = Field(default=None, validation_alias="LANGFUSE_BASE_URL")
+    langfuse_tracing_enabled: bool = Field(default=True, validation_alias="LANGFUSE_TRACING_ENABLED")
+    langfuse_sample_rate: float = Field(default=1.0, ge=0, le=1, validation_alias="LANGFUSE_SAMPLE_RATE")
+    langfuse_environment: str | None = Field(default=None, validation_alias="LANGFUSE_TRACING_ENVIRONMENT")
+    # Send masked question, chat, prompt, and reply text; off means only their lengths are sent.
+    langfuse_capture_text: bool = Field(default=False, validation_alias="LANGFUSE_CAPTURE_TEXT")
 
 @lru_cache
 def get_settings() -> Settings:

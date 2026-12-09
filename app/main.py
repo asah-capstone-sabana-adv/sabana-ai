@@ -1,3 +1,4 @@
+import asyncio
 from contextlib import asynccontextmanager
 
 import httpx
@@ -10,6 +11,7 @@ from app.llm.gate import build_gate
 from app.llm.metering import utcnow
 from app.logger import logger
 from app.matching.ranker import get_ranker
+from app.observability import configure_tracing
 from app.routers import assistant, extract, health
 from app.services.assistant import AssistantDeps
 from app.services.fs_client import FsClient
@@ -37,6 +39,8 @@ async def lifespan(app:FastAPI):
         logger.info(f"Router loaded: {router.version}, t_clarify={router.t_clarify}")
     except Exception: # noqa: BLE001
         logger.opt(exception=True).critical("Gagal memuat router; layanan tetap jalan dengan readiness DOWN")
+
+    tracer = configure_tracing(settings)
 
     http = httpx.AsyncClient()
     gate = None
@@ -69,6 +73,7 @@ async def lifespan(app:FastAPI):
 
     # shutdown
     await http.aclose()
+    await asyncio.to_thread(tracer.shutdown)  # sends buffered traces; blocks up to the SDK timeout
     logger.info("Application is shutting down...")
 
 settings = get_settings()
