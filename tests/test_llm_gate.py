@@ -24,6 +24,7 @@ from app.llm.client import ChatClient, ChatResult, Outcome, failure, parse_respo
 from app.llm.config import ModelConfig, load_models
 from app.llm.gate import Gate
 from app.llm.metering import MeteringLog
+from app.llm.quota import estimate_tokens, settle_tpd, tokens_used, tpd_claim
 from app.llm.retry import retry_wait
 from app.request_context import request_id_var
 
@@ -419,6 +420,40 @@ class TestDailyCounter:
 
         assert counter.try_take() is False
 
+    def test_mengambil_jumlah_sekaligus(self):
+        counter = DailyCounter(100, 0, Clock(NOW))
+
+        assert [counter.try_take(60), counter.try_take(60), counter.try_take(40)] == [True, False, True]
+        assert counter.try_take() is False
+
+    def test_gagal_mengambil_tidak_memakai_apa_apa(self):
+        counter = DailyCounter(100, 0, Clock(NOW))
+
+        assert counter.try_take(101) is False
+        assert counter.try_take(100) is True
+
+    def test_give_back_jumlah_dan_tidak_di_bawah_nol(self):
+        counter = DailyCounter(100, 0, Clock(NOW))
+        counter.try_take(70)
+        counter.give_back(50)
+
+        assert counter.try_take(80) is True
+        counter.give_back(500)
+        assert counter.try_take(100) is True
+
+    def test_add_used_negatif_mengurangi_pemakaian(self):
+        counter = DailyCounter(100, 0, Clock(NOW))
+        counter.add_used(90)
+        counter.add_used(-30)
+
+        assert (counter.try_take(40), counter.try_take(1)) == (True, False)
+
+    def test_add_used_melebihi_batas_menutup_sisa(self):
+        counter = DailyCounter(100, 0, Clock(NOW))
+        counter.add_used(130)
+
+        assert counter.try_take() is False
+
 
 class TestRetryWait:
     @pytest.mark.parametrize(("result", "remaining_s", "expected"), [
@@ -683,3 +718,234 @@ class TestRestart:
         gate = make_gate(ok_handler, tmp_path, models=LIMITED)
 
         assert await replies(gate, 4, feature="assistant") == [True, True, True, False]
+
+
+ESTIMATE = estimate_tokens("PESAN-SISTEM", "PESAN-PENGGUNA", 120)  # what `ask` and `replies` reserve
+
+
+def with_usage(tokens_in: int, tokens_out: int):
+    """A provider handler that reports this token usage."""
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = completion("JAWABAN-MODEL")
+        body["usage"] = {"prompt_tokens": tokens_in, "completion_tokens": tokens_out}
+        return httpx.Response(200, json=body)
+
+    return handler
+
+
+def tpd_model(limit: int | None, **override) -> ModelConfig:
+    return fake_model(limits={"tpd": limit}, **override)
+
+
+class TestTpd:
+    @pytest.mark.asyncio
+    async def test_perkiraan_melebihi_sisa_tpd_tanpa_memanggil_penyedia(self, tmp_path):
+        empty_log(tmp_path)
+        handler, seen = recording()
+        gate = make_gate(handler, tmp_path, models=[tpd_model(ESTIMATE - 1)])
+
+        assert await replies(gate, 1) == [False]
+        assert seen == []
+
+    @pytest.mark.asyncio
+    async def test_tpd_habis_setelah_dipakai_tanpa_memanggil_penyedia(self, tmp_path):
+        empty_log(tmp_path)
+        handler, seen = recording(with_usage(60, 40))
+        gate = make_gate(handler, tmp_path, models=[tpd_model(250)])
+
+        assert await replies(gate, 3) == [True, True, False]
+        assert len(seen) == 2
+
+    @pytest.mark.asyncio
+    async def test_tpd_diisi_ulang_pada_pergantian_hari_penyedia(self, tmp_path):
+        empty_log(tmp_path)
+        day = Clock(NOW)
+        gate = make_gate(with_usage(60, 40), tmp_path, models=[tpd_model(150)], now=day)
+
+        assert await replies(gate, 2) == [True, False]
+        day.value = datetime(2026, 12, 5, 17, 30, tzinfo=UTC)  # past midnight WIB, same provider day
+        assert await replies(gate, 1) == [False]
+        day.value = datetime(2026, 12, 6, 0, 1, tzinfo=UTC)
+        assert await replies(gate, 1) == [True]
+
+    @pytest.mark.asyncio
+    async def test_tpd_dibangun_ulang_dari_log_metering(self, tmp_path):
+        empty_log(tmp_path)
+        model = tpd_model(500)
+        other = {"provider": model.provider, "model": "@cf/uji/model-lain"}
+        today, yesterday = NOW.isoformat(), (NOW - timedelta(days=1)).isoformat()
+        rows = [
+            {"provider": model.provider, "model": model.model, "ts": today, "tokens_in": 100, "tokens_out": 50},
+            {"provider": model.provider, "model": model.model, "ts": today, "tokens_in": 100, "tokens_out": 50},
+            {"provider": model.provider, "model": model.model, "ts": today, "tokens_in": None, "tokens_out": None},
+            {"provider": model.provider, "model": model.model, "ts": yesterday, "tokens_in": 500, "tokens_out": 500},
+            {**other, "ts": today, "tokens_in": 1000, "tokens_out": 1000},
+        ]
+        text = "".join(json.dumps(row) + "\n" for row in rows)
+        (tmp_path / "llm" / "metering.jsonl").write_text(text, encoding="utf-8")
+        handler, seen = recording(with_usage(60, 40))
+        gate = make_gate(handler, tmp_path, models=[model])
+
+        assert await replies(gate, 2) == [True, False]  # 300 from the log, 400 after the first call
+        assert len(seen) == 1
+
+    @pytest.mark.asyncio
+    async def test_tanpa_tpd_tidak_dibatasi_walau_log_hilang(self, tmp_path):
+        handler, seen = recording(with_usage(5000, 5000))
+        gate = make_gate(handler, tmp_path, models=[tpd_model(None)])
+
+        assert await replies(gate, 20) == [True] * 20
+        assert len(seen) == 20
+
+    @pytest.mark.asyncio
+    async def test_tpd_dikoreksi_dengan_usage_asli(self, tmp_path):
+        empty_log(tmp_path)
+        gate = make_gate(ok_handler, tmp_path, models=[tpd_model(300)])  # usage is 13 per call
+
+        assert await replies(gate, 5) == [True] * 5
+
+    @pytest.mark.asyncio
+    async def test_usage_melebihi_perkiraan_menambah_pemakaian_tpd(self, tmp_path):
+        empty_log(tmp_path)
+        handler, seen = recording(with_usage(60, 40))
+        gate = make_gate(handler, tmp_path, models=[tpd_model(150)])
+        # a small reservation (11 tokens) for a call that really uses 100
+        results = [await gate.generate("lain", "s", "u", 10, 4.0) is not None for _ in range(3)]
+
+        assert results == [True, True, False]
+        assert len(seen) == 2
+
+    @pytest.mark.asyncio
+    async def test_usage_nol_mempertahankan_perkiraan_tpd(self, tmp_path):
+        empty_log(tmp_path)
+        handler, seen = recording(lambda request: httpx.Response(200, json=completion(usage=False)))
+        gate = make_gate(handler, tmp_path, models=[tpd_model(300)])
+
+        assert await replies(gate, 3) == [True, True, False]  # 128 reserved per call
+        assert len(seen) == 2
+
+    @pytest.mark.asyncio
+    async def test_tanpa_log_tpd_dianggap_terpakai_empat_puluh_persen(self, tmp_path):
+        handler, seen = recording(lambda request: httpx.Response(200, json=completion(usage=False)))
+        gate = make_gate(handler, tmp_path, models=[tpd_model(1000)])
+
+        assert await replies(gate, 5) == [True, True, True, True, False]  # 400 assumed, 128 per call
+        assert len(seen) == 4
+
+    @pytest.mark.asyncio
+    async def test_429_harian_menutup_tpd_sampai_hari_berikutnya(self, tmp_path):
+        empty_log(tmp_path)
+        day = Clock(NOW)
+        pending = [httpx.Response(429, headers={"x-ratelimit-remaining-requests": "0"}, json={})]
+        handler, seen = recording(lambda request: pending.pop(0) if pending else ok_handler(request))
+        gate = make_gate(handler, tmp_path, models=[tpd_model(100_000)], now=day)
+
+        assert await replies(gate, 3) == [False, False, False]
+        assert len(seen) == 1
+        day.value = datetime(2026, 12, 6, 0, 1, tzinfo=UTC)
+        assert await replies(gate, 1) == [True]
+
+    @pytest.mark.asyncio
+    async def test_tpd_menolak_mengembalikan_ember_lain(self, tmp_path):
+        empty_log(tmp_path)
+        models = [fake_model(limits={"rpm": 1, "tpd": 100})]
+        gate = make_gate(ok_handler, tmp_path, models=models, clock=Clock(0.0))
+
+        assert await gate.generate("lain", "s", "u", 200, 4.0) is None  # refused by the daily tokens
+        assert await gate.generate("lain", "s", "u", 20, 4.0) is not None  # the one rpm call is still there
+
+
+class TestTpdClaim:
+    def test_mengambil_lalu_menolak_bila_sisa_kurang(self):
+        take, _ = tpd_claim(DailyCounter(100, 0, Clock(NOW)), 60)
+
+        assert (take(), take()) == (True, False)
+
+    def test_undo_mengembalikan_pesanan(self):
+        counter = DailyCounter(100, 0, Clock(NOW))
+        take, undo = tpd_claim(counter, 60)
+        take()
+        undo()
+
+        assert counter.try_take(100) is True
+
+    def test_gagal_mengambil_tidak_memakai_apa_apa(self):
+        counter = DailyCounter(100, 0, Clock(NOW))
+        take, _ = tpd_claim(counter, 150)
+
+        assert take() is False
+        assert counter.try_take(100) is True
+
+    def test_pas_sisa_diterima(self):
+        take, _ = tpd_claim(DailyCounter(100, 0, Clock(NOW)), 100)
+
+        assert take() is True
+
+    def test_counter_tertutup_menolak(self):
+        counter = DailyCounter(100, 0, Clock(NOW))
+        counter.close_until_reset()
+        take, _ = tpd_claim(counter, 1)
+
+        assert take() is False
+
+
+class TestSettleTpd:
+    @pytest.mark.parametrize(("result", "used"), [
+        (ChatResult(Outcome.OK, "x", 60, 40, 200, None, 5), 100),  # less than reserved: gives back
+        (ChatResult(Outcome.OK, "x", 10, 3, 200, None, 5), 13),
+        (ChatResult(Outcome.OK, "x", 800, 700, 200, None, 5), 1500),  # more than reserved: charges
+        (ChatResult(Outcome.OK, "x", 128, 0, 200, None, 5), 128),  # exactly as reserved
+        (ChatResult(Outcome.OK, "x", 0, 0, 200, None, 5), 128),  # no usage: the estimate stays
+        (failure(Outcome.PROVIDER_ERROR, 5, 503), 128),
+    ])
+    def test_pemakaian_diganti_usage_asli(self, result, used):
+        counter = DailyCounter(2000, 0, Clock(NOW))
+        counter.try_take(128)
+        settle_tpd(counter, 128, result)
+
+        assert counter.try_take(2000 - used) is True
+        assert counter.try_take(1) is False
+
+    def test_usage_hanya_token_keluar_tetap_dihitung(self):
+        counter = DailyCounter(2000, 0, Clock(NOW))
+        counter.try_take(128)
+        settle_tpd(counter, 128, ChatResult(Outcome.OK, "x", 0, 40, 200, None, 5))
+
+        assert counter.try_take(2000 - 40) is True
+        assert counter.try_take(1) is False
+
+
+class TestTokensUsed:
+    MODEL = fake_model()
+
+    def row(self, tokens_in, tokens_out, **override) -> dict:
+        values = {"provider": self.MODEL.provider, "model": self.MODEL.model,
+                  "tokens_in": tokens_in, "tokens_out": tokens_out}
+        return {**values, **override}
+
+    def test_menjumlah_masuk_dan_keluar(self):
+        rows = [self.row(100, 50), self.row(10, 3)]
+
+        assert tokens_used(rows, self.MODEL) == 163
+
+    def test_tanpa_baris_nol(self):
+        assert tokens_used([], self.MODEL) == 0
+
+    def test_field_null_atau_hilang_dianggap_nol(self):
+        rows = [self.row(None, None), self.row(7, None), self.row(None, 5),
+                {"provider": self.MODEL.provider, "model": self.MODEL.model}]
+
+        assert tokens_used(rows, self.MODEL) == 12
+
+    def test_usage_nol(self):
+        assert tokens_used([self.row(0, 0), self.row(0, 0)], self.MODEL) == 0
+
+    def test_baris_model_lain_diabaikan(self):
+        rows = [
+            self.row(100, 50),
+            self.row(900, 900, model="@cf/uji/model-lain"),
+            self.row(900, 900, provider="groq"),
+            {"tokens_in": 900, "tokens_out": 900},
+        ]
+
+        assert tokens_used(rows, self.MODEL) == 150
