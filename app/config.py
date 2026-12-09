@@ -24,6 +24,8 @@ class Settings(BaseSettings):
     # LLM phrasing of recap and order answers; off unless switched on, templates answer either way.
     assistant_llm_enabled: bool = Field(default=False, validation_alias="ASSISTANT_LLM_ENABLED")
     assistant_deadline_s: float = Field(default=9.0, gt=0, validation_alias="ASSISTANT_DEADLINE_S")
+    # LLM reading of free-form chats in /v1/extract-order (POST-09); off unless switched on.
+    extraction_llm_enabled: bool = Field(default=False, validation_alias="EXTRACTION_LLM_ENABLED")
 
 @lru_cache
 def get_settings() -> Settings:

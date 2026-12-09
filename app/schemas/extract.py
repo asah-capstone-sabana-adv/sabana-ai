@@ -15,6 +15,8 @@ class DraftWarning(StrEnum):
     NAME_MISSING = "NAME_MISSING"
     PICKUP_DATE_PAST = "PICKUP_DATE_PAST"
     DURATION_UNCLEAR = "DURATION_UNCLEAR"
+    LLM_SKIPPED = "LLM_SKIPPED"  # LLM seharusnya membaca chat ini tetapi dilewati atau keluarannya ditolak
+    ITEMS_NOT_EXTRACTED = "ITEMS_NOT_EXTRACTED"  # semua tahap selesai dan daftar barang tetap kosong
 
 
 # Request

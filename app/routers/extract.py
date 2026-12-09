@@ -4,10 +4,12 @@ import uuid
 from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header
+from fastapi import APIRouter, Depends, Header, Request
 
 from app.errors import AppError
 from app.matching.ranker import get_ranker, ranker_loaded
+from app.request_context import request_id_var
+from app.schemas.assistant_internal import LlmGate
 from app.schemas.errors import ErrorCode, ErrorResponse
 from app.schemas.extract import (
     CandidateItem,
@@ -29,6 +31,12 @@ router = APIRouter(
     tags=["Extraction"],
     dependencies=[Depends(require_api_key)],  # every route here needs X-API-Key
 )
+
+
+def get_extraction_gate(request: Request) -> LlmGate | None:
+    """The LLM gate built in the application lifespan; None when EXTRACTION_LLM_ENABLED is off."""
+    return getattr(request.app.state, "extraction_gate", None)
+
 
 """UNUSED: mock draft for testing, not used in production"""
 def build_mock_draft(body: ExtractOrderRequest) -> OrderDraft:
@@ -110,8 +118,9 @@ def build_mock_draft(body: ExtractOrderRequest) -> OrderDraft:
         504: {"model": ErrorResponse},
     },
 )
-def extract_order(
+async def extract_order(
     body: ExtractOrderRequest,
+    gate: Annotated[LlmGate | None, Depends(get_extraction_gate)],
     x_request_id: Annotated[str | None, Header()] = None,
 ) -> ExtractOrderResponse:
     if not ranker_loaded():
@@ -124,15 +133,18 @@ def extract_order(
     started = time.perf_counter()
     request_id = x_request_id or str(uuid.uuid4())
 
-    draft = extract_draft(body, ranker)
+    request_id_var.set(request_id)
+
+    result = await extract_draft(body, ranker, gate)
+    model = f"llm-{result.llm_model}" if result.llm_model else "rule-parser"
 
     elapsed_ms = int((time.perf_counter() - started) * 1000)
     return ExtractOrderResponse(
         data=ExtractData(
-            draft=draft,
+            draft=result.draft,
             meta=ExtractionMeta(
                 request_id=request_id,
-                model=f"rule-parser+{ranker.version}",
+                model=f"{model}+{ranker.version}",
                 catalog_version=body.catalog_version,
                 processing_time_ms=elapsed_ms,
             ),

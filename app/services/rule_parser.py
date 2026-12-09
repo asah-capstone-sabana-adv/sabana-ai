@@ -259,3 +259,9 @@ def parse_order(text: str, today: date) -> ParsedOrder:
             pickup_date = parse_date(line, today)
 
     return ParsedOrder(customer_name=customer_name, pickup_date=pickup_date, items=items)
+
+
+def is_store_format(text: str) -> bool:
+    """True bila chat punya baris nama dan baris tanggal, ciri formulir booking toko."""
+    lines = text.splitlines()
+    return any(_NAME_LINE.match(line) for line in lines) and any(_DATE_LINE.match(line) for line in lines)
