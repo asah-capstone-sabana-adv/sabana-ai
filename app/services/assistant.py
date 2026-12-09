@@ -142,7 +142,7 @@ async def _answer(body: AskRequest, token: str, request_id: str, deps: Assistant
     text, answered_by = reply.text, AnsweredBy.TEMPLATE
     if reply.facts is not None and deps.llm_enabled and deps.gate is not None:
         remaining = deps.deadline_s - (time.monotonic() - started)
-        phrased = await _phrase_with_llm(body.question, function, reply.facts, deps.gate, remaining, request_id)
+        phrased = await _phrase_with_llm(body.question, function, reply.facts, deps.gate, remaining, request_id, today)
         if phrased is not None:
             text, answered_by = phrased, AnsweredBy.LLM
     return _response(
@@ -157,16 +157,18 @@ async def _phrase_with_llm(
     gate: LlmGate,
     remaining_s: float,
     request_id: str,
+    today: date,
 ) -> str | None:
     """The LLM sentence, or None when it is skipped, fails, or runs too long; the template
-    answer then stands. The log names only the error type, because its message may hold data.
+    answer then stands. `today` is the WIB date of the request, so the facts can say "hari ini".
+    The log names only the error type, because its message may hold data.
     """
     budget = remaining_s - LLM_MARGIN_S
     if budget <= 0:
         return None
     try:
         async with asyncio.timeout(budget):
-            phrased = await compose_llm_answer(question, function, facts, gate, budget)
+            phrased = await compose_llm_answer(question, function, facts, gate, budget, today=today)
     except Exception as error:  # noqa: BLE001 - a ready template answer must survive any LLM fault
         logger.warning(f"LLM answer failed: {type(error).__name__}, request_id={request_id}")
         return None

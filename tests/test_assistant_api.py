@@ -8,7 +8,7 @@ answer (ASST-11) by small stand-ins.
 import asyncio
 import json
 import os
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import httpx
@@ -323,7 +323,7 @@ class TestRequestId:
 class TestLlm:
     @staticmethod
     def phrasing(monkeypatch, result):
-        async def compose(question, function, facts, gate, remaining_s):
+        async def compose(question, function, facts, gate, remaining_s, *, today=None):
             return result
 
         monkeypatch.setattr("app.services.assistant.compose_llm_answer", compose)
@@ -337,6 +337,30 @@ class TestLlm:
         assert (data["answer"], data["meta"]["answered_by"]) == ("Kalimat dari LLM.", "llm")
         assert data["data"]["function"] == "rekap_harian"
 
+    def test_hari_ini_sampai_ke_llm(self, serve, monkeypatch):
+        seen = {}
+
+        async def compose(question, function, facts, gate, remaining_s, *, today=None):
+            seen["today"] = today
+
+        monkeypatch.setattr("app.services.assistant.compose_llm_answer", compose)
+        serve(gate=FakeGate(), llm_enabled=True)
+        ask("rekap hari ini")
+
+        assert seen["today"] == date(2026, 12, 2)  # NOW is 08:00 WIB on 2 Dec
+
+    def test_hari_ini_dari_klien_dipakai(self, serve, monkeypatch):
+        seen = {}
+
+        async def compose(question, function, facts, gate, remaining_s, *, today=None):
+            seen["today"] = today
+
+        monkeypatch.setattr("app.services.assistant.compose_llm_answer", compose)
+        serve(gate=FakeGate(), llm_enabled=True)
+        ask("rekap hari ini", today="2026-12-05")
+
+        assert seen["today"] == date(2026, 12, 5)
+
     def test_llm_gagal_tetap_templat(self, serve, monkeypatch):
         self.phrasing(monkeypatch, None)
         serve(gate=FakeGate(), llm_enabled=True)
@@ -347,7 +371,7 @@ class TestLlm:
 
     @pytest.mark.parametrize("fault", [NotImplementedError, RuntimeError, ValueError])
     def test_llm_melempar_tetap_templat(self, serve, monkeypatch, fault):
-        async def compose(*args):
+        async def compose(*args, **kwargs):
             raise fault("rusak")
 
         monkeypatch.setattr("app.services.assistant.compose_llm_answer", compose)
@@ -360,7 +384,7 @@ class TestLlm:
         assert data["answer"].startswith("Rekap hari ini:")
 
     def test_llm_terlalu_lama_tetap_templat(self, serve, monkeypatch):
-        async def compose(*args):
+        async def compose(*args, **kwargs):
             await asyncio.sleep(5)
 
         monkeypatch.setattr("app.services.assistant.compose_llm_answer", compose)
@@ -372,7 +396,7 @@ class TestLlm:
     def test_llm_mati_tidak_dipanggil(self, serve, monkeypatch):
         called = []
 
-        async def compose(*args):
+        async def compose(*args, **kwargs):
             called.append(args)
 
         monkeypatch.setattr("app.services.assistant.compose_llm_answer", compose)
@@ -384,7 +408,7 @@ class TestLlm:
     def test_stok_tidak_memakai_llm(self, serve, monkeypatch):
         called = []
 
-        async def compose(*args):
+        async def compose(*args, **kwargs):
             called.append(args)
 
         monkeypatch.setattr("app.services.assistant.compose_llm_answer", compose)
