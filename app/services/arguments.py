@@ -50,6 +50,8 @@ STOP_WORDS = frozenset(
         "stock", "stok", "stoknya", "tarif", "tersedia", "tolong", "udah", "unit", "untuk", "buat",
         "ya", "yang", "yg", "nggak", "ngga", "enggak", "engga", "gk" ,"lusa",
         "mau", "di", "dari", "bisa",
+        "diservis", "service", "perbaikan", "dibaikin", "dibenerin", "benerin", "dibetulin",
+        "betulin", "reparasi", "direparasi", "maintenance",
     }
 )
 # Words that end a customer name or can never be one, besides catalog words and order codes.
