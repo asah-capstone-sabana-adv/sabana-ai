@@ -80,6 +80,10 @@ _g("cari_stok", ["hari ini ada [kompor] berapa?", "ada [kompor] berapa hari ini?
 _g("cari_stok", ["ada [kursi lipat] brp hari ini?", "hari ini [kursi lipat] ready brp", "[kursi lipat] hari ini masih ada berapa"],
    [_amb("FNT-01", "FNT-02")], tags=["santai", "singkatan"])
 
+# Moved from v1 group tidak_dikenal-12 (old test split) under label rule v0.3
+_g("cari_stok", ["besok [tenda 2 orang] masih ada ga"],
+   [_amb("TND-05", "TND-06")], d=BESOK, tags=["tanggal_relatif", "santai"])
+
 # contrast: orders on a date (rekap_harian)
 _g("rekap_harian", ["yang ambil tgl 15 siapa aja?", "siapa yg ambil tanggal 15?", "ambil di tanggal 15 siapa?"],
    d=_day(15), tags=["tanggal_relatif", "santai"])

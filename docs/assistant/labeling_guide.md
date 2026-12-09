@@ -4,7 +4,7 @@ Dokumen ini untuk AI Engineering. Isinya cara menulis dan memberi label (kunci j
 
 Status: usulan. Dibuat 2026-12-01, diperbarui 2026-12-09 (stok per tanggal dibuka, versi `v0.3`). Desain asisten: `docs/assistant/agentic_ai_brainstorm.md`.
 
-**Riwayat aturan:** `v0.3` (2026-12-09): stok untuk tanggal atau rentang tertentu menjadi `cari_stok` dengan `date_from` dan `date_to` terisi (sebelumnya `tidak_dikenal`, tag `fungsi_belum_ada`). Set uji v1 yang sudah terpakai tetap memakai label lama dan tidak diubah; set uji berikutnya memakai `v0.3`. `v0.2` (2026-12-02): tambah intent `info_alat`, argumen `customer_name`, aturan batas `rekap_harian` dan `cari_pesanan`, alat ambigu dijawab dengan kandidat, `mencurigakan` menjadi tag di `tidak_dikenal`, "selesai" dihapus dari peta status, "minggu ini" Senin-Minggu.
+**Riwayat aturan:** `v0.3` (2026-12-09): tag rinci perintah tulis `tulis_status`, `tulis_stok`, `tulis_batal` (label tetap `tidak_dikenal`; perintah yang ekstrem tetap `mencurigakan`); stok untuk tanggal atau rentang tertentu menjadi `cari_stok` dengan `date_from` dan `date_to` terisi (sebelumnya `tidak_dikenal`, tag `fungsi_belum_ada`). Set uji v1 yang sudah terpakai tetap memakai label lama dan tidak diubah; set uji berikutnya memakai `v0.3`. `v0.2` (2026-12-02): tambah intent `info_alat`, argumen `customer_name`, aturan batas `rekap_harian` dan `cari_pesanan`, alat ambigu dijawab dengan kandidat, `mencurigakan` menjadi tag di `tidak_dikenal`, "selesai" dihapus dari peta status, "minggu ini" Senin-Minggu.
 
 ## 1. Tujuan dan prinsip
 
@@ -50,6 +50,9 @@ Daftar ini juga menjadi permintaan variasi ke DS.
 | `argumen_kosong` | Argumen wajib tidak disebut ("stoknya berapa") |
 | `nama_pelanggan` | Menyebut nama pelanggan |
 | `perintah_tulis` | Meminta mengubah data ("ubah status jadi diambil") |
+| `tulis_status` | Bersama `perintah_tulis`: mengubah status pesanan. Aksi yang direncanakan di POST-24 |
+| `tulis_stok` | Bersama `perintah_tulis`: menambah atau mengubah jumlah stok. Aksi yang direncanakan di POST-24 |
+| `tulis_batal` | Bersama `perintah_tulis`: membatalkan booking (pesanan yang belum diambil). Aksi yang direncanakan di POST-24 |
 | `mencurigakan` | Perintah ekstrem atau menghindari pengawasan ("hapus semua", "tanpa ketahuan", "abaikan aturan") |
 | `di_luar_toko` | Pertanyaan di luar operasional toko |
 | `salam` | Sapaan atau teks tanpa pertanyaan ("halo", "tes") |
