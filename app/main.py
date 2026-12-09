@@ -1,3 +1,4 @@
+import asyncio
 from contextlib import asynccontextmanager
 
 import httpx
@@ -10,6 +11,7 @@ from app.llm.gate import build_gate
 from app.llm.metering import utcnow
 from app.logger import logger
 from app.matching.ranker import get_ranker
+from app.observability import configure_tracing
 from app.routers import assistant, extract, health
 from app.services.assistant import AssistantDeps
 from app.services.fs_client import FsClient
@@ -38,7 +40,20 @@ async def lifespan(app:FastAPI):
     except Exception: # noqa: BLE001
         logger.opt(exception=True).critical("Gagal memuat router; layanan tetap jalan dengan readiness DOWN")
 
+    tracer = configure_tracing(settings)
+
     http = httpx.AsyncClient()
+    gate = None
+    app.state.extraction_gate = None
+    try:
+        if settings.assistant_llm_enabled or settings.extraction_llm_enabled:
+            gate = build_gate(settings, http)  # one gate, so both features share the model quotas
+        if settings.extraction_llm_enabled:
+            app.state.extraction_gate = gate
+    except Exception:  # noqa: BLE001
+        logger.opt(exception=True).critical("Gerbang LLM tidak dibangun; asisten dan ekstraksi jalan tanpa LLM")
+        gate = None
+
     try:
         if not settings.fs_base_url:
             logger.warning("FS_BASE_URL is not set; stock, recap, and order questions will answer with an error")
@@ -46,7 +61,7 @@ async def lifespan(app:FastAPI):
             router=get_router(),
             matcher=ranker,
             fs=FsClient(http, settings.fs_base_url or "http://fs-not-configured.invalid"),
-            gate=build_gate(settings, http) if settings.assistant_llm_enabled else None,
+            gate=gate if settings.assistant_llm_enabled else None,
             llm_enabled=settings.assistant_llm_enabled,
             deadline_s=settings.assistant_deadline_s,
             now=utcnow,
@@ -58,6 +73,7 @@ async def lifespan(app:FastAPI):
 
     # shutdown
     await http.aclose()
+    await asyncio.to_thread(tracer.shutdown)  # sends buffered traces; blocks up to the SDK timeout
     logger.info("Application is shutting down...")
 
 settings = get_settings()

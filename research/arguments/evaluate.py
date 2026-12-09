@@ -15,6 +15,7 @@ Run: uv run python -m research.arguments.evaluate [--all]
 
 import argparse
 import json
+import re
 from collections import defaultdict
 from datetime import date
 
@@ -29,6 +30,7 @@ from research.intent_classification.evaluate import ci_text
 ITEM_FUNCTIONS = (AssistantFunction.CARI_STOK, AssistantFunction.INFO_ALAT)
 CONFIG_PATH = ROOT / "app" / "model" / "router_config.json"
 SHOWN_ERRORS = 12
+ORDER_CODE = re.compile(r"\bORD[\s\-]*(\d{6})[\s\-]*(\d{1,4})\b", flags=re.IGNORECASE)  # same rule as the extractor
 TARGETS = {"alat ber-id (top-1)": 0.85, "tanggal": 0.95}
 
 
@@ -77,6 +79,21 @@ def score_items(tally: Tally, question: str, predicted: list[ItemMatch], labels:
         tally.add(slot, match is not None, note)
 
 
+def normalize_order_code(code: str | None) -> str | None:
+    """Writes an order code as "ORD-<6 digits>-<sequence as typed>", as the extractor does.
+
+    Labels keep the code as staff typed it ("ord 202612 0042"), so both sides are put in the
+    standard form before comparing. A value that does not match the pattern is returned as is.
+    """
+    found = ORDER_CODE.search(code) if code else None
+    return f"ORD-{found.group(1)}-{found.group(2)}" if found else code
+
+
+def normalize_name(name: str | None) -> str | None:
+    """Casefolds a customer name and collapses runs of spaces; the shop search ignores case too."""
+    return " ".join(name.casefold().split()) if name else name
+
+
 def score_slot(tally: Tally, slot: str, question: str, expected, got) -> None:
     tally.add(slot, expected == got, f"{question!r}: label={expected} hasil={got}")
 
@@ -90,9 +107,17 @@ def score_row(tally: Tally, row: dict, args: AssistantArgs) -> None:
         score_slot(tally, "tanggal", question, (label["date_from"], label["date_to"]), got)
     else:
         status = str(args.order_status) if args.order_status else None
-        score_slot(tally, "kode pesanan", question, label["order_code"], args.order_code)
+        score_slot(
+            tally,
+            "kode pesanan",
+            question,
+            normalize_order_code(label["order_code"]),
+            normalize_order_code(args.order_code),
+        )
         score_slot(tally, "status", question, label["order_status"], status)
-        score_slot(tally, "nama", question, label["customer_name"], args.customer_name)
+        score_slot(
+            tally, "nama", question, normalize_name(label["customer_name"]), normalize_name(args.customer_name)
+        )
 
 
 def evaluate_split(split: str) -> tuple[Tally, int]:

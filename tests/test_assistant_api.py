@@ -8,7 +8,7 @@ answer (ASST-11) by small stand-ins.
 import asyncio
 import json
 import os
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import httpx
@@ -168,6 +168,66 @@ class TestJalurJawaban:
         assert AskResponse.model_validate(ask("rekap hari ini").json())
 
 
+class TestStokBertanggal:
+    """The router is fixed to `cari_stok`, so these tests cover the date path, not the routing."""
+
+    @pytest.fixture(autouse=True)
+    def stock_router(self, serve):
+        serve(router=FixedRouter(RouteResult("dijawab", "cari_stok", 0.9, [("cari_stok", 0.9)])))
+
+    def test_tanggal_depan_dijawab_dari_pesanan(self, serve):
+        fs = serve(router=FixedRouter(RouteResult("dijawab", "cari_stok", 0.9, [("cari_stok", 0.9)])))
+        data = ask("stok tenda 4 orang tgl 12 ada berapa").json()
+
+        assert (data["status"], data["meta"]["function"]) == ("answered", "cari_stok")
+        assert "unit tersedia 12 Des" in data["answer"]
+        assert "Belum termasuk pesanan yang belum dikonfirmasi" in data["answer"]
+        assert data["data"]["rows"][0]["value"] == "tersedia 8 · terpesan 0"
+        assert data["meta"]["args"]["date_from"] == "2026-12-12"
+        assert sorted(request.url.path.removeprefix("/api/v1") for request in fs.requests) == [
+            "/items/TND-03", "/orders", "/orders",
+        ]
+
+    def test_besok_memakai_tanggal(self, serve):
+        data = ask("stok tenda 4 orang besok ada berapa").json()
+
+        assert "unit tersedia 3 Des" in data["answer"]
+
+    def test_hari_ini_tetap_jalur_lama(self, serve):
+        data = ask("stok tenda 4 orang hari ini").json()
+
+        assert "unit ready" in data["answer"]
+        assert "Belum termasuk" not in data["answer"]
+
+    def test_tanpa_tanggal_tetap_jalur_lama(self, serve):
+        data = ask("stok tenda 4 orang ada berapa").json()
+
+        assert "unit ready" in data["answer"]
+
+    def test_tanggal_lampau_ditanya_balik(self, serve):
+        data = ask("stok tenda 4 orang tgl 1 ada berapa").json()
+
+        assert data["status"] == "clarify"
+        assert "hari ini sampai 60 hari ke depan" in data["answer"]
+        assert data["options"] == []
+
+
+class TestRekapFokus:
+    def test_fokus_terlambat_hanya_kelompok_terlambat(self, serve, monkeypatch):
+        from app.schemas.assistant_internal import RecapFocus
+        from app.services import arguments
+
+        monkeypatch.setattr(arguments, "extract_recap_focus", lambda question: RecapFocus.TERLAMBAT)
+        serve(router=FixedRouter(RouteResult("dijawab", "rekap_harian", 0.9, [("rekap_harian", 0.9)])))
+        data = ask("yg telat siapa aja").json()
+
+        assert (data["status"], data["meta"]["function"]) == ("answered", "rekap_harian")
+        assert data["answer"].startswith("Terlambat dikembalikan per hari ini:")
+        assert data["meta"]["args"]["recap_focus"] == "terlambat"
+        late_ids = [order["id"] for order in load("recap_daily.json")["data"]["groups"]["terlambat"]]
+        assert sorted(row["label"].split(" · ")[1] for row in data["data"]["rows"]) == sorted(late_ids)
+
+
 class TestDitolakDanClarify:
     def test_perintah_tulis_ditolak(self, serve):
         data = ask("hapus pesanan ORD-202612-0007").json()
@@ -199,6 +259,7 @@ class TestDitolakDanClarify:
         assert data["answer"] == "Alat apa yang ingin dicek?"
 
     def test_alat_tidak_ada_clarify(self, serve):
+        serve(router=FixedRouter(RouteResult("dijawab", "cari_stok", 0.9, [("cari_stok", 0.9)])))
         data = ask("stok golok berapa").json()
 
         assert data["status"] == "clarify"
@@ -263,7 +324,7 @@ class TestRequestId:
 class TestLlm:
     @staticmethod
     def phrasing(monkeypatch, result):
-        async def compose(question, function, facts, gate, remaining_s):
+        async def compose(question, function, facts, gate, remaining_s, *, today=None):
             return result
 
         monkeypatch.setattr("app.services.assistant.compose_llm_answer", compose)
@@ -277,6 +338,30 @@ class TestLlm:
         assert (data["answer"], data["meta"]["answered_by"]) == ("Kalimat dari LLM.", "llm")
         assert data["data"]["function"] == "rekap_harian"
 
+    def test_hari_ini_sampai_ke_llm(self, serve, monkeypatch):
+        seen = {}
+
+        async def compose(question, function, facts, gate, remaining_s, *, today=None):
+            seen["today"] = today
+
+        monkeypatch.setattr("app.services.assistant.compose_llm_answer", compose)
+        serve(gate=FakeGate(), llm_enabled=True)
+        ask("rekap hari ini")
+
+        assert seen["today"] == date(2026, 12, 2)  # NOW is 08:00 WIB on 2 Dec
+
+    def test_hari_ini_dari_klien_dipakai(self, serve, monkeypatch):
+        seen = {}
+
+        async def compose(question, function, facts, gate, remaining_s, *, today=None):
+            seen["today"] = today
+
+        monkeypatch.setattr("app.services.assistant.compose_llm_answer", compose)
+        serve(gate=FakeGate(), llm_enabled=True)
+        ask("rekap hari ini", today="2026-12-05")
+
+        assert seen["today"] == date(2026, 12, 5)
+
     def test_llm_gagal_tetap_templat(self, serve, monkeypatch):
         self.phrasing(monkeypatch, None)
         serve(gate=FakeGate(), llm_enabled=True)
@@ -287,7 +372,7 @@ class TestLlm:
 
     @pytest.mark.parametrize("fault", [NotImplementedError, RuntimeError, ValueError])
     def test_llm_melempar_tetap_templat(self, serve, monkeypatch, fault):
-        async def compose(*args):
+        async def compose(*args, **kwargs):
             raise fault("rusak")
 
         monkeypatch.setattr("app.services.assistant.compose_llm_answer", compose)
@@ -300,7 +385,7 @@ class TestLlm:
         assert data["answer"].startswith("Rekap hari ini:")
 
     def test_llm_terlalu_lama_tetap_templat(self, serve, monkeypatch):
-        async def compose(*args):
+        async def compose(*args, **kwargs):
             await asyncio.sleep(5)
 
         monkeypatch.setattr("app.services.assistant.compose_llm_answer", compose)
@@ -312,7 +397,7 @@ class TestLlm:
     def test_llm_mati_tidak_dipanggil(self, serve, monkeypatch):
         called = []
 
-        async def compose(*args):
+        async def compose(*args, **kwargs):
             called.append(args)
 
         monkeypatch.setattr("app.services.assistant.compose_llm_answer", compose)
@@ -324,7 +409,7 @@ class TestLlm:
     def test_stok_tidak_memakai_llm(self, serve, monkeypatch):
         called = []
 
-        async def compose(*args):
+        async def compose(*args, **kwargs):
             called.append(args)
 
         monkeypatch.setattr("app.services.assistant.compose_llm_answer", compose)

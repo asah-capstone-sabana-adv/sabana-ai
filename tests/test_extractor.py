@@ -6,6 +6,7 @@ hanya pemetaan skor ke item draf: auto, review, not_found, jumlah kosong, dan wa
 Ambang 0,90 dan 0,30 ditulis langsung di sini supaya tes tidak bergantung pada config model.
 """
 
+import asyncio
 from datetime import date
 
 import pytest
@@ -145,8 +146,13 @@ def request(chat_text: str, today: str | None = "2026-11-27") -> ExtractOrderReq
     )
 
 
+def rule_draft(body: ExtractOrderRequest, ranker: Ranker):
+    """Draf dari jalur parser (tanpa gerbang LLM)."""
+    return asyncio.run(extract_draft(body, ranker)).draft
+
+
 def test_draf_mengambil_nama_tanggal_dan_barang_dari_parser():
-    draft = extract_draft(request(STORE_CHAT.format(tanggal="03-12-2026")), fixed_ranker(SCORES))
+    draft = rule_draft(request(STORE_CHAT.format(tanggal="03-12-2026")), fixed_ranker(SCORES))
 
     assert draft.customer_name == "Rani"
     assert draft.pickup_date == date(2026, 12, 3)
@@ -158,21 +164,21 @@ def test_draf_mengambil_nama_tanggal_dan_barang_dari_parser():
 
 
 def test_tanggal_ambil_lampau_diberi_warning():
-    draft = extract_draft(request(STORE_CHAT.format(tanggal="03-11-2026")), fixed_ranker(SCORES))
+    draft = rule_draft(request(STORE_CHAT.format(tanggal="03-11-2026")), fixed_ranker(SCORES))
 
     assert draft.pickup_date == date(2026, 11, 3)
     assert DraftWarning.PICKUP_DATE_PAST in draft.warnings
 
 
 def test_tanggal_ambil_hari_ini_bukan_lampau():
-    draft = extract_draft(request(STORE_CHAT.format(tanggal="27-11-2026")), fixed_ranker(SCORES))
+    draft = rule_draft(request(STORE_CHAT.format(tanggal="27-11-2026")), fixed_ranker(SCORES))
 
     assert DraftWarning.PICKUP_DATE_PAST not in draft.warnings
 
 
 def test_tanpa_today_memakai_tanggal_wib():
     # tanpa `today` di request, pembanding memakai tanggal WIB saat ini; 2020 pasti lampau
-    draft = extract_draft(request(STORE_CHAT.format(tanggal="03-11-2020"), today=None), fixed_ranker(SCORES))
+    draft = rule_draft(request(STORE_CHAT.format(tanggal="03-11-2020"), today=None), fixed_ranker(SCORES))
 
     assert DraftWarning.PICKUP_DATE_PAST in draft.warnings
 
@@ -180,7 +186,7 @@ def test_tanpa_today_memakai_tanggal_wib():
 def test_nama_kosong_diberi_warning():
     chat = "kirim list barang yang mau disewa:\n\n1 senter kepala 1x"
 
-    draft = extract_draft(request(chat), fixed_ranker(SCORES))
+    draft = rule_draft(request(chat), fixed_ranker(SCORES))
 
     assert draft.customer_name is None
     assert DraftWarning.NAME_MISSING in draft.warnings

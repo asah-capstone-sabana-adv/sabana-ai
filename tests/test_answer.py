@@ -11,6 +11,8 @@ import pytest
 
 from app.schemas.assistant import AssistantFunction, Option
 from app.schemas.assistant_internal import (
+    Anomaly,
+    AnomalyKind,
     CollateralStatus,
     CollateralType,
     ItemMatch,
@@ -18,12 +20,15 @@ from app.schemas.assistant_internal import (
     OrderResult,
     OrderSearchResult,
     OrderStatus,
+    RecapFocus,
     RecapResult,
+    StockOnDate,
     StockResult,
 )
 from app.schemas.extract import CatalogItem
 from app.services.answer import (
     ClarifyReason,
+    answer_anomalies,
     answer_clarify,
     answer_error,
     answer_item_info,
@@ -31,6 +36,7 @@ from app.services.answer import (
     answer_recap,
     answer_rejected,
     answer_stock,
+    answer_stock_on_date,
     format_date,
     format_rupiah,
 )
@@ -64,6 +70,54 @@ def order(order_id="ORD-001", status=OrderStatus.DIAMBIL, name="Rani S.",
         return_date=ret, days_late=days_late, lines=lines or [],
         collateral_type=ctype, collateral_status=cstatus,
     )
+
+
+
+def on_date(item_id="TND-03", name="Tenda 4 orang", available=2, booked=3, first=date(2026, 12, 12), last=None):
+    return StockOnDate(
+        item_id=item_id, name=name, date_from=first, date_to=last or first,
+        available=available, booked=booked, stock_now=available + booked,
+    )
+
+
+class TestStokTanggal:
+    def test_satu_hari(self):
+        s = {"TND-03": on_date()}
+        text, card = answer_stock_on_date([mention("tenda 4", "TND-03")], s, AS_OF)
+        assert text == "Tenda 4 orang: 2 unit tersedia 12 Des. Belum termasuk pesanan yang belum dikonfirmasi."
+        assert card.function == AssistantFunction.CARI_STOK
+        assert [(r.label, r.value) for r in card.rows] == [("Tenda 4 orang", "tersedia 2 · terpesan 3")]
+
+    @pytest.mark.parametrize(
+        ("first", "last", "label"),
+        [
+            (date(2026, 12, 12), date(2026, 12, 14), "sepanjang 12-14 Des"),
+            (date(2026, 12, 30), date(2027, 1, 2), "sepanjang 30 Des - 2 Jan"),
+        ],
+    )
+    def test_rentang_menyebut_sepanjang(self, first, last, label):
+        s = {"TND-03": on_date(first=first, last=last)}
+        text, _ = answer_stock_on_date([mention("tenda 4", "TND-03")], s, AS_OF)
+        assert f"2 unit tersedia {label}." in text
+
+    def test_catatan_hanya_sekali(self):
+        s = {"A": on_date("A", "Alat A"), "B": on_date("B", "Alat B", available=0, booked=4)}
+        text, card = answer_stock_on_date([mention("a", "A"), mention("b", "B")], s, AS_OF)
+        assert text.count("Belum termasuk") == 1
+        assert "Alat B: 0 unit tersedia 12 Des." in text
+        assert len(card.rows) == 2
+
+    def test_alat_tidak_ditemukan_tanpa_catatan(self):
+        text, card = answer_stock_on_date([ItemMatch(raw_name="golok")], {}, AS_OF)
+        assert text == "Tidak ditemukan: golok."
+        assert card.rows == []
+
+    def test_lebih_dari_lima_alat_sebut_yang_belum_dicek(self):
+        ids = [f"AKS-0{i}" for i in range(1, 8)]
+        s = {i: on_date(i, f"Alat {i}") for i in ids}
+        text, card = answer_stock_on_date([mention(f"alat{n}", i) for n, i in enumerate(ids, 1)], s, AS_OF)
+        assert len(card.rows) == 5
+        assert "Belum dicek: alat6 dan alat7." in text
 
 
 class TestStok:
@@ -200,9 +254,11 @@ class TestRekap:
         )
         answer, card = answer_recap(recap, AS_OF)
         assert answer.startswith(
-            "Rekap hari ini: 1 pesanan perlu disiapkan, 2 diambil, 0 dijadwalkan kembali."
+            "Rekap hari ini: 1 pesanan perlu disiapkan, 2 sudah diambil, 0 dijadwalkan kembali."
         )
-        assert "1 pesanan terlambat dikembalikan." in answer
+        assert answer.endswith(
+            "PERINGATAN: 1 pesanan terlambat dikembalikan, segera hubungi pelanggannya."
+        )
         assert [r.label for r in card.rows] == [
             "Yoga P. · ORD-L", "Rani S. · ORD-P", "Dewi A. · ORD-D"
         ]
@@ -240,8 +296,170 @@ class TestRekap:
         recap = self._recap(total_diambil=1, diambil=[order()])
         answer, _ = answer_recap(recap, AS_OF)
         assert "Tidak ada pesanan yang terlambat." in answer
+        assert "PERINGATAN" not in answer
         assert 2 <= sentence_count(answer) <= 3
 
+    def test_peringatan_hanya_bila_ada_terlambat_hari_ini(self):
+        late = order("ORD-L", days_late=3)
+        answer, _ = answer_recap(self._recap(total_terlambat=2, terlambat=[late]), AS_OF)
+        assert answer.endswith(
+            "PERINGATAN: 2 pesanan terlambat dikembalikan, segera hubungi pelanggannya."
+        )
+        assert "Tidak ada pesanan yang terlambat." not in answer
+
+    def test_tanggal_lain_tanpa_kalimat_dan_baris_terlambat(self):
+        late = order("ORD-L", days_late=1)
+        prep = order("ORD-P", OrderStatus.DISIAPKAN)
+        recap = self._recap(
+            recap_date=date(2026, 12, 6), total_disiapkan=1, total_terlambat=1,
+            terlambat=[late], disiapkan=[prep],
+        )
+        answer, card = answer_recap(recap, AS_OF)
+        assert answer == "Rekap 6 Des: 1 pesanan perlu disiapkan, 0 sudah diambil, 0 dijadwalkan kembali."
+        assert [r.label for r in card.rows] == ["Rani S. · ORD-P"]
+
+    def test_tanggal_lain_hanya_terlambat_dianggap_kosong(self):
+        late = order("ORD-L", days_late=1)
+        recap = self._recap(recap_date=date(2026, 12, 6), total_terlambat=1, terlambat=[late])
+        answer, card = answer_recap(recap, AS_OF)
+        assert answer == "Tidak ada pesanan untuk 6 Des."
+        assert card.rows == []
+
+    def test_pemotongan_menjaga_jumlah_penuh(self):
+        late = [order(f"ORD-L{i}", days_late=1) for i in range(4)]
+        prep = [order(f"ORD-P{i}", OrderStatus.DISIAPKAN) for i in range(4)]
+        recap = self._recap(total_disiapkan=4, total_terlambat=4, terlambat=late, disiapkan=prep)
+        answer, card = answer_recap(recap, AS_OF)
+        assert "PERINGATAN: 4 pesanan terlambat dikembalikan" in answer
+        assert "4 pesanan perlu disiapkan" in answer
+        assert answer.endswith("Menampilkan 5 dari 8 pesanan.")
+        assert card.total_rows == 8 and len(card.rows) == 5
+
+
+
+class TestRekapFokus:
+    LATE = order("ORD-L", days_late=2, name="Yoga P.")
+    PREP = order("ORD-P", OrderStatus.DISIAPKAN, name="Rani S.")
+    PICKED = order("ORD-D", OrderStatus.DIAMBIL, name="Dewi A.")
+    BACK = order("ORD-K", OrderStatus.DIAMBIL, name="Ayu K.", ret=TODAY)
+
+    def recap(self, **kw) -> RecapResult:
+        base = {
+            "recap_date": TODAY, "total_disiapkan": 1, "total_diambil": 1, "total_dikembalikan": 1,
+            "total_terlambat": 1, "terlambat": [self.LATE], "disiapkan": [self.PREP],
+            "diambil": [self.PICKED, self.LATE], "dikembalikan": [self.BACK],
+        }
+        base.update(kw)
+        return RecapResult(**base)
+
+    def ids(self, card) -> list[str]:
+        return [row.label.split(" · ")[1] for row in card.rows]
+
+    def test_terlambat(self):
+        text, card = answer_recap(self.recap(), AS_OF, RecapFocus.TERLAMBAT)
+        assert text == "Terlambat dikembalikan per hari ini: 1 pesanan."
+        assert self.ids(card) == ["ORD-L"]
+
+    def test_ambil_memakai_disiapkan_dan_diambil(self):
+        text, card = answer_recap(self.recap(), AS_OF, RecapFocus.AMBIL)
+        assert text == "Pengambilan hari ini: 2 pesanan, 1 belum diambil dan 1 sudah diambil."
+        assert self.ids(card) == ["ORD-P", "ORD-D", "ORD-L"]
+
+    def test_kembali(self):
+        text, card = answer_recap(self.recap(), AS_OF, RecapFocus.KEMBALI)
+        assert text == (
+            "Dijadwalkan kembali hari ini: 1 pesanan. "
+            "PERINGATAN: 1 pesanan terlambat dikembalikan, segera hubungi pelanggannya."
+        )
+        assert self.ids(card) == ["ORD-K", "ORD-L"]
+
+    def test_kembali_tanpa_terlambat_tanpa_peringatan(self):
+        text, card = answer_recap(self.recap(total_terlambat=0, terlambat=[]), AS_OF, RecapFocus.KEMBALI)
+        assert text == "Dijadwalkan kembali hari ini: 1 pesanan."
+        assert self.ids(card) == ["ORD-K"]
+
+    def test_kembali_kosong_tetap_ada_peringatan(self):
+        recap = self.recap(total_dikembalikan=0, dikembalikan=[])
+        text, card = answer_recap(recap, AS_OF, RecapFocus.KEMBALI)
+        assert text == (
+            "Tidak ada pesanan yang dijadwalkan kembali hari ini. "
+            "PERINGATAN: 1 pesanan terlambat dikembalikan, segera hubungi pelanggannya."
+        )
+        assert self.ids(card) == ["ORD-L"]
+
+    def test_kembali_pesanan_jatuh_tempo_dulu_baru_terlambat(self):
+        due = [order(f"ORD-D{i}", ret=TODAY) for i in range(2)]
+        late = [order(f"ORD-L{i}", days_late=1) for i in range(2)]
+        recap = self.recap(total_dikembalikan=2, dikembalikan=due, total_terlambat=2, terlambat=late)
+        _, card = answer_recap(recap, AS_OF, RecapFocus.KEMBALI)
+        assert self.ids(card) == ["ORD-D0", "ORD-D1", "ORD-L0", "ORD-L1"]
+
+    def test_kembali_dipotong_jumlah_kalimat_tetap_penuh(self):
+        due = [order(f"ORD-D{i}", ret=TODAY) for i in range(4)]
+        late = [order(f"ORD-L{i}", days_late=1) for i in range(3)]
+        recap = self.recap(total_dikembalikan=4, dikembalikan=due, total_terlambat=3, terlambat=late)
+        text, card = answer_recap(recap, AS_OF, RecapFocus.KEMBALI)
+        assert text.startswith("Dijadwalkan kembali hari ini: 4 pesanan. PERINGATAN: 3 pesanan terlambat")
+        assert text.endswith("Menampilkan 5 dari 7 pesanan.")
+        assert self.ids(card) == ["ORD-D0", "ORD-D1", "ORD-D2", "ORD-D3", "ORD-L0"]
+        assert card.total_rows == 7 and card.truncated is True
+
+    def test_disiapkan(self):
+        text, card = answer_recap(self.recap(), AS_OF, RecapFocus.DISIAPKAN)
+        assert text == "Perlu disiapkan hari ini: 1 pesanan."
+        assert self.ids(card) == ["ORD-P"]
+
+    @pytest.mark.parametrize(
+        ("focus", "expected"),
+        [
+            (RecapFocus.TERLAMBAT, "Tidak ada pesanan terlambat per hari ini."),
+            (RecapFocus.AMBIL, "Tidak ada pengambilan untuk hari ini."),
+            (RecapFocus.KEMBALI, "Tidak ada pesanan yang dijadwalkan kembali hari ini."),
+            (RecapFocus.DISIAPKAN, "Tidak ada pesanan yang perlu disiapkan hari ini."),
+        ],
+    )
+    def test_kelompok_kosong(self, focus, expected):
+        empty = RecapResult(recap_date=TODAY, total_disiapkan=0, total_diambil=0, total_dikembalikan=0, total_terlambat=0)
+        text, card = answer_recap(empty, AS_OF, focus)
+        assert text == expected
+        assert card.rows == []
+
+    def test_kelompok_lain_kosong_tidak_masuk(self):
+        text, card = answer_recap(self.recap(total_terlambat=0, terlambat=[]), AS_OF, RecapFocus.TERLAMBAT)
+        assert text == "Tidak ada pesanan terlambat per hari ini."
+        assert card.rows == []
+
+    def test_tanggal_lain(self):
+        text, card = answer_recap(self.recap(recap_date=date(2026, 12, 6)), AS_OF, RecapFocus.KEMBALI)
+        assert text == "Dijadwalkan kembali 6 Des: 1 pesanan."
+        assert "PERINGATAN" not in text
+        assert self.ids(card) == ["ORD-K"]
+
+    def test_terlambat_tanggal_lain_tidak_berubah(self):
+        text, card = answer_recap(self.recap(recap_date=date(2026, 12, 6)), AS_OF, RecapFocus.TERLAMBAT)
+        assert text == "Terlambat dikembalikan per 6 Des: 1 pesanan."
+        assert self.ids(card) == ["ORD-L"]
+
+    def test_lebih_dari_lima_dipotong(self):
+        many = [order(f"ORD-{i:03d}", days_late=1) for i in range(7)]
+        text, card = answer_recap(self.recap(total_terlambat=7, terlambat=many), AS_OF, RecapFocus.TERLAMBAT)
+        assert len(card.rows) == 5 and card.truncated is True
+        assert text.endswith("Menampilkan 5 dari 7 pesanan.")
+
+    def test_tanpa_fokus_tetap_semua_kelompok(self):
+        text, card = answer_recap(self.recap(), AS_OF)
+        assert text == (
+            "Rekap hari ini: 1 pesanan perlu disiapkan, 1 sudah diambil, 1 dijadwalkan kembali. "
+            "PERINGATAN: 1 pesanan terlambat dikembalikan, segera hubungi pelanggannya."
+        )
+        assert self.ids(card) == ["ORD-L", "ORD-P", "ORD-D", "ORD-K"]
+
+    def test_tanpa_fokus_tanggal_lain_tanpa_baris_terlambat(self):
+        # `diambil` without the late order, so only the `terlambat` group could add ORD-L
+        recap = self.recap(recap_date=date(2026, 12, 6), diambil=[self.PICKED])
+        text, card = answer_recap(recap, AS_OF)
+        assert text == "Rekap 6 Des: 1 pesanan perlu disiapkan, 1 sudah diambil, 1 dijadwalkan kembali."
+        assert self.ids(card) == ["ORD-P", "ORD-D", "ORD-K"]
 
 class TestPesanan:
     def test_kode_pesanan_dengan_jaminan(self):
@@ -390,3 +608,65 @@ class TestFormat:
     )
     def test_singkatan_bulan(self, month, label):
         assert format_date(date(2026, month, 15)) == f"15 {label}"
+
+
+def anomaly(kind=AnomalyKind.LATE_RETURN, label="ORD-001", detail="terlambat 2 hari", severity=3) -> Anomaly:
+    return Anomaly(kind=kind, label=label, detail=detail, severity=severity)
+
+
+class TestAnomali:
+    # The enum has no member for the anomaly list yet, so the card is tagged with a stand-in.
+    FUNCTION = AssistantFunction.REKAP_HARIAN
+
+    def test_kosong_jawaban_sah(self):
+        answer, card = answer_anomalies([], AS_OF, self.FUNCTION)
+
+        assert answer == "Tidak ada yang perlu dicek hari ini."
+        assert (card.rows, card.total_rows, card.truncated) == ([], 0, False)
+        assert card.function == self.FUNCTION and card.as_of == AS_OF
+
+    def test_satu_anomali(self):
+        answer, card = answer_anomalies([anomaly()], AS_OF, self.FUNCTION)
+
+        assert answer == "Ada 1 hal yang perlu dicek: 1 terlambat kembali."
+        assert [(r.label, r.value) for r in card.rows] == [("ORD-001", "terlambat 2 hari")]
+        assert (card.total_rows, card.truncated) == (1, False)
+
+    def test_hitungan_per_jenis_urutan_enum(self):
+        found = [
+            anomaly(AnomalyKind.NOT_PREPARED, "ORD-5", "ambil hari ini, belum disiapkan", 2),
+            anomaly(AnomalyKind.INCONSISTENT_STOCK, "Tenda", "x", 3),
+            anomaly(AnomalyKind.LATE_RETURN, "ORD-1"),
+            anomaly(AnomalyKind.LATE_RETURN, "ORD-2"),
+            anomaly(AnomalyKind.NOT_PICKED_UP, "ORD-3", "sudah disiapkan, belum diambil 2 hari", 2),
+        ]
+
+        answer, card = answer_anomalies(found, AS_OF, self.FUNCTION)
+
+        assert answer == (
+            "Ada 5 hal yang perlu dicek: 2 terlambat kembali, 1 belum diambil, "
+            "1 belum disiapkan, 1 stok tidak konsisten."
+        )
+        assert [r.label for r in card.rows] == ["ORD-5", "Tenda", "ORD-1", "ORD-2", "ORD-3"]
+
+    def test_jenis_tanpa_anomali_tidak_disebut(self):
+        answer, _ = answer_anomalies(
+            [anomaly(AnomalyKind.NOT_PICKED_UP, "ORD-3", "sudah disiapkan, belum diambil 2 hari", 2)], AS_OF, self.FUNCTION
+        )
+
+        assert "terlambat" not in answer and "stok" not in answer
+
+    def test_lima_teratas_lalu_dipotong(self):
+        found = [anomaly(label=f"ORD-{n}") for n in range(7)]
+
+        answer, card = answer_anomalies(found, AS_OF, self.FUNCTION)
+
+        assert answer == "Ada 7 hal yang perlu dicek: 7 terlambat kembali. Menampilkan 5 dari 7 hal."
+        assert [r.label for r in card.rows] == [f"ORD-{n}" for n in range(5)]
+        assert (card.total_rows, card.truncated) == (7, True)
+
+    def test_tepat_lima_tidak_dipotong(self):
+        answer, card = answer_anomalies([anomaly(label=f"ORD-{n}") for n in range(5)], AS_OF, self.FUNCTION)
+
+        assert "Menampilkan" not in answer
+        assert (card.total_rows, card.truncated) == (5, False)

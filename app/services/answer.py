@@ -10,7 +10,12 @@ Rules (design `docs/assistant/agentic_ai_brainstorm.md`, sections 8.2-8.5):
 - `rekap_harian` and `cari_pesanan`: two or three sentences with the totals.
 - Orders keep the order in which `fs_client` returns them (late first, then nearest action,
   history last); nothing is sorted again here. The only reordering is the recap, which merges
-  its four lists as late, to prepare, picked up, returned, and drops repeated order ids.
+  its four lists as late, to prepare, picked up, returned, and drops repeated order ids. That
+  choice (which orders and counts) is made by `app/services/selection.py`; this module only
+  phrases it.
+- Late orders in the recap are counted by FS relative to the recap date. They are announced (as
+  a warning) and listed only when the recap date is today in WIB; for any other date they are
+  left out, because orders due today would wrongly look late for tomorrow.
 - Cards hold at most `MAX_ROWS` rows; `total_rows` counts before truncation, `truncated` is set
   when rows were cut. Totals are computed here, never by an LLM.
 - Customer names arrive already shortened (`OrderResult.customer_short`).
@@ -18,22 +23,27 @@ Rules (design `docs/assistant/agentic_ai_brainstorm.md`, sections 8.2-8.5):
   fuller name.
 """
 
-from collections.abc import Collection, Iterable
+from collections.abc import Collection
 from datetime import date, datetime, timedelta, timezone
 from enum import StrEnum
 
 from app.schemas.assistant import AssistantFunction, DataCard, DataRow, Option
 from app.schemas.assistant_internal import (
+    Anomaly,
+    AnomalyKind,
     CollateralStatus,
     CollateralType,
     ItemMatch,
     OrderResult,
     OrderSearchResult,
     OrderStatus,
+    RecapFocus,
     RecapResult,
+    StockOnDate,
     StockResult,
 )
 from app.schemas.extract import CatalogItem
+from app.services.selection import RecapSelection, select_recap
 
 MAX_ITEMS = 5
 MAX_ROWS = 5
@@ -85,10 +95,19 @@ def format_date(day: date) -> str:
     return f"{day.day} {_MONTHS[day.month - 1]}"
 
 
+def _local_date(as_of: datetime) -> date:
+    """The date of `as_of` for the staff member: converted to WIB when it carries a timezone."""
+    return (as_of.astimezone(WIB) if as_of.tzinfo else as_of).date()
+
+
+def _is_today(day: date, as_of: datetime) -> bool:
+    """True when `day` is today for the staff member: `as_of` converted to WIB."""
+    return day == _local_date(as_of)
+
+
 def _date_label(day: date, as_of: datetime) -> str:
     """"hari ini" when `day` is today in WIB, otherwise the short date."""
-    local = as_of.astimezone(WIB) if as_of.tzinfo else as_of
-    return "hari ini" if day == local.date() else format_date(day)
+    return "hari ini" if _is_today(day, as_of) else format_date(day)
 
 
 def _join_names(names: list[str]) -> str:
@@ -181,6 +200,42 @@ def answer_stock(
     return answer, _card(AssistantFunction.CARI_STOK, as_of, rows)
 
 
+def _range_label(first: date, last: date) -> str:
+    """"12 Des" for one day, "12-14 Des" within a month, "30 Des - 2 Jan" across months."""
+    if first == last:
+        return format_date(first)
+    if (first.year, first.month) == (last.year, last.month):
+        return f"{first.day}-{last.day} {_MONTHS[first.month - 1]}"
+    return f"{format_date(first)} - {format_date(last)}"
+
+
+_UNCONFIRMED_NOTE = "Belum termasuk pesanan yang belum dikonfirmasi."
+
+
+def answer_stock_on_date(
+    mentions: list[ItemMatch], stocks: dict[str, StockOnDate], as_of: datetime
+) -> tuple[str, DataCard]:
+    """Answer and card for `cari_stok` on a date or a range; `stocks` maps item_id to its availability.
+
+    Over a range the number is the lowest on any day, so it is what can be rented for all of it.
+    """
+    chosen, unchecked, not_found = _select_items(mentions, stocks)
+    sentences = []
+    for item_id in chosen:
+        stock = stocks[item_id]
+        span = "sepanjang " if stock.date_from != stock.date_to else ""
+        label = _range_label(stock.date_from, stock.date_to)
+        sentences.append(f"{stock.name}: {stock.available} unit tersedia {span}{label}.")
+    if chosen:
+        sentences.append(_UNCONFIRMED_NOTE)
+    rows = [
+        DataRow(label=stocks[i].name, value=f"tersedia {stocks[i].available} · terpesan {stocks[i].booked}")
+        for i in chosen
+    ]
+    answer = " ".join(_item_tail(sentences, unchecked, not_found))
+    return answer, _card(AssistantFunction.CARI_STOK, as_of, rows)
+
+
 # info_alat
 def _price_parts(item: CatalogItem) -> list[str]:
     parts = []
@@ -239,42 +294,72 @@ def _order_value(order: OrderResult, with_collateral: bool = False) -> str:
     return " · ".join(parts)
 
 
-def _merge_orders(*groups: Iterable[OrderResult]) -> list[OrderResult]:
-    """Concatenate groups in the given order, dropping repeated order ids."""
-    seen: set[str] = set()
-    merged: list[OrderResult] = []
-    for group in groups:
-        for order in group:
-            if order.order_id not in seen:
-                seen.add(order.order_id)
-                merged.append(order)
-    return merged
+def _late_warning(count: int) -> str:
+    """Warning sentence for `count` late orders."""
+    return f"PERINGATAN: {count} pesanan terlambat dikembalikan, segera hubungi pelanggannya."
 
 
-def answer_recap(recap: RecapResult, as_of: datetime) -> tuple[str, DataCard]:
-    """Answer and card for `rekap_harian`."""
+def _focused_sentences(selection: RecapSelection, label: str) -> list[str]:
+    """Sentences for the group that `selection.focus` names; the groups follow the FS daily recap.
+
+    The late warning only follows the KEMBALI sentence: TERLAMBAT already is the late group, so it
+    never adds a warning.
+    """
+    focus, late = selection.focus, selection.late_count
+    if focus == RecapFocus.TERLAMBAT:
+        found, empty = f"Terlambat dikembalikan per {label}: {late} pesanan.", f"Tidak ada pesanan terlambat per {label}."
+    elif focus == RecapFocus.AMBIL:
+        count = selection.disiapkan + selection.diambil
+        found = (
+            f"Pengambilan {label}: {count} pesanan, {selection.disiapkan} belum diambil "
+            f"dan {selection.diambil} sudah diambil."
+        )
+        empty = f"Tidak ada pengambilan untuk {label}."
+    elif focus == RecapFocus.KEMBALI:
+        found = f"Dijadwalkan kembali {label}: {selection.dikembalikan} pesanan."
+        empty = f"Tidak ada pesanan yang dijadwalkan kembali {label}."
+        sentences = [empty if selection.is_empty else found]
+        if selection.late_warning:
+            sentences.append(_late_warning(late))
+        return sentences
+    else:
+        found = f"Perlu disiapkan {label}: {selection.disiapkan} pesanan."
+        empty = f"Tidak ada pesanan yang perlu disiapkan {label}."
+    return [empty if selection.is_empty else found]
+
+
+def answer_recap(
+    recap: RecapResult, as_of: datetime, focus: RecapFocus | None = None
+) -> tuple[str, DataCard]:
+    """Answer and card for `rekap_harian`.
+
+    What is shown is decided by `select_recap` (`app/services/selection.py`); this function only
+    phrases the selection. Without `focus` every group is counted and listed (late orders first).
+    With `focus` only its group is: TERLAMBAT `terlambat`, AMBIL `disiapkan` and `diambil`
+    (pickup on the recap date), KEMBALI `dikembalikan` (plus the late orders when warned),
+    DISIAPKAN `disiapkan`.
+
+    Late orders are announced with a warning, and listed, only when the recap date is today in
+    WIB: FS counts them relative to the recap date, so for another date they would be wrong.
+    Counts in sentences are always the full counts; the card keeps at most `MAX_ROWS` rows.
+    """
+    selection = select_recap(recap, focus, _local_date(as_of))
     label = _date_label(recap.recap_date, as_of)
-    orders = _merge_orders(recap.terlambat, recap.disiapkan, recap.diambil, recap.dikembalikan)
-    totals = (
-        recap.total_disiapkan,
-        recap.total_diambil,
-        recap.total_dikembalikan,
-        recap.total_terlambat,
-    )
-    if not any(totals) and not orders:
-        return f"Tidak ada pesanan untuk {label}.", _card(AssistantFunction.REKAP_HARIAN, as_of, [])
-
-    summary = (
-        f"Rekap {label}: {recap.total_disiapkan} pesanan perlu disiapkan, "
-        f"{recap.total_diambil} diambil, {recap.total_dikembalikan} dijadwalkan kembali."
-    )
-    late = (
-        f"{recap.total_terlambat} pesanan terlambat dikembalikan."
-        if recap.total_terlambat > 0
-        else "Tidak ada pesanan yang terlambat."
-    )
-    sentences = [summary, late]
-    rows = [DataRow(label=_order_label(o), value=_order_value(o)) for o in orders]
+    if focus is not None:
+        sentences = _focused_sentences(selection, label)
+    else:
+        if selection.is_empty:
+            return f"Tidak ada pesanan untuk {label}.", _card(AssistantFunction.REKAP_HARIAN, as_of, [])
+        summary = (
+            f"Rekap {label}: {selection.disiapkan} pesanan perlu disiapkan, "
+            f"{selection.diambil} sudah diambil, {selection.dikembalikan} dijadwalkan kembali."
+        )
+        sentences = [summary]
+        if selection.late_warning:
+            sentences.append(_late_warning(selection.late_count))
+        elif selection.is_today:
+            sentences.append("Tidak ada pesanan yang terlambat.")
+    rows = [DataRow(label=_order_label(o), value=_order_value(o)) for o in selection.orders]
     card = _card(AssistantFunction.REKAP_HARIAN, as_of, rows)
     if card.truncated:
         sentences.append(f"Menampilkan {len(card.rows)} dari {card.total_rows} pesanan.")
@@ -329,6 +414,40 @@ def answer_orders(result: OrderSearchResult, as_of: datetime) -> tuple[str, Data
         for o in result.orders
     ]
     return " ".join(sentences), _card(function, as_of, rows, total_rows=result.total)
+
+
+# anomalies
+_ANOMALY_WORDS = {
+    AnomalyKind.LATE_RETURN: "terlambat kembali",
+    AnomalyKind.NOT_PICKED_UP: "belum diambil",
+    AnomalyKind.NOT_PREPARED: "belum disiapkan",
+    AnomalyKind.INCONSISTENT_STOCK: "stok tidak konsisten",
+}
+
+
+def answer_anomalies(
+    anomalies: list[Anomaly], as_of: datetime, function: AssistantFunction
+) -> tuple[str, DataCard]:
+    """Answer and card for the anomaly list; `anomalies` are already sorted by `find_anomalies`.
+
+    The answer counts the anomalies per kind, in the order of `AnomalyKind`. The card lists
+    them in the given order. An empty list is a valid answer, not an error. `function` tags the
+    card with the assistant function that asked for it.
+    """
+    if not anomalies:
+        return "Tidak ada yang perlu dicek hari ini.", _card(function, as_of, [])
+
+    counts = [
+        f"{sum(1 for a in anomalies if a.kind == kind)} {words}"
+        for kind, words in _ANOMALY_WORDS.items()
+        if any(a.kind == kind for a in anomalies)
+    ]
+    sentences = [f"Ada {len(anomalies)} hal yang perlu dicek: {', '.join(counts)}."]
+    rows = [DataRow(label=a.label, value=a.detail) for a in anomalies]
+    card = _card(function, as_of, rows)
+    if card.truncated:
+        sentences.append(f"Menampilkan {len(card.rows)} dari {card.total_rows} hal.")
+    return " ".join(sentences), card
 
 
 # clarify, rejected, error: one sentence each

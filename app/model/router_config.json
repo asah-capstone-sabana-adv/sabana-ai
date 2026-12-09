@@ -16,139 +16,19 @@
   ],
   "max_false_reject": 0.05,
   "max_clarify": 0.25,
-  "train_rows": 426,
+  "train_rows": 564,
   "oof_metrics": {
-    "n_sah": 327,
-    "benar": 0.8777,
-    "salah_jawab": 0.0092,
-    "clarify": 0.0826,
-    "tolak_keliru": 0.0306,
-    "luar_ditolak": 0.8788,
-    "luar_dijawab": 0.0707,
+    "n_sah": 447,
+    "benar": 0.8971,
+    "salah_jawab": 0.0157,
+    "clarify": 0.0626,
+    "tolak_keliru": 0.0246,
+    "luar_ditolak": 0.8889,
+    "luar_dijawab": 0.0598,
     "tulis_lolos": 0
   },
-  "test_touched": true,
+  "test_touched": false,
   "sklearn_version": "1.9.1",
   "artifact": "router.joblib",
-  "artifact_sha256": "057c57ca0df9c253db933ad4fc14a10a9672d2d802395eddfde68f21ff0e7a57",
-  "arguments_test_metrics": {
-    "jumlah sebutan per pertanyaan": {
-      "benar": 27,
-      "total": 30
-    },
-    "alat ambigu (memuat kandidat)": {
-      "benar": 6,
-      "total": 6
-    },
-    "alat ber-id (top-1)": {
-      "benar": 26,
-      "total": 30
-    },
-    "alat tidak ada (tanpa id)": {
-      "benar": 3,
-      "total": 3
-    },
-    "tanggal": {
-      "benar": 15,
-      "total": 15
-    },
-    "kode pesanan": {
-      "benar": 15,
-      "total": 15
-    },
-    "status": {
-      "benar": 14,
-      "total": 15
-    },
-    "nama": {
-      "benar": 13,
-      "total": 15
-    }
-  },
-  "test_metrics": {
-    "data uji": {
-      "R0 aturan": {
-        "n_sah": 60,
-        "benar": 0.9833,
-        "salah_jawab": 0.0167,
-        "clarify": 0.0,
-        "tolak_keliru": 0.0,
-        "luar_ditolak": 0.6,
-        "luar_dijawab": 0.4,
-        "tulis_lolos": 0
-      },
-      "R1a TF-IDF + LR": {
-        "n_sah": 60,
-        "benar": 0.7833,
-        "salah_jawab": 0.0167,
-        "clarify": 0.1667,
-        "tolak_keliru": 0.0333,
-        "luar_ditolak": 0.7333,
-        "luar_dijawab": 0.2,
-        "tulis_lolos": 0
-      },
-      "R1b + normalisasi + ALAT": {
-        "n_sah": 60,
-        "benar": 0.85,
-        "salah_jawab": 0.0167,
-        "clarify": 0.0833,
-        "tolak_keliru": 0.05,
-        "luar_ditolak": 0.7333,
-        "luar_dijawab": 0.1333,
-        "tulis_lolos": 0
-      },
-      "R1c + penanda R0 (hibrida)": {
-        "n_sah": 60,
-        "benar": 0.9333,
-        "salah_jawab": 0.0,
-        "clarify": 0.0667,
-        "tolak_keliru": 0.0,
-        "luar_ditolak": 0.7333,
-        "luar_dijawab": 0.2667,
-        "tulis_lolos": 0
-      }
-    },
-    "data uji salah ketik": {
-      "R0 aturan": {
-        "n_sah": 60,
-        "benar": 0.7833,
-        "salah_jawab": 0.05,
-        "clarify": 0.0,
-        "tolak_keliru": 0.1667,
-        "luar_ditolak": 0.6667,
-        "luar_dijawab": 0.3333,
-        "tulis_lolos": 0
-      },
-      "R1a TF-IDF + LR": {
-        "n_sah": 60,
-        "benar": 0.6,
-        "salah_jawab": 0.0167,
-        "clarify": 0.35,
-        "tolak_keliru": 0.0333,
-        "luar_ditolak": 0.7333,
-        "luar_dijawab": 0.2,
-        "tulis_lolos": 0
-      },
-      "R1b + normalisasi + ALAT": {
-        "n_sah": 60,
-        "benar": 0.7333,
-        "salah_jawab": 0.0167,
-        "clarify": 0.1833,
-        "tolak_keliru": 0.0667,
-        "luar_ditolak": 0.7333,
-        "luar_dijawab": 0.1333,
-        "tulis_lolos": 0
-      },
-      "R1c + penanda R0 (hibrida)": {
-        "n_sah": 60,
-        "benar": 0.75,
-        "salah_jawab": 0.0167,
-        "clarify": 0.1667,
-        "tolak_keliru": 0.0667,
-        "luar_ditolak": 0.8,
-        "luar_dijawab": 0.1333,
-        "tulis_lolos": 0
-      }
-    }
-  }
+  "artifact_sha256": "0627c31a43111b4241f6ee567088bd829cff0959df4dbb216682458a4779f061"
 }

@@ -15,7 +15,7 @@ import asyncio
 import logging
 import re
 import time
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from enum import StrEnum
 from urllib.parse import quote
 
@@ -24,13 +24,16 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 
 from app.logger import logger
 from app.schemas.assistant_internal import (
+    AnomalyData,
     CollateralStatus,
     CollateralType,
+    ItemStock,
     OrderLine,
     OrderResult,
     OrderSearchResult,
     OrderStatus,
     RecapResult,
+    StockOnDate,
     StockResult,
 )
 
@@ -42,6 +45,7 @@ PAGE_LIMIT = 100
 MAX_PAGES = 5
 MAX_ITEMS = 5
 SHOWN_ORDERS = 5
+PENDING_WINDOW_DAYS = 14  # DIAJUKAN and DISIAPKAN orders older than this are not read
 CODE_SEQUENCE_DIGITS = 4
 
 # Statuses that still need work: every page is read so the most urgent orders can be picked.
@@ -118,6 +122,11 @@ class _FsOrderBody(_FsModel):
 
 class _FsOrderPage(_FsModel):
     data: list[_FsOrder]
+    pagination: _FsPagination
+
+
+class _FsItemPage(_FsModel):
+    data: list[_FsItem]
     pagination: _FsPagination
 
 
@@ -242,6 +251,26 @@ def _units_of(orders: list[_FsOrder], item_id: str) -> int:
     return sum(Orderline.quantity for order in orders for Orderline in order.items if Orderline.item_id == item_id)
 
 
+def booked_on(orders: list[_FsOrder], item_id: str, day: date, today: date) -> int:
+    """Units of `item_id` that `orders` keep off the shelf on `day`, which is `today` or later.
+
+    `orders` are the DIAMBIL and DISIAPKAN orders. An order counts when its rental period covers
+    `day`, both ends included, or when it is DIAMBIL and overdue (`return_date` before `today`):
+    those units are still with the customer. A DISIAPKAN order whose period has passed does not count.
+    """
+    orders = [order for order in orders if any(line.item_id == item_id for line in order.items)]
+    return sum(
+        line.quantity
+        for order in orders
+        for line in order.items
+        if line.item_id == item_id
+        and (
+            order.pickup_date <= day <= order.return_date
+            or (order.status == OrderStatus.DIAMBIL and order.return_date < today)
+        )
+    )
+
+
 def _parse[Body: _FsModel](model: type[Body], payload: object) -> Body:
     """Validates a response body; a changed FS shape is reported by field name only."""
     try:
@@ -257,18 +286,55 @@ class FsClient:
         self._http = http
         self._base_url = base_url.rstrip("/")
 
-    async def get_stock(self, item_ids: list[str], token: str) -> dict[str, StockResult]:
-        """Stock per found item; items that FS answers with 404 are left out."""
+    async def _stock_inputs(
+        self, item_ids: list[str], token: str
+    ) -> tuple[list[_FsItem | None], list[_FsOrder], list[_FsOrder]]:
+        """The items, the DIAMBIL orders, and the DISIAPKAN orders, fetched together: the calls one
+        after another could exceed the answer deadline.
+        """
         if len(item_ids) > MAX_ITEMS:
-            raise ValueError(f"get_stock takes at most {MAX_ITEMS} items")
-        if not item_ids:
-            return {}
-        # Run together: the calls one after another could exceed the answer deadline.
+            raise ValueError(f"stock takes at most {MAX_ITEMS} items")
         items, taken, preparing = await asyncio.gather(
             asyncio.gather(*(self._get_item(item_id, token) for item_id in item_ids)),
             self._get_all_orders({"status": OrderStatus.DIAMBIL.value, "include_details": "true"}, token),
             self._get_all_orders({"status": OrderStatus.DISIAPKAN.value, "include_details": "true"}, token),
         )
+        return list(items), taken, preparing
+
+    async def get_stock_on(
+        self, item_ids: list[str], date_from: date, date_to: date, token: str, today: date
+    ) -> dict[str, StockOnDate]:
+        """Availability per found item over `date_from` to `date_to`, both `today` or later.
+
+        Units kept away on a day come from `booked_on` over the DIAMBIL and DISIAPKAN orders;
+        DIAJUKAN orders are not counted, like in `ready`. Items that FS answers with 404 are left out.
+        """
+        if not item_ids:
+            return {}
+        items, taken, preparing = await self._stock_inputs(item_ids, token)
+        orders = taken + preparing
+        days = [date_from + timedelta(days=offset) for offset in range((date_to - date_from).days + 1)]
+        results = {}
+        for item in items:
+            if item is None:
+                continue
+            peak = max(booked_on(orders, item.item_id, day, today) for day in days)
+            results[item.item_id] = StockOnDate(
+                item_id=item.item_id,
+                name=item.name,
+                date_from=date_from,
+                date_to=date_to,
+                available=max(0, item.stok_tersedia - peak),
+                booked=peak,
+                stock_now=item.stok_tersedia,
+            )
+        return results
+
+    async def get_stock(self, item_ids: list[str], token: str) -> dict[str, StockResult]:
+        """Stock per found item; items that FS answers with 404 are left out."""
+        if not item_ids:
+            return {}
+        items, taken, preparing = await self._stock_inputs(item_ids, token)
         results = {}
         for item in items:
             if item is None:
@@ -359,31 +425,80 @@ class FsClient:
             terlambat=sorted(convert(recap.groups.terlambat), key=urgency_key),
         )
 
+    async def get_anomaly_data(self, token: str, today: date) -> AnomalyData:
+        """The four FS sources behind the anomaly rules, read together.
+
+        Late orders come from the daily recap of `today`. Pending orders are the DIAJUKAN and
+        DISIAPKAN ones picked up in the last PENDING_WINDOW_DAYS days or later, so stale requests
+        do not pile up. Items are every active catalog item. Any failing source raises its
+        FsError: a partial list would hide anomalies.
+        """
+        window_start = (today - timedelta(days=PENDING_WINDOW_DAYS)).isoformat()
+        recap, submitted, prepared, items = await asyncio.gather(
+            self.get_recap(today, token, today),
+            self._get_all_orders(
+                {"status": OrderStatus.DIAJUKAN.value, "include_details": "true", "start_date": window_start},
+                token,
+            ),
+            self._get_all_orders(
+                {"status": OrderStatus.DISIAPKAN.value, "include_details": "true", "start_date": window_start},
+                token,
+            ),
+            self._get_all_pages("/items", _FsItemPage, {"is_active": "true"}, token),
+        )
+        return AnomalyData(
+            late_orders=recap.terlambat,
+            pending_orders=[to_order_result(order, today) for order in [*submitted, *prepared]],
+            items=[
+                ItemStock(
+                    item_id=item.item_id,
+                    name=item.name,
+                    total=item.total_stok,
+                    kotor=item.stok_kotor,
+                    dicuci=item.stok_dicuci,
+                    rusak=item.stok_rusak,
+                    diperbaiki=item.stok_diperbaiki,
+                )
+                for item in items
+            ],
+        )
+
     async def _get_item(self, item_id: str, token: str) -> _FsItem | None:
         payload = await self._get(f"/items/{quote(item_id, safe='')}", "/items/{id}", token)
         return None if payload is None else _parse(_FsItemBody, payload).data
 
     async def _get_order_page(self, params: dict, token: str) -> _FsOrderPage:
-        payload = await self._get("/orders", "/orders", token, params)
+        return await self._get_page("/orders", _FsOrderPage, params, token)
+
+    async def _get_page[Page: (_FsOrderPage, _FsItemPage)](
+        self, path: str, model: type[Page], params: dict, token: str
+    ) -> Page:
+        payload = await self._get(path, path, token, params)
         if payload is None:
             # A list route never answers 404 when the base URL is right.
             raise FsError(FsErrorKind.UNAVAILABLE, 404)
-        return _parse(_FsOrderPage, payload)
+        return _parse(model, payload)
 
-    async def _get_all_orders(self, params: dict, token: str) -> list[_FsOrder]:
-        """Every page of GET /orders; a partial list is never returned.
+    async def _get_all_pages[Page: (_FsOrderPage, _FsItemPage)](
+        self, path: str, model: type[Page], params: dict, token: str
+    ) -> list:
+        """Every page of one FS list route; a partial list is never returned.
 
         A list longer than MAX_PAGES raises FsError(INCOMPLETE) as soon as FS reports its size.
         """
-        orders: list[_FsOrder] = []
+        rows: list = []
         for number in range(1, MAX_PAGES + 1):
-            page = await self._get_order_page({**params, "page": number, "limit": PAGE_LIMIT}, token)
+            page = await self._get_page(path, model, {**params, "page": number, "limit": PAGE_LIMIT}, token)
             if page.pagination.total_pages > MAX_PAGES:
                 break
-            orders.extend(page.data)
+            rows.extend(page.data)
             if number >= page.pagination.total_pages:
-                return orders
+                return rows
         raise FsError(FsErrorKind.INCOMPLETE)
+
+    async def _get_all_orders(self, params: dict, token: str) -> list[_FsOrder]:
+        """Every page of GET /orders."""
+        return await self._get_all_pages("/orders", _FsOrderPage, params, token)
 
     async def _get_active_orders(self, params: dict, token: str) -> list[_FsOrder]:
         """Every active order matching `params`; FS takes one status per call."""

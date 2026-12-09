@@ -9,7 +9,7 @@ The first five classes test the pure functions on their own; the rest test `FsCl
 import copy
 import json
 import logging
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 import httpx
@@ -22,6 +22,7 @@ from app.services.fs_client import (
     FsError,
     FsErrorKind,
     _FsOrder,
+    booked_on,
     compute_ready,
     filter_by_name,
     shorten_name,
@@ -120,6 +121,66 @@ class TestComputeReady:
     )
     def test_rumus_ready(self, stok_tersedia, disewa, disiapkan, expected):
         assert compute_ready(stok_tersedia, disewa, disiapkan) == expected
+
+
+def booking_json(item_id: str, quantity: int, pickup: str, back: str, status: str = "DISIAPKAN") -> dict:
+    return order_json(
+        status=status,
+        pickup_date=pickup,
+        return_date=back,
+        items=[{"item_id": item_id, "item_name": "alat", "quantity": quantity}],
+    )
+
+
+def booking(item_id: str, quantity: int, pickup: str, back: str, status: str = "DISIAPKAN") -> _FsOrder:
+    return _FsOrder.model_validate(booking_json(item_id, quantity, pickup, back, status))
+
+
+class TestBookedOn:
+    """TODAY is Saturday 2026-12-05."""
+
+    def test_pesanan_menutupi_tanggal(self):
+        orders = [booking("TND-03", 2, "2026-12-12", "2026-12-14")]
+
+        assert booked_on(orders, "TND-03", date(2026, 12, 13), TODAY) == 2
+        assert booked_on(orders, "TND-03", date(2026, 12, 15), TODAY) == 0
+        assert booked_on(orders, "TND-03", date(2026, 12, 11), TODAY) == 0
+
+    def test_hari_ambil_dan_hari_kembali_ikut(self):
+        orders = [booking("TND-03", 2, "2026-12-12", "2026-12-14")]
+
+        assert booked_on(orders, "TND-03", date(2026, 12, 12), TODAY) == 2
+        assert booked_on(orders, "TND-03", date(2026, 12, 14), TODAY) == 2
+
+    def test_hanya_alat_yang_ditanya_dan_dijumlahkan(self):
+        orders = [
+            booking("TND-03", 2, "2026-12-12", "2026-12-14"),
+            booking("TND-03", 3, "2026-12-13", "2026-12-15", status="DIAMBIL"),
+            booking("SB-01", 9, "2026-12-12", "2026-12-14"),
+        ]
+
+        assert booked_on(orders, "TND-03", date(2026, 12, 13), TODAY) == 5
+        assert booked_on(orders, "SB-01", date(2026, 12, 13), TODAY) == 9
+
+    def test_pesanan_telat_masih_di_luar(self):
+        orders = [booking("TND-03", 2, "2026-12-01", "2026-12-03", status="DIAMBIL")]
+
+        assert booked_on(orders, "TND-03", TODAY, TODAY) == 2
+        assert booked_on(orders, "TND-03", date(2026, 12, 12), TODAY) == 2
+
+    def test_diambil_yang_kembali_sebelum_tanggal_tidak_ikut(self):
+        orders = [booking("TND-03", 2, "2026-12-04", "2026-12-07", status="DIAMBIL")]
+
+        assert booked_on(orders, "TND-03", date(2026, 12, 6), TODAY) == 2
+        assert booked_on(orders, "TND-03", date(2026, 12, 8), TODAY) == 0
+
+    def test_disiapkan_yang_periodenya_lewat_tidak_ikut(self):
+        orders = [booking("TND-03", 2, "2026-12-01", "2026-12-03", status="DISIAPKAN")]
+
+        assert booked_on(orders, "TND-03", date(2026, 12, 12), TODAY) == 0
+
+    def test_tanpa_pesanan(self):
+        assert booked_on([], "TND-03", date(2026, 12, 12), TODAY) == 0
 
 
 class TestShortenName:
@@ -323,6 +384,81 @@ class TestStok:
     async def test_lebih_dari_lima_alat_ditolak(self):
         with pytest.raises(ValueError):
             await FakeFs({}).client.get_stock(["a", "b", "c", "d", "e", "f"], TOKEN)
+
+
+class TestStokTanggal:
+    """TND-03 has 8 units that are not dirty, being washed, broken, or in repair (fixture); TODAY is 2026-12-05."""
+
+    DAY = date(2026, 12, 13)
+
+    async def stock_on(self, taken=(), preparing=(), first=DAY, last=DAY, ids=("TND-03",)):
+        fs = FakeFs(stock_routes(taken=list(taken), preparing=list(preparing)))
+        result = await fs.client.get_stock_on(list(ids), first, last, TOKEN, TODAY)
+        return result, fs
+
+    @pytest.mark.asyncio
+    async def test_tanpa_pesanan_semua_tersedia(self):
+        result, _ = await self.stock_on()
+
+        stock = result["TND-03"]
+        assert (stock.name, stock.available, stock.booked, stock.stock_now) == ("Tenda Contoh 4P", 8, 0, 8)
+        assert (stock.date_from, stock.date_to) == (self.DAY, self.DAY)
+
+    @pytest.mark.asyncio
+    async def test_pesanan_yang_menutupi_tanggal_mengurangi(self):
+        preparing = [booking_json("TND-03", 3, "2026-12-12", "2026-12-14")]
+
+        stock = (await self.stock_on(preparing=preparing))[0]["TND-03"]
+
+        assert (stock.available, stock.booked) == (5, 3)
+
+    @pytest.mark.asyncio
+    async def test_pesanan_di_luar_tanggal_tidak_mengurangi(self):
+        preparing = [booking_json("TND-03", 3, "2026-12-20", "2026-12-22")]
+
+        assert (await self.stock_on(preparing=preparing))[0]["TND-03"].available == 8
+
+    @pytest.mark.asyncio
+    async def test_pesanan_telat_mengurangi(self):
+        taken = [booking_json("TND-03", 2, "2026-12-01", "2026-12-03", status="DIAMBIL")]
+
+        assert (await self.stock_on(taken=taken))[0]["TND-03"].available == 6
+
+    @pytest.mark.asyncio
+    async def test_rentang_memakai_hari_terpadat(self):
+        preparing = [
+            booking_json("TND-03", 3, "2026-12-12", "2026-12-13"),
+            booking_json("TND-03", 4, "2026-12-14", "2026-12-14"),
+        ]
+
+        stock = (await self.stock_on(preparing=preparing, first=date(2026, 12, 12), last=date(2026, 12, 14)))[0]["TND-03"]
+
+        assert (stock.available, stock.booked) == (4, 4)
+
+    @pytest.mark.asyncio
+    async def test_tidak_negatif(self):
+        preparing = [booking_json("TND-03", 20, "2026-12-12", "2026-12-14")]
+
+        assert (await self.stock_on(preparing=preparing))[0]["TND-03"].available == 0
+
+    @pytest.mark.asyncio
+    async def test_alat_404_tidak_masuk_hasil(self):
+        result, _ = await self.stock_on(ids=("TND-03", "NONE-99"))
+
+        assert list(result) == ["TND-03"]
+
+    @pytest.mark.asyncio
+    async def test_tanpa_panggilan_tambahan_dari_get_stock(self):
+        _, fs = await self.stock_on()
+
+        assert sorted(fs.paths) == ["/items/TND-03", "/orders", "/orders"]
+
+    @pytest.mark.asyncio
+    async def test_terlalu_banyak_alat(self):
+        fs = FakeFs(stock_routes(taken=[]))
+
+        with pytest.raises(ValueError):
+            await fs.client.get_stock_on([f"A-{n}" for n in range(6)], self.DAY, self.DAY, TOKEN, TODAY)
 
 
 class TestPesananPerKode:
@@ -603,3 +739,142 @@ class TestGalat:
         logged = "".join(str(message) for message in messages) + caplog.text
         assert "fs GET /orders" in logged
         assert "Zulaikha" not in logged and TOKEN not in logged
+
+
+def item_json(item_id: str, **changes) -> dict:
+    """An entry of `GET /items`: the item of `item_tnd03.json` with some fields replaced."""
+    item = copy.deepcopy(load("item_tnd03.json")["data"])
+    item.update(item_id=item_id, name=f"Alat {item_id}", **changes)
+    return item
+
+
+def items_page(items: list[dict], total_pages: int = 1) -> dict:
+    pagination = {"page": 1, "limit": 100, "total_items": len(items), "total_pages": total_pages}
+    return {"data": items, "pagination": pagination, "meta": {"catalog_version": "2026-12-01T02:15:00.000Z"}}
+
+
+def anomaly_routes(**overrides) -> dict:
+    routes = {
+        "/recaps/daily": load("recap_daily.json"),
+        "/orders?DIAJUKAN&1": orders_page([order_json(id="ORD-AJUKAN", status="DIAJUKAN", pickup_date="2026-12-06")]),
+        "/orders?DISIAPKAN&1": orders_page([order_json(id="ORD-SIAP", status="DISIAPKAN", pickup_date="2026-12-03")]),
+        "/items": items_page([item_json("TND-03", total_stok=4, stok_kotor=3, stok_rusak=2), item_json("SB-01")]),
+    }
+    routes.update(overrides)
+    return routes
+
+
+class TestDataAnomali:
+    @pytest.mark.asyncio
+    async def test_empat_sumber_menjadi_satu_hasil(self):
+        data = await FakeFs(anomaly_routes()).client.get_anomaly_data(TOKEN, TODAY)
+
+        assert [order.order_id for order in data.late_orders] == ["ORD-202612-0001", "ORD-202612-0003"]
+        assert [order.days_late for order in data.late_orders] == [(TODAY - order.return_date).days for order in data.late_orders]
+        assert [(o.order_id, o.status, o.pickup_date) for o in data.pending_orders] == [
+            ("ORD-AJUKAN", OrderStatus.DIAJUKAN, date(2026, 12, 6)),
+            ("ORD-SIAP", OrderStatus.DISIAPKAN, date(2026, 12, 3)),
+        ]
+        assert [(i.item_id, i.total, i.kotor, i.dicuci, i.rusak, i.diperbaiki) for i in data.items] == [
+            ("TND-03", 4, 3, 1, 2, 1), ("SB-01", 12, 1, 1, 1, 1),
+        ]
+
+    @pytest.mark.asyncio
+    async def test_parameter_setiap_sumber(self):
+        fs = FakeFs(anomaly_routes())
+
+        await fs.client.get_anomaly_data(TOKEN, TODAY)
+
+        params = {request.url.path.removeprefix("/api/v1"): dict(request.url.params) for request in fs.requests}
+        assert params["/recaps/daily"] == {"date": "2026-12-05"}
+        assert params["/items"] == {"is_active": "true", "page": "1", "limit": "100"}
+        sent = [dict(request.url.params) for request in fs.requests if request.url.path.endswith("/orders")]
+        submitted = next(p for p in sent if p["status"] == "DIAJUKAN")
+        prepared = next(p for p in sent if p["status"] == "DISIAPKAN")
+        assert submitted["include_details"] == prepared["include_details"] == "true"
+        assert submitted["start_date"] == prepared["start_date"] == (TODAY - timedelta(days=14)).isoformat() == "2026-11-21"
+
+    @pytest.mark.asyncio
+    async def test_semua_halaman_alat_dibaca(self):
+        pages = {"1": items_page([item_json("A-01")], total_pages=2), "2": items_page([item_json("A-02")], total_pages=2)}
+
+        class PagedItems(FakeFs):
+            def __call__(self, request):
+                if request.url.path.endswith("/items"):
+                    self.requests.append(request)
+                    return httpx.Response(200, json=pages[request.url.params["page"]])
+                return super().__call__(request)
+
+        data = await PagedItems(anomaly_routes()).client.get_anomaly_data(TOKEN, TODAY)
+
+        assert [item.item_id for item in data.items] == ["A-01", "A-02"]
+
+    @pytest.mark.asyncio
+    async def test_semua_kosong_hasil_sah(self):
+        fs = FakeFs(anomaly_routes(**{
+            "/recaps/daily": {"data": {"date": "2026-12-05",
+                                       "summary": {"total_disiapkan": 0, "total_diambil": 0, "total_dikembalikan": 0, "total_terlambat": 0},
+                                       "groups": {"disiapkan": [], "diambil": [], "dikembalikan": [], "terlambat": []}}},
+            "/orders?DIAJUKAN&1": orders_page([]),
+            "/orders?DISIAPKAN&1": orders_page([]),
+            "/items": items_page([]),
+        }))
+
+        data = await fs.client.get_anomaly_data(TOKEN, TODAY)
+
+        assert (data.late_orders, data.pending_orders, data.items) == ([], [], [])
+
+    @pytest.mark.asyncio
+    async def test_header_token_terkirim_di_semua_panggilan(self):
+        fs = FakeFs(anomaly_routes())
+
+        await fs.client.get_anomaly_data(TOKEN, TODAY)
+
+        assert len(fs.requests) == 4
+        assert all(request.headers["authorization"] == f"Bearer {TOKEN}" for request in fs.requests)
+
+    @pytest.mark.asyncio
+    async def test_hasil_tanpa_data_pribadi(self):
+        data = await FakeFs(anomaly_routes()).client.get_anomaly_data(TOKEN, TODAY)
+
+        dumped = data.model_dump_json()
+        assert "Zulaikha P." in dumped
+        assert [text for text in SENSITIVE if text in dumped] == []
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("route", ["/recaps/daily", "/orders?DIAJUKAN&1", "/orders?DISIAPKAN&1", "/items"])
+    @pytest.mark.parametrize(
+        "answer, kind",
+        [(httpx.Response(503), "unavailable"), (httpx.Response(401, json={"code": "X"}), "auth"),
+         (httpx.Response(422, json={"code": "X"}), "invalid"), (httpx.Response(200, content=b"<html>"), "unavailable"),
+         (httpx.Response(200, json={"oops": 1}), "unavailable"), (httpx.ReadTimeout("lambat"), "unavailable")],
+    )
+    async def test_satu_sumber_gagal_seluruhnya_galat(self, route, answer, kind):
+        """A missing source would hide anomalies, so no partial result is returned."""
+        fs = FakeFs(anomaly_routes(**{route: answer}))
+
+        with pytest.raises(FsError) as caught:
+            await fs.client.get_anomaly_data(TOKEN, TODAY)
+
+        assert caught.value.kind == kind
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("route", ["/orders?DIAJUKAN&1", "/orders?DISIAPKAN&1", "/items"])
+    async def test_lebih_dari_lima_halaman_incomplete(self, route):
+        body = items_page([], total_pages=7) if route == "/items" else orders_page([], total_pages=7)
+        fs = FakeFs(anomaly_routes(**{route: body}))
+
+        with pytest.raises(FsError) as caught:
+            await fs.client.get_anomaly_data(TOKEN, TODAY)
+
+        assert caught.value.kind == FsErrorKind.INCOMPLETE
+
+    @pytest.mark.asyncio
+    async def test_route_hilang_jadi_galat(self):
+        routes = anomaly_routes()
+        del routes["/items"]
+
+        with pytest.raises(FsError) as caught:
+            await FakeFs(routes).client.get_anomaly_data(TOKEN, TODAY)
+
+        assert (caught.value.kind, caught.value.status_code) == (FsErrorKind.UNAVAILABLE, 404)

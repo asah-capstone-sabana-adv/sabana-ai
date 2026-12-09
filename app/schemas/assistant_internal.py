@@ -24,6 +24,15 @@ class OrderStatus(StrEnum):
     BATAL = "BATAL"
 
 
+class RecapFocus(StrEnum):
+    """Part of the daily recap a question asks about; see `answer.answer_recap` for the groups."""
+
+    TERLAMBAT = "terlambat"
+    AMBIL = "ambil"
+    KEMBALI = "kembali"
+    DISIAPKAN = "disiapkan"
+
+
 class CollateralType(StrEnum):
     KTP = "KTP"
     SIM = "SIM"
@@ -62,6 +71,7 @@ class AssistantArgs(BaseModel):
     date_unclear: bool = Field(
         default=False, description="A date range was mentioned but could not be read (e.g. 'dari Oktober sampai sekarang')."
     )
+    recap_focus: RecapFocus | None = Field(default=None, description="rekap_harian; None shows every group.")
     order_code: str | None = Field(default=None, description="cari_pesanan, as typed.")
     order_status: OrderStatus | None = None
     customer_name: str | None = Field(default=None, description="Search text only; never shown in an answer.")
@@ -81,6 +91,23 @@ class StockResult(BaseModel):
     rusak: int
     diperbaiki: int
     total: int
+
+
+class StockOnDate(BaseModel):
+    """Availability of one item over `date_from` to `date_to` (one day when they are equal).
+
+    `available` is the lowest number of units free on any day of the range, so it is what can be
+    rented for the whole range. `booked` is the highest number of units kept away on one day, and
+    `stock_now` the units that are not dirty, being washed, broken, or in repair today.
+    """
+
+    item_id: str
+    name: str
+    date_from: date
+    date_to: date
+    available: int
+    booked: int
+    stock_now: int
 
 
 class OrderLine(BaseModel):
@@ -124,6 +151,48 @@ class RecapResult(BaseModel):
     diambil: list[OrderResult] = Field(default_factory=list)
     dikembalikan: list[OrderResult] = Field(default_factory=list)
     terlambat: list[OrderResult] = Field(default_factory=list)
+
+
+# Anomalies: fs_client -> anomalies -> answer
+class ItemStock(BaseModel):
+    """Stock counts of one catalog item as listed by FS, before any rental arithmetic."""
+
+    item_id: str
+    name: str
+    total: int
+    kotor: int
+    dicuci: int
+    rusak: int
+    diperbaiki: int
+
+
+class AnomalyData(BaseModel):
+    """Everything the anomaly rules read; each list comes from one FS source."""
+
+    late_orders: list[OrderResult] = Field(
+        default_factory=list, description="Late group of the daily recap (DIAMBIL, return_date before today)."
+    )
+    pending_orders: list[OrderResult] = Field(
+        default_factory=list,
+        description="DIAJUKAN and DISIAPKAN orders picked up from the start of the pending window on.",
+    )
+    items: list[ItemStock] = Field(default_factory=list, description="Every active catalog item.")
+
+
+class AnomalyKind(StrEnum):
+    """Declaration order is the order in which kinds are counted in the answer."""
+
+    LATE_RETURN = "late_return"
+    NOT_PICKED_UP = "not_picked_up"
+    NOT_PREPARED = "not_prepared"
+    INCONSISTENT_STOCK = "inconsistent_stock"
+
+
+class Anomaly(BaseModel):
+    kind: AnomalyKind
+    label: str = Field(description="Order code or item name.")
+    detail: str = Field(description="Why it was flagged, e.g. 'terlambat 2 hari'.")
+    severity: int = Field(ge=1, le=3, description="3 high, 2 medium, 1 low; sorts the list.")
 
 
 # LLM gate: llm -> answer_llm

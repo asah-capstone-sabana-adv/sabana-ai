@@ -18,6 +18,7 @@ from zoneinfo import ZoneInfo
 from app.intent.features import WRITE
 from app.intent.router import IntentRouter, RouteResult
 from app.logger import logger
+from app.observability import get_tracer
 from app.schemas.assistant import (
     AnsweredBy,
     AskMeta,
@@ -40,6 +41,8 @@ from app.services.answer_llm import compose_llm_answer
 from app.services.arguments import ItemMatcher, extract_args
 from app.services.fs_client import FsClient, FsError
 from app.services.policy import (
+    MAX_RANGE_DAYS,
+    MAX_STOCK_DAYS_AHEAD,
     PolicyOutcome,
     PolicyReason,
     PolicyResult,
@@ -61,6 +64,10 @@ CLARIFY_REASON = {
 OWN_CLARIFY_TEXT = {
     PolicyReason.NO_ORDER_KEY: "Sebutkan kode pesanan, nama pelanggan, atau status pesanannya.",
     PolicyReason.DATE_RANGE_MULTI_DAY: "Rekap bisa per hari. Mau hari ini atau besok?",
+    PolicyReason.STOCK_DATE_UNAVAILABLE: (
+        f"Stok bisa dicek untuk hari ini sampai {MAX_STOCK_DAYS_AHEAD} hari ke depan, "
+        f"paling lama {MAX_RANGE_DAYS} hari per pertanyaan. Tanggal berapa?"
+    ),
 }
 # Button per intent for a clarify decision of the router: (label, query template).
 CLARIFY_OPTION = {
@@ -107,7 +114,15 @@ async def _answer(body: AskRequest, token: str, request_id: str, deps: Assistant
     as_of = deps.now()
     today = body.today or as_of.astimezone(WIB).date()
 
-    route = deps.router.route(body.question)
+    with get_tracer().span("router", input={"question_chars": len(body.question)}) as span:
+        route = deps.router.route(body.question)
+        span.update(output={
+            "decision": route.decision,
+            "intent": route.intent,
+            "confidence": route.confidence,
+            "decided_by_rule": route.confidence is None,
+            "top_intents": route.top_intents,
+        })
     if route.decision == "ditolak":
         text = answer.answer_rejected(write_command=bool(WRITE.search(body.question)))
         return _response(AssistantStatus.REJECTED, text, request_id, confidence=route.confidence)
@@ -136,7 +151,7 @@ async def _answer(body: AskRequest, token: str, request_id: str, deps: Assistant
     text, answered_by = reply.text, AnsweredBy.TEMPLATE
     if reply.facts is not None and deps.llm_enabled and deps.gate is not None:
         remaining = deps.deadline_s - (time.monotonic() - started)
-        phrased = await _phrase_with_llm(body.question, function, reply.facts, deps.gate, remaining, request_id)
+        phrased = await _phrase_with_llm(body.question, function, reply.facts, deps.gate, remaining, request_id, today)
         if phrased is not None:
             text, answered_by = phrased, AnsweredBy.LLM
     return _response(
@@ -151,16 +166,18 @@ async def _phrase_with_llm(
     gate: LlmGate,
     remaining_s: float,
     request_id: str,
+    today: date,
 ) -> str | None:
     """The LLM sentence, or None when it is skipped, fails, or runs too long; the template
-    answer then stands. The log names only the error type, because its message may hold data.
+    answer then stands. `today` is the WIB date of the request, so the facts can say "hari ini".
+    The log names only the error type, because its message may hold data.
     """
     budget = remaining_s - LLM_MARGIN_S
     if budget <= 0:
         return None
     try:
         async with asyncio.timeout(budget):
-            phrased = await compose_llm_answer(question, function, facts, gate, budget)
+            phrased = await compose_llm_answer(question, function, facts, gate, budget, today=today)
     except Exception as error:  # noqa: BLE001 - a ready template answer must survive any LLM fault
         logger.warning(f"LLM answer failed: {type(error).__name__}, request_id={request_id}")
         return None
@@ -206,7 +223,8 @@ def with_unchecked(text: str, unchecked: list[str]) -> str:
 
 def summarize_args(args: AssistantArgs) -> dict[str, Any]:
     """The filled arguments for `meta.args`: item_ids (all ids of all mentions, flat), date_from,
-    date_to (ISO text), order_code, order_status (its value), and customer_name. Empty ones are left out.
+    date_to (ISO text), order_code, order_status (its value), recap_focus (its value), and customer_name.
+    Empty ones are left out.
     """
     item_ids = [item_id for mention in args.items for item_id in mention.item_ids]
     args_dict: dict[str, Any] = {}
@@ -220,6 +238,8 @@ def summarize_args(args: AssistantArgs) -> dict[str, Any]:
         args_dict["order_code"] = args.order_code
     if args.order_status:
         args_dict["order_status"] = args.order_status.value
+    if args.recap_focus:
+        args_dict["recap_focus"] = args.recap_focus.value
     if args.customer_name:
         args_dict["customer_name"] = args.customer_name
     return args_dict
@@ -248,8 +268,13 @@ async def reply_stock(
 ) -> Reply:
     """Stock of every item id in `checked.args.items`, phrased by the template, with `with_unchecked`."""
     item_ids = [item_id for mention in checked.args.items for item_id in mention.item_ids]
-    stock = await deps.fs.get_stock(item_ids, token=token)
-    text, card = answer.answer_stock(checked.args.items, stock, as_of=as_of)
+    args = checked.args
+    if args.date_from is not None and (args.date_from, args.date_to) != (today, today):
+        on_date = await deps.fs.get_stock_on(item_ids, args.date_from, args.date_to, token=token, today=today)
+        text, card = answer.answer_stock_on_date(args.items, on_date, as_of=as_of)
+    else:
+        stock = await deps.fs.get_stock(item_ids, token=token)
+        text, card = answer.answer_stock(args.items, stock, as_of=as_of)
     text = with_unchecked(text, checked.unchecked_items)
     return Reply(text=text, card=card)
 
@@ -268,7 +293,7 @@ async def reply_recap(
 ) -> Reply:
     """The recap of `checked.args.date_from`; the result goes into `Reply.facts` for the LLM."""
     recap = await deps.fs.get_recap(checked.args.date_from, token=token, today=today)
-    text, card = answer.answer_recap(recap, as_of=as_of)
+    text, card = answer.answer_recap(recap, as_of=as_of, focus=checked.args.recap_focus)
     return Reply(text=text, card=card, facts=recap)
 
 async def reply_orders(

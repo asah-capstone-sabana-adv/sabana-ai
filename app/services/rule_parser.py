@@ -57,6 +57,16 @@ _NAME_LINE = re.compile(
 )
 _DATE_LINE = re.compile(r"^\s*(?:tanggal|tgl)\b", re.IGNORECASE)
 
+# ---------- pola nomor telepon di baris nama ----------
+# nomor Indonesia: awalan 08, 628, atau +62 8, boleh disisipi spasi, "-", atau "."
+# (jumlah digit dicek di _strip_phone). Kata penanda sebelum nomor ikut dibuang.
+_PHONE = re.compile(
+    r"(?:\b(?:wa|whatsapp|hp|no|nomor|telp|tlp|telepon|phone)\b[.:\s]*)*"
+    r"(?<!\d)(?:\+?62|0)[\s.\-]?8(?:[\s.\-]?\d)*(?!\d)",
+    re.IGNORECASE,
+)
+_EMPTY_BRACKETS = re.compile(r"\(\s*\)|\[\s*\]")
+
 # ---------- pola jumlah dan ukuran ----------
 # ukuran dalam tanda kurung, mis. (3x3). Ukuran tanpa kurung (flyseet 3x4) dianggap
 # bagian nama dan tetap di raw_name (labeling_guide 4.4).
@@ -112,6 +122,26 @@ class ParsedOrder:
 def _clean(text: str) -> str:
     """Rapikan spasi, buang tanda pemisah di ujung."""
     return re.sub(r"\s+", " ", text).strip(" \t-–,;:.")
+
+
+def _strip_phone(text: str) -> str:
+    """Buang nomor telepon Indonesia (08.., 628.., +62 8..) dari teks nama.
+
+    Nomor dengan total 9-14 digit dibuang bersama kata penanda di depannya
+    (WA, HP, No, telp) dan kurung atau pemisah di sekitarnya. Teks tanpa nomor
+    dikembalikan apa adanya. Nomor tidak dipakai parser, jadi tidak dikembalikan.
+    """
+
+    def _drop(match: re.Match[str]) -> str:
+        digits = re.sub(r"\D", "", match.group(0))
+        # kata penanda ("No", "HP") tidak punya digit, jadi aman dihitung di sini
+        return "" if 9 <= len(digits) <= 14 else match.group(0)
+
+    stripped = _PHONE.sub(_drop, text)
+    if stripped == text:
+        return text
+    stripped = _EMPTY_BRACKETS.sub("", stripped)
+    return re.sub(r"\s+", " ", stripped).strip(" \t-–,;:./|")
 
 
 def parse_item_line(line: str) -> ParsedItem | None:
@@ -222,10 +252,16 @@ def parse_order(text: str, today: date) -> ParsedOrder:
 
         name_match = _NAME_LINE.match(line)
         if name_match and customer_name is None:
-            customer_name = _clean(name_match.group(1)) or None
+            customer_name = _clean(_strip_phone(name_match.group(1))) or None
             continue
 
         if _DATE_LINE.match(line) and pickup_date is None:
             pickup_date = parse_date(line, today)
 
     return ParsedOrder(customer_name=customer_name, pickup_date=pickup_date, items=items)
+
+
+def is_store_format(text: str) -> bool:
+    """True bila chat punya baris nama dan baris tanggal, ciri formulir booking toko."""
+    lines = text.splitlines()
+    return any(_NAME_LINE.match(line) for line in lines) and any(_DATE_LINE.match(line) for line in lines)
