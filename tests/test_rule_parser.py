@@ -206,3 +206,25 @@ def test_teks_tanpa_format_tidak_error():
     assert order.customer_name is None
     assert order.pickup_date is None
     assert order.items == []
+
+
+# ---------- nomor telepon di baris nama ----------
+@pytest.mark.parametrize(
+    ("name_line", "expected"),
+    [
+        ("Nama: Dimas Setiawan (085712345678).", "Dimas Setiawan"),
+        ("Nama: Rani 0812-3456-7890", "Rani"),
+        ("Nama: Budi / +62 812 3456 7890", "Budi"),
+        ("Nama: Sari, WA 081234567890", "Sari"),
+        ("Nama: Tono (HP: 0812.3456.7890)", "Tono"),
+        ("Nama: Wati 6281234567890", "Wati"),
+        ("Nama: 081234567890", None),
+        ("Nama: Fikri", "Fikri"),
+        ("Nama: Dita Ayu (Bandung)", "Dita Ayu (Bandung)"),
+        ("Nama: Nova 2026", "Nova 2026"),
+    ],
+)
+def test_nomor_telepon_dibuang_dari_nama(name_line, expected):
+    order = parse_order(f"{name_line}\n1. tenda", TODAY)
+
+    assert order.customer_name == expected
