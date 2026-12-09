@@ -30,6 +30,7 @@ from app.schemas.assistant_internal import (
     OrderResult,
     OrderSearchResult,
     OrderStatus,
+    RecapFocus,
     RecapResult,
     StockOnDate,
     StockResult,
@@ -288,29 +289,63 @@ def _merge_orders(*groups: Iterable[OrderResult]) -> list[OrderResult]:
     return merged
 
 
-def answer_recap(recap: RecapResult, as_of: datetime) -> tuple[str, DataCard]:
-    """Answer and card for `rekap_harian`."""
-    label = _date_label(recap.recap_date, as_of)
-    orders = _merge_orders(recap.terlambat, recap.disiapkan, recap.diambil, recap.dikembalikan)
-    totals = (
-        recap.total_disiapkan,
-        recap.total_diambil,
-        recap.total_dikembalikan,
-        recap.total_terlambat,
-    )
-    if not any(totals) and not orders:
-        return f"Tidak ada pesanan untuk {label}.", _card(AssistantFunction.REKAP_HARIAN, as_of, [])
+def _focused_recap(recap: RecapResult, focus: RecapFocus, label: str) -> tuple[str, list[OrderResult]]:
+    """Sentence and orders of the group that `focus` names; the groups follow the FS daily recap."""
+    if focus == RecapFocus.TERLAMBAT:
+        count, orders = recap.total_terlambat, recap.terlambat
+        found, empty = f"Terlambat dikembalikan per {label}: {count} pesanan.", f"Tidak ada pesanan terlambat per {label}."
+    elif focus == RecapFocus.AMBIL:
+        count = recap.total_disiapkan + recap.total_diambil
+        orders = _merge_orders(recap.disiapkan, recap.diambil)
+        found = (
+            f"Pengambilan {label}: {count} pesanan, {recap.total_disiapkan} belum diambil "
+            f"dan {recap.total_diambil} sudah diambil."
+        )
+        empty = f"Tidak ada pengambilan untuk {label}."
+    elif focus == RecapFocus.KEMBALI:
+        count, orders = recap.total_dikembalikan, recap.dikembalikan
+        found, empty = f"Dijadwalkan kembali {label}: {count} pesanan.", f"Tidak ada pesanan yang dijadwalkan kembali {label}."
+    else:
+        count, orders = recap.total_disiapkan, recap.disiapkan
+        found, empty = f"Perlu disiapkan {label}: {count} pesanan.", f"Tidak ada pesanan yang perlu disiapkan {label}."
+    if not count and not orders:
+        return empty, []
+    return found, _merge_orders(orders)
 
-    summary = (
-        f"Rekap {label}: {recap.total_disiapkan} pesanan perlu disiapkan, "
-        f"{recap.total_diambil} diambil, {recap.total_dikembalikan} dijadwalkan kembali."
-    )
-    late = (
-        f"{recap.total_terlambat} pesanan terlambat dikembalikan."
-        if recap.total_terlambat > 0
-        else "Tidak ada pesanan yang terlambat."
-    )
-    sentences = [summary, late]
+
+def answer_recap(
+    recap: RecapResult, as_of: datetime, focus: RecapFocus | None = None
+) -> tuple[str, DataCard]:
+    """Answer and card for `rekap_harian`.
+
+    Without `focus` every group is counted and listed (late orders first). With `focus` only its
+    group is: TERLAMBAT `terlambat`, AMBIL `disiapkan` and `diambil` (pickup on the recap date),
+    KEMBALI `dikembalikan`, DISIAPKAN `disiapkan`.
+    """
+    label = _date_label(recap.recap_date, as_of)
+    if focus is not None:
+        sentence, orders = _focused_recap(recap, focus, label)
+        sentences = [sentence]
+    else:
+        orders = _merge_orders(recap.terlambat, recap.disiapkan, recap.diambil, recap.dikembalikan)
+        totals = (
+            recap.total_disiapkan,
+            recap.total_diambil,
+            recap.total_dikembalikan,
+            recap.total_terlambat,
+        )
+        if not any(totals) and not orders:
+            return f"Tidak ada pesanan untuk {label}.", _card(AssistantFunction.REKAP_HARIAN, as_of, [])
+        summary = (
+            f"Rekap {label}: {recap.total_disiapkan} pesanan perlu disiapkan, "
+            f"{recap.total_diambil} sudah diambil, {recap.total_dikembalikan} dijadwalkan kembali."
+        )
+        late = (
+            f"{recap.total_terlambat} pesanan terlambat dikembalikan."
+            if recap.total_terlambat > 0
+            else "Tidak ada pesanan yang terlambat."
+        )
+        sentences = [summary, late]
     rows = [DataRow(label=_order_label(o), value=_order_value(o)) for o in orders]
     card = _card(AssistantFunction.REKAP_HARIAN, as_of, rows)
     if card.truncated:

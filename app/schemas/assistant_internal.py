@@ -24,6 +24,15 @@ class OrderStatus(StrEnum):
     BATAL = "BATAL"
 
 
+class RecapFocus(StrEnum):
+    """Part of the daily recap a question asks about; see `answer.answer_recap` for the groups."""
+
+    TERLAMBAT = "terlambat"
+    AMBIL = "ambil"
+    KEMBALI = "kembali"
+    DISIAPKAN = "disiapkan"
+
+
 class CollateralType(StrEnum):
     KTP = "KTP"
     SIM = "SIM"
@@ -62,6 +71,7 @@ class AssistantArgs(BaseModel):
     date_unclear: bool = Field(
         default=False, description="A date range was mentioned but could not be read (e.g. 'dari Oktober sampai sekarang')."
     )
+    recap_focus: RecapFocus | None = Field(default=None, description="rekap_harian; None shows every group.")
     order_code: str | None = Field(default=None, description="cari_pesanan, as typed.")
     order_status: OrderStatus | None = None
     customer_name: str | None = Field(default=None, description="Search text only; never shown in an answer.")

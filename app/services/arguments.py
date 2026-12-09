@@ -19,7 +19,12 @@ from typing import Literal, NamedTuple, Protocol
 from rapidfuzz import fuzz, process
 
 from app.schemas.assistant import AssistantFunction
-from app.schemas.assistant_internal import AssistantArgs, ItemMatch, OrderStatus
+from app.schemas.assistant_internal import (
+    AssistantArgs,
+    ItemMatch,
+    OrderStatus,
+    RecapFocus,
+)
 from app.schemas.extract import CatalogItem
 from app.services.rule_parser import _MONTHS as MONTHS
 from app.services.rule_parser import parse_date
@@ -38,12 +43,13 @@ CONNECTORS = ("sama", "dan", "dengan", "serta", "plus", ",", "&", "+", "/")
 STOP_WORDS = frozenset(
     {
         "dicuci", "diperbaiki", "harganya", "jadi", "kalau", "kategori", "kategorinya", "kotor",
-        "masuk", "msh", "nganggur", "rekap", "rusak", "sekalian", "tarifnya", "terus",
+        "masuk", "msh", "nganggur", "rekap", "rusak", "sekalian", "servis", "tarifnya", "terus",
         "ada", "apa", "aja", "berapa", "brp", "besok", "cek", "cari", "dong", "ga", "gak", "harga",
         "hrg", "hari", "ini", "info", "juga", "kak", "lagi", "lihat", "liat", "masih", "min",
         "mohon", "pesan", "ready", "sehari", "sekarang", "sewa", "sewanya", "sih", "sisa", "skrg",
         "stock", "stok", "stoknya", "tarif", "tersedia", "tolong", "udah", "unit", "untuk", "buat",
-        "ya", "yang", "yg", "nggak", "ngga", "enggak", "engga", "gk" ,"lusa"
+        "ya", "yang", "yg", "nggak", "ngga", "enggak", "engga", "gk" ,"lusa",
+        "mau", "di", "dari", "bisa",
     }
 )
 # Words that end a customer name or can never be one, besides catalog words and order codes.
@@ -58,6 +64,66 @@ NAME_STOP_WORDS = STOP_WORDS | frozenset(
     }
 )
 
+# Dates (rekap_harian)
+UNCLEAR_RANGE = re.compile(
+    r"\bsejak\b|\bterakhir\b|\bkemarin[- ]kemarin\b"
+    r"|\bdari\b.*\b(?:sampai|sampe|s/d)\b.*\b(?:sekarang|skrg|hari ini)\b"
+)
+MONTH_NAME = "(?:" + "|".join(MONTHS) + r")\b"
+# "7-9 des", "tgl 3 sampai 5", "28 nov sampai 2 des". Digits that belong to a longer number,
+# a numeric date, or an order code do not count.
+DAY_RANGE = re.compile(
+    rf"(?<![\d\-/])(\d{{1,2}})(?:\s+({MONTH_NAME}))?"
+    r"\s*(?:-|sampai|sampe|s/d)\s*(?:(?:tgl|tanggal)\s*)?"
+    rf"(\d{{1,2}})(?![\d\-/])(?:\s+({MONTH_NAME}))?"
+)
+
+# Connector words must stand alone ("sandal" holds "dan"); connector symbols split anywhere.
+SEGMENT_BREAK = re.compile(
+    r"\b(?:" + "|".join(c for c in CONNECTORS if c.isalpha()) + r")\b"
+    + "|[" + re.escape("".join(c for c in CONNECTORS if not c.isalpha())) + "]"
+)
+# "hari ini", a rental duration ("3 harinya", "paket 3 hari"), question and exclamation marks, and periods that are
+# not a decimal point.
+# A date in the question is not part of an item name: "tgl 12", "tanggal 12 sampai 14 des", "12 des 2026",
+# "12-14 des", "5/12".
+DATE_PHRASE = (
+    r"\b(?:tgl|tanggal)\s*\d{1,2}(?:\s*(?:-|sampai|sampe|s/d)\s*(?:(?:tgl|tanggal)\s*)?\d{1,2})?"
+    rf"(?:\s+{MONTH_NAME}(?:\s+\d{{4}})?)?"
+    rf"|\b\d{{1,2}}(?:\s*(?:-|sampai|sampe|s/d)\s*\d{{1,2}})?\s+{MONTH_NAME}(?:\s+\d{{4}})?"
+    r"|(?<![\d/])\d{1,2}/\d{1,2}(?![\d/])"
+)
+SEGMENT_NOISE = re.compile(
+    rf"{DATE_PHRASE}|\bhari ini\b|(?:\bpaket\s+)?\b\d+\s*hari(?:nya)?\b|[?!]|(?<!\d)\.|\.(?!\d)"
+)
+LITER = re.compile(r"(\d)\s*liter\b")  # the catalog writes capacities as "60L"
+CAPACITY_WORDS = frozenset({"kap", "kapasitas", "kapasitasnya"})
+DIGIT_WORDS = {
+    "satu": 1, "dua": 2, "tiga": 3, "empat": 4, "lima": 5, "enam": 6, "tujuh": 7, "delapan": 8, "sembilan": 9,
+}
+_ANY_DIGIT = "|".join(DIGIT_WORDS)
+_ABOVE_ONE = "|".join(word for word in DIGIT_WORDS if word != "satu")
+# "enam puluh lima", "tiga puluh", "dua belas", "sepuluh", "sebelas", "seratus" or a single digit word.
+NUMBER_WORDS = re.compile(
+    rf"\b(?:(?P<tens>{_ABOVE_ONE})\s+puluh(?:\s+(?P<ones>{_ANY_DIGIT}))?"
+    rf"|(?P<teen>{_ABOVE_ONE})\s+belas"
+    rf"|(?P<fixed>sepuluh|sebelas|seratus)"
+    rf"|(?P<digit>{_ANY_DIGIT}))\b"
+)
+FIXED_NUMBERS = {"sepuluh": 10, "sebelas": 11, "seratus": 100}
+
+# Phrases that introduce a customer name, and words that follow a name opening the question.
+NAME_LEAD = re.compile(
+    r"\b(?:atas nama|orderan dari|pesanan|pesenan|psanan|punyanya|punya|dari|si)\b", re.IGNORECASE
+)
+NAME_FOLLOWERS = frozenset(
+    {
+        "ambilnya", "jaminannya", "ngambil", "ninggalin", "nyewa", "pernah", "pesan", "pesanannya",
+        "pesen", "sudah", "udah", "yg",
+    }
+)
+MAX_NAME_WORDS = 3
+WORD = re.compile(r"[\w\-]+")
 
 class ItemMatcher(Protocol):
     def rank(self, raw_name: str, catalog: list[dict]) -> list[tuple[str, float]]: ...
@@ -94,7 +160,12 @@ def extract_args(
         )
     if function == AssistantFunction.REKAP_HARIAN:
         dates = extract_dates(question, today)
-        return AssistantArgs(date_from=dates.date_from, date_to=dates.date_to, date_unclear=dates.unclear)
+        return AssistantArgs(
+            date_from=dates.date_from,
+            date_to=dates.date_to,
+            date_unclear=dates.unclear,
+            recap_focus=extract_recap_focus(question),
+        )
     if function == AssistantFunction.CARI_PESANAN:
         return AssistantArgs(
             order_code=extract_order_code(question),
@@ -134,20 +205,6 @@ def extract_order_status(question: str) -> OrderStatus | None:
         if found:
             hits.append((status, found.start()))
     return min(hits, key=lambda x: x[1])[0] if hits else None
-
-
-# Phrases that introduce a customer name, and words that follow a name opening the question.
-NAME_LEAD = re.compile(
-    r"\b(?:atas nama|orderan dari|pesanan|pesenan|psanan|punyanya|punya|dari|si)\b", re.IGNORECASE
-)
-NAME_FOLLOWERS = frozenset(
-    {
-        "ambilnya", "jaminannya", "ngambil", "ninggalin", "nyewa", "pernah", "pesan", "pesanannya",
-        "pesen", "sudah", "udah", "yg",
-    }
-)
-MAX_NAME_WORDS = 3
-WORD = re.compile(r"[\w\-]+")
 
 
 def extract_customer_name(question: str, catalog: list[dict]) -> str | None:
@@ -190,20 +247,37 @@ def extract_customer_name(question: str, catalog: list[dict]) -> str | None:
     return None
 
 
-# Dates (rekap_harian)
-UNCLEAR_RANGE = re.compile(
-    r"\bsejak\b|\bterakhir\b|\bkemarin[- ]kemarin\b"
-    r"|\bdari\b.*\b(?:sampai|sampe|s/d)\b.*\b(?:sekarang|skrg|hari ini)\b"
-)
-MONTH_NAME = "(?:" + "|".join(MONTHS) + r")\b"
-# "7-9 des", "tgl 3 sampai 5", "28 nov sampai 2 des". Digits that belong to a longer number,
-# a numeric date, or an order code do not count.
-DAY_RANGE = re.compile(
-    rf"(?<![\d\-/])(\d{{1,2}})(?:\s+({MONTH_NAME}))?"
-    r"\s*(?:-|sampai|sampe|s/d)\s*(?:(?:tgl|tanggal)\s*)?"
-    rf"(\d{{1,2}})(?![\d\-/])(?:\s+({MONTH_NAME}))?"
-)
+# Recap focus (rekap_harian)
+def extract_recap_focus(question: str) -> RecapFocus | None:
+    """Part of the recap the question asks about, read from whole words (any case):
 
+    - TERLAMBAT: "telat", "terlambat", "molor", "lewat" (jadwal), "belum balik" / "belum balikin" /
+      "belum kembali". Checked first, so "yg telat balikin" is TERLAMBAT, not KEMBALI.
+    - KEMBALI: "kembali", "balik", "balikin", "ngembaliin", "pengembalian", "dikembalikan".
+    - AMBIL: "ambil", "ngambil", "diambil", "pengambilan".
+    - DISIAPKAN: "disiapkan", "disiapin", "siapin", "persiapan", "perlu disiapkan".
+
+    Returns None when no focus word appears, or when two different focuses other than TERLAMBAT
+    appear ("jadwal ambil dan kembali besok"): the whole recap is shown. "siapa" is not a
+    DISIAPKAN word.
+    """
+    # lower the question then re.search
+    query = question.lower()
+    found = []
+
+    # check for TERLAMBAT first
+    if re.search(r"\b(telat|terlambat|molor|lewat|belum balik(?:in)?|belum kembali)\b", query):
+        return RecapFocus.TERLAMBAT
+    # check for KEMBALI
+    if re.search(r"\b(kembali|balik(?:in)?|ngembaliin|pengembalian|dikembalikan)\b", query):
+        found.append(RecapFocus.KEMBALI)
+    # check for AMBIL
+    if re.search(r"\b(ambil|ngambil|diambil|pengambilan)\b", query):
+        found.append(RecapFocus.AMBIL)
+    # check for DISIAPKAN
+    if re.search(r"\b(disiapkan|disiapin|siapin|persiapan|perlu disiapkan)\b", query):
+        found.append(RecapFocus.DISIAPKAN)
+    return found[0] if len(found) == 1 else None
 
 def extract_dates(question: str, today: date) -> DateSlot:
     """Date or date range of the question; empty when none is mentioned (the policy uses today)."""
@@ -362,31 +436,27 @@ def _correct_word(word: str, vocabulary: set[str]) -> str:
     return closest[0] if closest else word
 
 
-# Connector words must stand alone ("sandal" holds "dan"); connector symbols split anywhere.
-SEGMENT_BREAK = re.compile(
-    r"\b(?:" + "|".join(c for c in CONNECTORS if c.isalpha()) + r")\b"
-    + "|[" + re.escape("".join(c for c in CONNECTORS if not c.isalpha())) + "]"
-)
-# "hari ini", a rental duration ("3 harinya", "paket 3 hari"), question and exclamation marks, and periods that are
-# not a decimal point.
-# A date in the question is not part of an item name: "tgl 12", "tanggal 12 sampai 14 des", "12 des 2026",
-# "12-14 des", "5/12".
-DATE_PHRASE = (
-    r"\b(?:tgl|tanggal)\s*\d{1,2}(?:\s*(?:-|sampai|sampe|s/d)\s*(?:(?:tgl|tanggal)\s*)?\d{1,2})?"
-    rf"(?:\s+{MONTH_NAME}(?:\s+\d{{4}})?)?"
-    rf"|\b\d{{1,2}}(?:\s*(?:-|sampai|sampe|s/d)\s*\d{{1,2}})?\s+{MONTH_NAME}(?:\s+\d{{4}})?"
-    r"|(?<![\d/])\d{1,2}/\d{1,2}(?![\d/])"
-)
-SEGMENT_NOISE = re.compile(
-    rf"{DATE_PHRASE}|\bhari ini\b|(?:\bpaket\s+)?\b\d+\s*hari(?:nya)?\b|[?!]|(?<!\d)\.|\.(?!\d)"
-)
-LITER = re.compile(r"(\d)\s*liter\b")  # the catalog writes capacities as "60L"
-CAPACITY_WORDS = frozenset({"kap", "kapasitas", "kapasitasnya"})
+def _numbers_to_digits(text: str) -> str:
+    """Replaces Indonesian number words in lower-cased `text` by digits ("enam puluh lima" -> "65")."""
+
+    def value(match: re.Match[str]) -> str:
+        if match["tens"]:
+            return str(DIGIT_WORDS[match["tens"]] * 10 + DIGIT_WORDS.get(match["ones"], 0))
+        if match["teen"]:
+            return str(10 + DIGIT_WORDS[match["teen"]])
+        if match["fixed"]:
+            return str(FIXED_NUMBERS[match["fixed"]])
+        return str(DIGIT_WORDS[match["digit"]])
+
+    return NUMBER_WORDS.sub(value, text)
 
 
 def _split_segments(question: str) -> list[str]:
-    """Lower-cased segments between connectors with question words removed; empty segments dropped."""
-    low = LITER.sub(r"\1l", SEGMENT_NOISE.sub(" ", question.lower()))
+    """Lower-cased segments between connectors with question words removed; empty segments dropped.
+
+    Number words become digits first, so "carrier enam puluh liter" reads as "carrier 60l".
+    """
+    low = LITER.sub(r"\1l", SEGMENT_NOISE.sub(" ", _numbers_to_digits(question.lower())))
     segments = []
     for part in SEGMENT_BREAK.split(low):
         words = part.split()

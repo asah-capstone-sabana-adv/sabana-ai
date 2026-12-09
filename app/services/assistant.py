@@ -212,7 +212,8 @@ def with_unchecked(text: str, unchecked: list[str]) -> str:
 
 def summarize_args(args: AssistantArgs) -> dict[str, Any]:
     """The filled arguments for `meta.args`: item_ids (all ids of all mentions, flat), date_from,
-    date_to (ISO text), order_code, order_status (its value), and customer_name. Empty ones are left out.
+    date_to (ISO text), order_code, order_status (its value), recap_focus (its value), and customer_name.
+    Empty ones are left out.
     """
     item_ids = [item_id for mention in args.items for item_id in mention.item_ids]
     args_dict: dict[str, Any] = {}
@@ -226,6 +227,8 @@ def summarize_args(args: AssistantArgs) -> dict[str, Any]:
         args_dict["order_code"] = args.order_code
     if args.order_status:
         args_dict["order_status"] = args.order_status.value
+    if args.recap_focus:
+        args_dict["recap_focus"] = args.recap_focus.value
     if args.customer_name:
         args_dict["customer_name"] = args.customer_name
     return args_dict
@@ -279,7 +282,7 @@ async def reply_recap(
 ) -> Reply:
     """The recap of `checked.args.date_from`; the result goes into `Reply.facts` for the LLM."""
     recap = await deps.fs.get_recap(checked.args.date_from, token=token, today=today)
-    text, card = answer.answer_recap(recap, as_of=as_of)
+    text, card = answer.answer_recap(recap, as_of=as_of, focus=checked.args.recap_focus)
     return Reply(text=text, card=card, facts=recap)
 
 async def reply_orders(

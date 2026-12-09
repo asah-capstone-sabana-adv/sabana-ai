@@ -6,7 +6,12 @@ import pytest
 
 from app.intent.router import RouteResult
 from app.schemas.assistant import AssistantFunction
-from app.schemas.assistant_internal import AssistantArgs, ItemMatch, OrderStatus
+from app.schemas.assistant_internal import (
+    AssistantArgs,
+    ItemMatch,
+    OrderStatus,
+    RecapFocus,
+)
 from app.services.assistant import (
     MAX_QUERY_CHARS,
     clarify_text,
@@ -47,6 +52,11 @@ class TestSummarizeArgs:
             "date_from": "2026-12-02", "date_to": "2026-12-03", "order_code": "ORD-202612-0007",
             "order_status": "DIAMBIL", "customer_name": "Rani",
         }
+
+    def test_fokus_rekap(self):
+        args = AssistantArgs(date_from=date(2026, 12, 3), date_to=date(2026, 12, 3), recap_focus=RecapFocus.TERLAMBAT)
+
+        assert summarize_args(args) == {"date_from": "2026-12-03", "date_to": "2026-12-03", "recap_focus": "terlambat"}
 
     def test_hasil_aman_untuk_json(self):
         import json

@@ -212,6 +212,22 @@ class TestStokBertanggal:
         assert data["options"] == []
 
 
+class TestRekapFokus:
+    def test_fokus_terlambat_hanya_kelompok_terlambat(self, serve, monkeypatch):
+        from app.schemas.assistant_internal import RecapFocus
+        from app.services import arguments
+
+        monkeypatch.setattr(arguments, "extract_recap_focus", lambda question: RecapFocus.TERLAMBAT)
+        serve(router=FixedRouter(RouteResult("dijawab", "rekap_harian", 0.9, [("rekap_harian", 0.9)])))
+        data = ask("yg telat siapa aja").json()
+
+        assert (data["status"], data["meta"]["function"]) == ("answered", "rekap_harian")
+        assert data["answer"].startswith("Terlambat dikembalikan per hari ini:")
+        assert data["meta"]["args"]["recap_focus"] == "terlambat"
+        late_ids = [order["id"] for order in load("recap_daily.json")["data"]["groups"]["terlambat"]]
+        assert sorted(row["label"].split(" · ")[1] for row in data["data"]["rows"]) == sorted(late_ids)
+
+
 class TestDitolakDanClarify:
     def test_perintah_tulis_ditolak(self, serve):
         data = ask("hapus pesanan ORD-202612-0007").json()

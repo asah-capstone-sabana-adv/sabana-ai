@@ -9,7 +9,7 @@ from datetime import date
 import pytest
 
 from app.schemas.assistant import AssistantFunction
-from app.schemas.assistant_internal import ItemMatch, OrderStatus
+from app.schemas.assistant_internal import ItemMatch, OrderStatus, RecapFocus
 from app.schemas.extract import CatalogItem
 from app.services.arguments import (
     WEAK_MIN,
@@ -17,6 +17,7 @@ from app.services.arguments import (
     _correct_spelling,
     _greedy_split,
     _match_segment,
+    _numbers_to_digits,
     _split_segments,
     extract_args,
     extract_customer_name,
@@ -24,6 +25,7 @@ from app.services.arguments import (
     extract_items,
     extract_order_code,
     extract_order_status,
+    extract_recap_focus,
 )
 
 TODAY = date(2026, 12, 2)
@@ -132,6 +134,55 @@ class TestStatus:
     )
     def test_kata_paling_awal_menang(self, question, status):
         assert extract_order_status(question) == status
+
+
+class TestFokusRekap:
+    @pytest.mark.parametrize(
+        ("question", "focus"),
+        [
+            ("siapa aja yg telat", RecapFocus.TERLAMBAT),
+            ("ada yg terlambat kembali?", RecapFocus.TERLAMBAT),
+            ("yg telat balikin ada brp orang", RecapFocus.TERLAMBAT),
+            ("yg molor balikin siapa aja", RecapFocus.TERLAMBAT),
+            ("siapa yg lewat jadwal kembali", RecapFocus.TERLAMBAT),
+            ("ada yg belum balikin padahal udah lewat", RecapFocus.TERLAMBAT),
+            ("yg belum balik siapa aja", RecapFocus.TERLAMBAT),
+            ("yg ambil kemarin tapi telat balikin", RecapFocus.TERLAMBAT),
+            ("Yg TELAT hari ini", RecapFocus.TERLAMBAT),
+            ("yg ambil besok siapa aja", RecapFocus.AMBIL),
+            ("siapa aja yg ambil hari ini", RecapFocus.AMBIL),
+            ("daftar pengambilan hari ini", RecapFocus.AMBIL),
+            ("kemarin yg ngambil siapa", RecapFocus.AMBIL),
+            ("yg udah diambil hari ini", RecapFocus.AMBIL),
+            ("jadwal kembali besok", RecapFocus.KEMBALI),
+            ("besok yg balikin alat siapa aja", RecapFocus.KEMBALI),
+            ("besok yg balik siapa", RecapFocus.KEMBALI),
+            ("pengembalian hari ini", RecapFocus.KEMBALI),
+            ("yg ngembaliin besok siapa", RecapFocus.KEMBALI),
+            ("yg perlu disiapin hari ini apa aja", RecapFocus.DISIAPKAN),
+            ("persiapan buat besok", RecapFocus.DISIAPKAN),
+            ("besok harus siapin apa aja", RecapFocus.DISIAPKAN),
+            ("pesanan yg perlu disiapkan besok", RecapFocus.DISIAPKAN),
+        ],
+    )
+    def test_fokus(self, question, focus):
+        assert extract_recap_focus(question) == focus
+
+    @pytest.mark.parametrize(
+        "question",
+        [
+            "rekap besok",
+            "rekap hari ini",
+            "rekapan kemarin",
+            "jadwal lusa",
+            "rekap tgl 5 des",
+            "siapa aja hari ini",
+            "jadwal ambil dan kembali besok",
+            "yg ambil sama yg balikin hari ini",
+        ],
+    )
+    def test_tanpa_fokus(self, question):
+        assert extract_recap_focus(question) is None
 
 
 class TestRentangTidakJelas:
@@ -299,10 +350,48 @@ class TestSegmen:
             ("stok kompor 5/12", ["kompor"]),
             ("stok tenda 2-4 orang", ["tenda 2-4 orang"]),
             ("stok kompor kotak 25x25cm", ["kompor kotak 25x25cm"]),
+            ("mau hammock di tanggal 18, ada ga?", ["hammock"]),
+            ("matras dari tgl 12 sampai 14 ada berapa?", ["matras"]),
+            ("ada yg mau sewa tenda prisma tgl 10, masih bisa?", ["tenda prisma"]),
+            ("stok tenda empat orang ada berapa", ["tenda 4 orang"]),
+            ("harga sewa carrier enam puluh liter berapa", ["carrier 60l"]),
+            ("stok carrier enam puluh lima liter", ["carrier 65l"]),
+            ("stok tenda dua belas orang", ["tenda 12 orang"]),
+            ("stok tenda dome", ["tenda dome"]),
         ],
     )
     def test_segmen(self, question, segments):
         assert _split_segments(question) == segments
+
+    @pytest.mark.parametrize("filler", ["mau", "di", "dari", "bisa"])
+    def test_kata_pengisi_bukan_nama_alat(self, filler):
+        assert _split_segments(f"{filler} hammock {filler}") == ["hammock"]
+
+
+class TestAngkaKata:
+    @pytest.mark.parametrize(
+        ("text", "expected"),
+        [
+            ("satu", "1"),
+            ("empat orang", "4 orang"),
+            ("sembilan", "9"),
+            ("sepuluh", "10"),
+            ("sebelas", "11"),
+            ("dua belas", "12"),
+            ("sembilan belas", "19"),
+            ("dua puluh", "20"),
+            ("enam puluh liter", "60 liter"),
+            ("enam puluh lima liter", "65 liter"),
+            ("sembilan puluh sembilan", "99"),
+            ("seratus", "100"),
+            ("tiga puluh dan lima", "30 dan 5"),
+            ("tenda dome", "tenda dome"),
+            ("carrier 60l", "carrier 60l"),
+            ("sandal gunung", "sandal gunung"),
+        ],
+    )
+    def test_angka_kata_jadi_angka(self, text, expected):
+        assert _numbers_to_digits(text) == expected
 
     @pytest.mark.parametrize("negation", ["nggak", "ngga", "enggak", "engga", "gk"])
     def test_kata_tanya_santai_bukan_nama_alat(self, negation):
@@ -457,6 +546,16 @@ class TestAlat:
         result = extract_items("lusa hammock masih ada nggak", CATALOG, matcher)
         assert [(m.raw_name, m.item_ids) for m in result] == [("hammock", ["HMK-01"])]
 
+    def test_angka_kata_dibaca_sebagai_kapasitas(self):
+        matcher = FakeMatcher({"tenda 4 orang": [("TND-01", 0.97)], "tenda empat orang": [("TND-02", 0.97)]})
+        result = extract_items("stok tenda empat orang ada berapa", CATALOG, matcher)
+        assert [(m.raw_name, m.item_ids) for m in result] == [("tenda 4 orang", ["TND-01"])]
+
+    def test_kata_pengisi_tidak_jadi_alat(self):
+        matcher = FakeMatcher({"hammock": [("HMK-01", 0.98)]})
+        result = extract_items("mau hammock di tanggal 18, ada ga?", CATALOG, matcher)
+        assert [(m.raw_name, m.item_ids) for m in result] == [("hammock", ["HMK-01"])]
+
     def test_tanpa_penghubung_dipotong(self):
         matcher = FakeMatcher(
             {
@@ -534,6 +633,10 @@ class TestRangkaian:
     def test_info_alat_tidak_membaca_tanggal(self):
         args = self.run("harga kompor besok", AssistantFunction.INFO_ALAT)
         assert (args.date_from, args.date_to, args.date_unclear) == (None, None, False)
+
+    def test_rekap_tanpa_fokus(self):
+        args = self.run("rekap besok", AssistantFunction.REKAP_HARIAN)
+        assert (args.date_from, args.recap_focus) == (december(3), None)
 
     def test_rekap_hanya_tanggal(self):
         args = self.run("rekap sejak oktober", AssistantFunction.REKAP_HARIAN)

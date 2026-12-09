@@ -18,6 +18,7 @@ from app.schemas.assistant_internal import (
     OrderResult,
     OrderSearchResult,
     OrderStatus,
+    RecapFocus,
     RecapResult,
     StockOnDate,
     StockResult,
@@ -250,7 +251,7 @@ class TestRekap:
         )
         answer, card = answer_recap(recap, AS_OF)
         assert answer.startswith(
-            "Rekap hari ini: 1 pesanan perlu disiapkan, 2 diambil, 0 dijadwalkan kembali."
+            "Rekap hari ini: 1 pesanan perlu disiapkan, 2 sudah diambil, 0 dijadwalkan kembali."
         )
         assert "1 pesanan terlambat dikembalikan." in answer
         assert [r.label for r in card.rows] == [
@@ -292,6 +293,80 @@ class TestRekap:
         assert "Tidak ada pesanan yang terlambat." in answer
         assert 2 <= sentence_count(answer) <= 3
 
+
+
+class TestRekapFokus:
+    LATE = order("ORD-L", days_late=2, name="Yoga P.")
+    PREP = order("ORD-P", OrderStatus.DISIAPKAN, name="Rani S.")
+    PICKED = order("ORD-D", OrderStatus.DIAMBIL, name="Dewi A.")
+    BACK = order("ORD-K", OrderStatus.DIAMBIL, name="Ayu K.", ret=TODAY)
+
+    def recap(self, **kw) -> RecapResult:
+        base = {
+            "recap_date": TODAY, "total_disiapkan": 1, "total_diambil": 1, "total_dikembalikan": 1,
+            "total_terlambat": 1, "terlambat": [self.LATE], "disiapkan": [self.PREP],
+            "diambil": [self.PICKED, self.LATE], "dikembalikan": [self.BACK],
+        }
+        base.update(kw)
+        return RecapResult(**base)
+
+    def ids(self, card) -> list[str]:
+        return [row.label.split(" · ")[1] for row in card.rows]
+
+    def test_terlambat(self):
+        text, card = answer_recap(self.recap(), AS_OF, RecapFocus.TERLAMBAT)
+        assert text == "Terlambat dikembalikan per hari ini: 1 pesanan."
+        assert self.ids(card) == ["ORD-L"]
+
+    def test_ambil_memakai_disiapkan_dan_diambil(self):
+        text, card = answer_recap(self.recap(), AS_OF, RecapFocus.AMBIL)
+        assert text == "Pengambilan hari ini: 2 pesanan, 1 belum diambil dan 1 sudah diambil."
+        assert self.ids(card) == ["ORD-P", "ORD-D", "ORD-L"]
+
+    def test_kembali(self):
+        text, card = answer_recap(self.recap(), AS_OF, RecapFocus.KEMBALI)
+        assert text == "Dijadwalkan kembali hari ini: 1 pesanan."
+        assert self.ids(card) == ["ORD-K"]
+
+    def test_disiapkan(self):
+        text, card = answer_recap(self.recap(), AS_OF, RecapFocus.DISIAPKAN)
+        assert text == "Perlu disiapkan hari ini: 1 pesanan."
+        assert self.ids(card) == ["ORD-P"]
+
+    @pytest.mark.parametrize(
+        ("focus", "expected"),
+        [
+            (RecapFocus.TERLAMBAT, "Tidak ada pesanan terlambat per hari ini."),
+            (RecapFocus.AMBIL, "Tidak ada pengambilan untuk hari ini."),
+            (RecapFocus.KEMBALI, "Tidak ada pesanan yang dijadwalkan kembali hari ini."),
+            (RecapFocus.DISIAPKAN, "Tidak ada pesanan yang perlu disiapkan hari ini."),
+        ],
+    )
+    def test_kelompok_kosong(self, focus, expected):
+        empty = RecapResult(recap_date=TODAY, total_disiapkan=0, total_diambil=0, total_dikembalikan=0, total_terlambat=0)
+        text, card = answer_recap(empty, AS_OF, focus)
+        assert text == expected
+        assert card.rows == []
+
+    def test_kelompok_lain_kosong_tidak_masuk(self):
+        text, card = answer_recap(self.recap(total_terlambat=0, terlambat=[]), AS_OF, RecapFocus.TERLAMBAT)
+        assert text == "Tidak ada pesanan terlambat per hari ini."
+        assert card.rows == []
+
+    def test_tanggal_lain(self):
+        text, _ = answer_recap(self.recap(recap_date=date(2026, 12, 6)), AS_OF, RecapFocus.KEMBALI)
+        assert text == "Dijadwalkan kembali 6 Des: 1 pesanan."
+
+    def test_lebih_dari_lima_dipotong(self):
+        many = [order(f"ORD-{i:03d}", days_late=1) for i in range(7)]
+        text, card = answer_recap(self.recap(total_terlambat=7, terlambat=many), AS_OF, RecapFocus.TERLAMBAT)
+        assert len(card.rows) == 5 and card.truncated is True
+        assert text.endswith("Menampilkan 5 dari 7 pesanan.")
+
+    def test_tanpa_fokus_tetap_semua_kelompok(self):
+        text, card = answer_recap(self.recap(), AS_OF)
+        assert text.startswith("Rekap hari ini: 1 pesanan perlu disiapkan, 1 sudah diambil, 1 dijadwalkan kembali.")
+        assert self.ids(card) == ["ORD-L", "ORD-P", "ORD-D", "ORD-K"]
 
 class TestPesanan:
     def test_kode_pesanan_dengan_jaminan(self):
