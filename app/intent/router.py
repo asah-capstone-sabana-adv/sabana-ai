@@ -17,8 +17,8 @@ import numpy as np
 import sklearn
 
 from app import config
-from app.intent.features import INTENTS, OFF_SCOPE, ORDER_CODE, WRITE
-from app.intent.policy import decide
+from app.intent.features import INTENTS
+from app.intent.policy import decide, decided_by_rule
 from app.logger import logger
 from app.schemas.assistant import AssistantFunction
 
@@ -49,8 +49,7 @@ class IntentRouter:
                     )[:2]
         kind, intent = decide(question, proba, self.t_clarify)
 
-        by_rule =bool(WRITE.search(question) or OFF_SCOPE.search(question) or ORDER_CODE.search(question))
-        confidence = None if by_rule else float(proba.max())
+        confidence = None if decided_by_rule(question) else float(proba.max())
 
         return RouteResult(
             decision=kind,

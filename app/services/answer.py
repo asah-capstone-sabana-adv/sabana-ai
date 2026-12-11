@@ -8,6 +8,9 @@ Rules (design `docs/assistant/agentic_ai_brainstorm.md`, sections 8.2-8.5):
   were asked, the first five are answered and one extra sentence names the unchecked ones.
   An ambiguous mention shows every candidate (at most 3) as rows.
 - `rekap_harian` and `cari_pesanan`: two or three sentences with the totals.
+- `daftar_anomali`: one sentence counting the anomalies per kind, one row per anomaly.
+- `briefing`: the recap totals sentence plus the anomaly sentence; the card lists the anomalies
+  first, then the recap orders that are not already anomalies.
 - Orders keep the order in which `fs_client` returns them (late first, then nearest action,
   history last); nothing is sorted again here. The only reordering is the recap, which merges
   its four lists as late, to prepare, picked up, returned, and drops repeated order ids. That
@@ -328,6 +331,14 @@ def _focused_sentences(selection: RecapSelection, label: str) -> list[str]:
     return [empty if selection.is_empty else found]
 
 
+def _recap_summary(selection: RecapSelection, label: str) -> str:
+    """The totals sentence of an unfocused recap, e.g. "Rekap hari ini: 2 pesanan perlu disiapkan, ..."."""
+    return (
+        f"Rekap {label}: {selection.disiapkan} pesanan perlu disiapkan, "
+        f"{selection.diambil} sudah diambil, {selection.dikembalikan} dijadwalkan kembali."
+    )
+
+
 def answer_recap(
     recap: RecapResult, as_of: datetime, focus: RecapFocus | None = None
 ) -> tuple[str, DataCard]:
@@ -350,11 +361,7 @@ def answer_recap(
     else:
         if selection.is_empty:
             return f"Tidak ada pesanan untuk {label}.", _card(AssistantFunction.REKAP_HARIAN, as_of, [])
-        summary = (
-            f"Rekap {label}: {selection.disiapkan} pesanan perlu disiapkan, "
-            f"{selection.diambil} sudah diambil, {selection.dikembalikan} dijadwalkan kembali."
-        )
-        sentences = [summary]
+        sentences = [_recap_summary(selection, label)]
         if selection.late_warning:
             sentences.append(_late_warning(selection.late_count))
         elif selection.is_today:
@@ -425,6 +432,20 @@ _ANOMALY_WORDS = {
 }
 
 
+def _anomaly_summary(anomalies: list[Anomaly]) -> str:
+    """"Ada 3 hal yang perlu dicek: 2 terlambat kembali, 1 belum diambil." with the counts per kind
+    in the order of `AnomalyKind`, or the no-anomaly sentence for an empty list.
+    """
+    if not anomalies:
+        return "Tidak ada yang perlu dicek hari ini."
+    counts = [
+        f"{sum(1 for a in anomalies if a.kind == kind)} {words}"
+        for kind, words in _ANOMALY_WORDS.items()
+        if any(a.kind == kind for a in anomalies)
+    ]
+    return f"Ada {len(anomalies)} hal yang perlu dicek: {', '.join(counts)}."
+
+
 def answer_anomalies(
     anomalies: list[Anomaly], as_of: datetime, function: AssistantFunction
 ) -> tuple[str, DataCard]:
@@ -435,18 +456,46 @@ def answer_anomalies(
     card with the assistant function that asked for it.
     """
     if not anomalies:
-        return "Tidak ada yang perlu dicek hari ini.", _card(function, as_of, [])
+        return _anomaly_summary(anomalies), _card(function, as_of, [])
 
-    counts = [
-        f"{sum(1 for a in anomalies if a.kind == kind)} {words}"
-        for kind, words in _ANOMALY_WORDS.items()
-        if any(a.kind == kind for a in anomalies)
-    ]
-    sentences = [f"Ada {len(anomalies)} hal yang perlu dicek: {', '.join(counts)}."]
+    sentences = [_anomaly_summary(anomalies)]
     rows = [DataRow(label=a.label, value=a.detail) for a in anomalies]
     card = _card(function, as_of, rows)
     if card.truncated:
         sentences.append(f"Menampilkan {len(card.rows)} dari {card.total_rows} hal.")
+    return " ".join(sentences), card
+
+
+# briefing
+def answer_briefing(
+    recap: RecapResult, anomalies: list[Anomaly], as_of: datetime
+) -> tuple[str, DataCard]:
+    """Answer and card for `briefing`: today's recap and the anomaly list in one answer.
+
+    The answer has the recap totals sentence (or "Tidak ada pesanan untuk hari ini." when the day
+    is empty), then the anomaly sentence of `answer_anomalies`. Late orders get no sentence of
+    their own because `late_returns` already reports them. The card lists the anomalies first,
+    in the given order, then the recap orders that are not already among them, so the late orders
+    are not repeated. It keeps at most `MAX_ROWS` rows; `total_rows` counts before truncation and
+    a last sentence says how many were shown.
+    """
+    selection = select_recap(recap, None, _local_date(as_of))
+    label = _date_label(recap.recap_date, as_of)
+    recap_sentence = (
+        f"Tidak ada pesanan untuk {label}." if selection.is_empty else _recap_summary(selection, label)
+    )
+    sentences = [recap_sentence, _anomaly_summary(anomalies)]
+
+    listed = {a.label for a in anomalies}
+    rows = [DataRow(label=a.label, value=a.detail) for a in anomalies]
+    rows += [
+        DataRow(label=_order_label(o), value=_order_value(o))
+        for o in selection.orders
+        if o.order_id not in listed
+    ]
+    card = _card(AssistantFunction.BRIEFING, as_of, rows)
+    if card.truncated:
+        sentences.append(f"Menampilkan {len(card.rows)} dari {card.total_rows} baris.")
     return " ".join(sentences), card
 
 

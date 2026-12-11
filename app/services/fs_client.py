@@ -433,6 +433,15 @@ class FsClient:
         do not pile up. Items are every active catalog item. Any failing source raises its
         FsError: a partial list would hide anomalies.
         """
+        _, data = await self.get_briefing_data(token, today)
+        return data
+
+    async def get_briefing_data(self, token: str, today: date) -> tuple[RecapResult, AnomalyData]:
+        """The recap of `today` and the `AnomalyData` built on it, from the same four FS reads.
+
+        The anomaly rules already need today's recap (its late group), so the briefing takes it
+        from here instead of reading `/recaps/daily` a second time. Errors as `get_anomaly_data`.
+        """
         window_start = (today - timedelta(days=PENDING_WINDOW_DAYS)).isoformat()
         recap, submitted, prepared, items = await asyncio.gather(
             self.get_recap(today, token, today),
@@ -446,7 +455,7 @@ class FsClient:
             ),
             self._get_all_pages("/items", _FsItemPage, {"is_active": "true"}, token),
         )
-        return AnomalyData(
+        data = AnomalyData(
             late_orders=recap.terlambat,
             pending_orders=[to_order_result(order, today) for order in [*submitted, *prepared]],
             items=[
@@ -462,6 +471,7 @@ class FsClient:
                 for item in items
             ],
         )
+        return recap, data
 
     async def _get_item(self, item_id: str, token: str) -> _FsItem | None:
         payload = await self._get(f"/items/{quote(item_id, safe='')}", "/items/{id}", token)

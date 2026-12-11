@@ -199,8 +199,15 @@ class TestBatasAlat:
 
 class TestUmum:
     def test_fungsi_di_luar_daftar_ditolak(self):
-        result = check_arguments("daftar_anomali", AssistantArgs(), TODAY, NAMES)
+        result = check_arguments("hapus_pesanan", AssistantArgs(), TODAY, NAMES)
         assert (result.outcome, result.reason) == (PolicyOutcome.REJECT, PolicyReason.UNKNOWN_FUNCTION)
+
+    @pytest.mark.parametrize("function", [AssistantFunction.DAFTAR_ANOMALI, AssistantFunction.BRIEFING])
+    def test_anomali_dan_briefing_tanpa_argumen_lolos(self, function):
+        result = check(function)
+
+        assert (result.outcome, result.reason) == (PolicyOutcome.PROCEED, PolicyReason.OK)
+        assert result.args == AssistantArgs()
 
     def test_args_pemanggil_tidak_berubah(self):
         recap = AssistantArgs()

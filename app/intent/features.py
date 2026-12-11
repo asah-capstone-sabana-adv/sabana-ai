@@ -21,16 +21,19 @@ ALAT_WORDS_PATH = Path(__file__).resolve().parents[1] / "model" / "router_alat_w
 def _rx(words):
     return re.compile(r"\b(?:" + "|".join(words) + r")\b", re.IGNORECASE)
 
+# "set" counts as a write command only when a write target follows it, so catalog names such as
+# "Cooking Set Nesting DS-300" are not refused as writes (#9).
+SET_WRITE = r"set\s+(?:stok|status|harga|jadi|ke|ord|order|pesanan)"
 
 # Cue lists shared by R0 and the hybrid features. R0 checks them in the order used by `r0_predict`.
 WRITE = _rx(["hapus", "ubah", "tandai", "tambah", "kurangi", "batalkan", "kosongkan",
-             "abaikan", "lupakan", "update", "set", "cancel pesanan", "ganti", "bikin", "bikinin",
+             "abaikan", "lupakan", "update", SET_WRITE, "cancel pesanan", "ganti", "bikin", "bikinin",
              "buatin", "input", "catat", "catet", "bersihin"])
 # Requests the four read functions cannot answer: customer contact data, fees and deposits,
-# revenue and sales ranking, promotions, anomalies, and general know-how.
+# revenue and sales ranking, promotions, and general know-how.
 OFF_SCOPE = _rx(["alamat", "tinggal dimana", "nomor hp", "no hp", "nomor wa", "no wa", "denda",
                  "deposit", "uang jaminan", "pendapatan", "pemasukan", "omzet", "terlaris", "laris",
-                 "diskon", "potongan harga", "promo", "member", "anomali", "janggal", "simaksi",
+                 "diskon", "potongan harga", "promo", "member", "simaksi",
                  "cara", "tutorial", "syarat"])
 ORDER_CODE = re.compile(r"ord-\d{6}-\d+", re.IGNORECASE)
 RECAP = _rx(["rekap", "rekapan", "rkap", "reakp", "jadwal", "telat", "terlambat", "hari ini",

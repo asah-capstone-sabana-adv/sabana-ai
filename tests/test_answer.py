@@ -29,6 +29,7 @@ from app.schemas.extract import CatalogItem
 from app.services.answer import (
     ClarifyReason,
     answer_anomalies,
+    answer_briefing,
     answer_clarify,
     answer_error,
     answer_item_info,
@@ -615,8 +616,7 @@ def anomaly(kind=AnomalyKind.LATE_RETURN, label="ORD-001", detail="terlambat 2 h
 
 
 class TestAnomali:
-    # The enum has no member for the anomaly list yet, so the card is tagged with a stand-in.
-    FUNCTION = AssistantFunction.REKAP_HARIAN
+    FUNCTION = AssistantFunction.DAFTAR_ANOMALI
 
     def test_kosong_jawaban_sah(self):
         answer, card = answer_anomalies([], AS_OF, self.FUNCTION)
@@ -669,4 +669,107 @@ class TestAnomali:
         answer, card = answer_anomalies([anomaly(label=f"ORD-{n}") for n in range(5)], AS_OF, self.FUNCTION)
 
         assert "Menampilkan" not in answer
+        assert (card.total_rows, card.truncated) == (5, False)
+
+
+class TestBriefing:
+    LATE = order("ORD-L", days_late=2, name="Yoga P.")
+    PREP = order("ORD-P", OrderStatus.DISIAPKAN, name="Rani S.")
+    PICKED = order("ORD-D", OrderStatus.DIAMBIL, name="Dewi A.")
+
+    def recap(self, **kw) -> RecapResult:
+        base = {
+            "recap_date": TODAY, "total_disiapkan": 1, "total_diambil": 2, "total_dikembalikan": 0,
+            "total_terlambat": 1, "terlambat": [self.LATE], "disiapkan": [self.PREP],
+            "diambil": [self.PICKED, self.LATE],
+        }
+        base.update(kw)
+        return RecapResult(**base)
+
+    def empty_recap(self) -> RecapResult:
+        return RecapResult(
+            recap_date=TODAY, total_disiapkan=0, total_diambil=0, total_dikembalikan=0, total_terlambat=0
+        )
+
+    def test_rekap_lalu_anomali_dalam_satu_jawaban(self):
+        found = [anomaly(label="ORD-L", detail="terlambat 2 hari")]
+
+        text, card = answer_briefing(self.recap(), found, AS_OF)
+
+        assert text == (
+            "Rekap hari ini: 1 pesanan perlu disiapkan, 2 sudah diambil, 0 dijadwalkan kembali. "
+            "Ada 1 hal yang perlu dicek: 1 terlambat kembali."
+        )
+        assert card.function == AssistantFunction.BRIEFING and card.as_of == AS_OF
+
+    def test_kartu_anomali_dulu_lalu_pesanan_rekap_tanpa_duplikat(self):
+        found = [anomaly(label="ORD-L", detail="terlambat 2 hari")]
+
+        _, card = answer_briefing(self.recap(), found, AS_OF)
+
+        assert [(r.label, r.value) for r in card.rows] == [
+            ("ORD-L", "terlambat 2 hari"),
+            ("Rani S. · ORD-P", "disiapkan · ambil 1 Des"),
+            ("Dewi A. · ORD-D", "sudah diambil · kembali 3 Des"),
+        ]
+        assert (card.total_rows, card.truncated) == (3, False)
+
+    def test_pesanan_terlambat_di_luar_anomali_tetap_tampil(self):
+        _, card = answer_briefing(self.recap(), [], AS_OF)
+
+        assert card.rows[0].label == "Yoga P. · ORD-L"
+
+    def test_tanpa_anomali_kalimat_kosong_dan_rekap_tetap(self):
+        text, card = answer_briefing(self.recap(), [], AS_OF)
+
+        assert text.endswith(" Tidak ada yang perlu dicek hari ini.")
+        assert text.startswith("Rekap hari ini: 1 pesanan perlu disiapkan")
+        assert len(card.rows) == 3
+
+    def test_tanpa_pesanan_dan_tanpa_anomali(self):
+        text, card = answer_briefing(self.empty_recap(), [], AS_OF)
+
+        assert text == "Tidak ada pesanan untuk hari ini. Tidak ada yang perlu dicek hari ini."
+        assert (card.rows, card.total_rows, card.truncated) == ([], 0, False)
+
+    def test_tanpa_pesanan_dengan_anomali_stok(self):
+        found = [anomaly(AnomalyKind.INCONSISTENT_STOCK, "Tenda", "unit dalam kondisi khusus 7, melebihi total 4")]
+
+        text, card = answer_briefing(self.empty_recap(), found, AS_OF)
+
+        assert text == (
+            "Tidak ada pesanan untuk hari ini. Ada 1 hal yang perlu dicek: 1 stok tidak konsisten."
+        )
+        assert [r.label for r in card.rows] == ["Tenda"]
+
+    def test_kalimat_terlambat_rekap_tidak_diulang(self):
+        text, _ = answer_briefing(self.recap(), [anomaly(label="ORD-L")], AS_OF)
+
+        assert "PERINGATAN" not in text and "Tidak ada pesanan yang terlambat" not in text
+
+    def test_lima_baris_teratas_anomali_dulu_lalu_dipotong(self):
+        found = [anomaly(label=f"ORD-{n}") for n in range(4)]
+
+        text, card = answer_briefing(self.recap(), found, AS_OF)
+
+        assert [r.label for r in card.rows] == ["ORD-0", "ORD-1", "ORD-2", "ORD-3", "Yoga P. · ORD-L"]
+        assert (card.total_rows, card.truncated) == (7, True)
+        assert text.endswith("Menampilkan 5 dari 7 baris.")
+
+    def test_anomali_melebihi_lima_menyingkirkan_pesanan_rekap(self):
+        found = [anomaly(label=f"ORD-{n}") for n in range(6)]
+
+        text, card = answer_briefing(self.recap(), found, AS_OF)
+
+        assert [r.label for r in card.rows] == [f"ORD-{n}" for n in range(5)]
+        assert (card.total_rows, card.truncated) == (9, True)
+        assert "Ada 6 hal yang perlu dicek" in text and text.endswith("Menampilkan 5 dari 9 baris.")
+
+    def test_tepat_lima_tidak_dipotong(self):
+        found = [anomaly(label=f"ORD-{n}") for n in range(5)]
+        recap = self.empty_recap()
+
+        text, card = answer_briefing(recap, found, AS_OF)
+
+        assert "Menampilkan" not in text
         assert (card.total_rows, card.truncated) == (5, False)

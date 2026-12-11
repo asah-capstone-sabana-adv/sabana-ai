@@ -61,7 +61,7 @@ def lock_config(path, m, n_rows, variant_name):
     config = {
         "variant_name": variant_name,
         "t_clarify": T_CLARIFY,
-        "policy": ["write_guard", "off_scope_guard", "order_code_rule", "reject_out_of_scope", "clarify_below_threshold"],
+        "policy": ["write_guard", "off_scope_guard", "order_code_rule", "operational_rule", "reject_out_of_scope", "clarify_below_threshold"],
         "folds": 5,
         "seeds": list(SEEDS),
         "max_false_reject": MAX_FALSE_REJECT,

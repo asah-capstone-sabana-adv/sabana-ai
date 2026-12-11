@@ -1,6 +1,7 @@
 import numpy as np
+import pytest
 
-from app.intent.features import ALAT_WORDS, INTENTS, preprocess
+from app.intent.features import ALAT_WORDS, INTENTS, WRITE, preprocess
 from app.intent.policy import decide
 from research.intent_classification.data import build_alat_words
 
@@ -68,3 +69,43 @@ def test_preprocess_normalisasi_memetakan_slang_dan_menutup_nama_alat():
 
 def test_kata_alat_beku_sama_dengan_hasil_katalog():
     assert ALAT_WORDS == build_alat_words()
+
+
+# "set" is a write command only when a write target follows it (#9). Catalog names such as
+# "Cooking Set Nesting DS-300" must reach the router instead of being refused as a write.
+@pytest.mark.parametrize(
+    ("question", "intent"),
+    [
+        ("cooking set ds300 sehari berapa", "info_alat"),
+        ("cooking set sisa brp", "cari_stok"),
+        ("cooking set ready ga skrg", "cari_stok"),
+        ("alat makan set masih ada ga", "cari_stok"),
+        ("tiang flysheet set sewanya berapa", "info_alat"),
+        ("Cooking Set Nesting DS-308 ada berapa", "cari_stok"),
+    ],
+)
+def test_nama_alat_berisi_set_tidak_ditolak(question, intent):
+    assert not WRITE.search(question)
+    assert decide(question, proba_untuk(intent), 0.7) == ("dijawab", intent)
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "set ORD-202612-007 ke diambil",
+        "set stok tenda jadi 5",
+        "set harga tenda malano 60000",
+        "jaminan Reza set ke dikembalikan",
+        "set status pesanan Rendra jadi diambil",
+        "SET STOK carrier 60L jadi 3",
+        "set  stok  tenda jadi 5",
+    ],
+)
+def test_set_dengan_sasaran_tulis_tetap_ditolak(question):
+    assert WRITE.search(question)
+    assert decide(question, proba_untuk("cari_pesanan"), 0.7) == ("ditolak", None)
+
+
+def test_set_dalam_kata_lain_bukan_perintah_tulis():
+    assert not WRITE.search("setelah ambil tenda kemarin, stok carrier berapa")
+    assert not WRITE.search("reset stok tenda berapa")

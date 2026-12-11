@@ -222,4 +222,6 @@ RULES_BY_FUNCTION: dict[AssistantFunction, list[Rule]] = {
     AssistantFunction.INFO_ALAT: [_require_items, _reject_unknown_items, _limit_items],
     AssistantFunction.REKAP_HARIAN: [_check_date_range],
     AssistantFunction.CARI_PESANAN: [_require_order_key, _check_order_code],
+    AssistantFunction.DAFTAR_ANOMALI: [],
+    AssistantFunction.BRIEFING: [],
 }

@@ -878,3 +878,31 @@ class TestDataAnomali:
             await FakeFs(routes).client.get_anomaly_data(TOKEN, TODAY)
 
         assert (caught.value.kind, caught.value.status_code) == (FsErrorKind.UNAVAILABLE, 404)
+
+
+class TestDataBriefing:
+    @pytest.mark.asyncio
+    async def test_rekap_dan_data_anomali_dari_empat_pembacaan(self):
+        fs = FakeFs(anomaly_routes())
+
+        recap, data = await fs.client.get_briefing_data(TOKEN, TODAY)
+
+        assert recap.recap_date == TODAY
+        assert [order.order_id for order in recap.terlambat] == [order.order_id for order in data.late_orders]
+        assert [order.order_id for order in data.pending_orders] == ["ORD-AJUKAN", "ORD-SIAP"]
+        assert len(fs.requests) == 4
+        assert [r.url.path.removeprefix("/api/v1") for r in fs.requests].count("/recaps/daily") == 1
+
+    @pytest.mark.asyncio
+    async def test_sama_dengan_get_anomaly_data(self):
+        _, via_briefing = await FakeFs(anomaly_routes()).client.get_briefing_data(TOKEN, TODAY)
+        via_anomaly = await FakeFs(anomaly_routes()).client.get_anomaly_data(TOKEN, TODAY)
+
+        assert via_briefing == via_anomaly
+
+    @pytest.mark.asyncio
+    async def test_satu_sumber_gagal_seluruhnya_galat(self):
+        fs = FakeFs(anomaly_routes(**{"/items": httpx.Response(503)}))
+
+        with pytest.raises(FsError):
+            await fs.client.get_briefing_data(TOKEN, TODAY)

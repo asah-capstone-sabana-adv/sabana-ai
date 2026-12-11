@@ -1,4 +1,8 @@
-"""Routing policy for the intent router: rule baseline (R0) and the decision applied to model probabilities."""
+"""Routing policy for the intent router: rule baseline (R0), the operational keyword rule and the
+decision applied to model probabilities.
+"""
+
+import re
 
 import numpy as np
 
@@ -11,7 +15,39 @@ from app.intent.features import (
     RECAP,
     STOCK,
     WRITE,
+    _rx,
 )
+from app.schemas.assistant import AssistantFunction
+
+# Phrases of the operational requests answered by keyword instead of by the model; matched by
+# `match_operational_request`. Each tuple holds the phrases that select one function.
+BRIEFING_PHRASES: tuple[str, ...] = ("briefing pagi", "briefing hari ini", "briefing")
+ANOMALY_PHRASES: tuple[str, ...] = ("anomali", "janggal", "masalah apa")
+
+BRIEFING_RE = _rx(BRIEFING_PHRASES)
+ANOMALY_RE = _rx(ANOMALY_PHRASES)
+
+# Words that make up a greeting or a thank-you with nothing else asked; matched by `is_greeting`.
+GREETING_WORDS: tuple[str, ...] = (
+    "selamat", "halo", "hallo", "hai", "pagi", "siang", "sore", "malam",
+    "makasih", "terima", "kasih", "thanks", "thank", "you",
+    "asisten", "min", "kak", "mas", "mbak", "pak", "bu", "bang", "om", "tante", "ya",
+    "salam", "assalamualaikum", "wassalamualaikum", "wassalam", "assalamu", "wassalamu", "alaikum",
+)
+
+
+def is_greeting(text: str) -> bool:
+    """True when `text` is only a greeting or a thank-you, with no request in it.
+
+    Examples that are greetings: "halo", "Halo kak!", "selamat malam", "pagi min", "makasih ya",
+    "terima kasih". Examples that are not: "halo, stok tenda berapa", "selamat pagi, briefing dong",
+    "rekap pagi ini", "malam ini ada yang kembali?", and empty text.
+
+    Matching ignores case, extra spaces and punctuation. Every word of `text` must be one of
+    `GREETING_WORDS`; one other word makes it a request for the router. Pure: no I/O, no model.
+    """
+    tidy = re.sub(r"\s+", " ", re.sub(r"[^\w\s]", " ", text.lower())).strip()
+    return bool(tidy) and all(word in GREETING_WORDS for word in tidy.split())
 
 
 def r0_predict(question):
@@ -35,19 +71,60 @@ def decide(question, proba_row, t_clarify):
     """Routing policy for one question: ("ditolak", None), ("clarify", None) or ("dijawab", intent).
 
     Order: write-command guard, off-scope guard (checked before the order-code rule so that
-    "alamat pelanggan ORD-..." is rejected), order-code rule, rejection of the out-of-scope class
-    at any confidence, then the confidence threshold below which the assistant asks back.
+    "alamat pelanggan ORD-..." is rejected), order-code rule, operational keyword rule
+    (`match_operational_request`: "briefing pagi", "ada yang janggal hari ini?"), rejection of the
+    out-of-scope class at any confidence, then the confidence threshold below which the assistant
+    asks back.
+
+    The operational rule runs after both guards, so a write command or an off-scope request that
+    also contains a briefing or anomaly phrase is still rejected, and after the order-code rule,
+    because a concrete order code is the most specific signal. It runs before the model, whose
+    labels do not include the anomaly list and the briefing.
     """
     if WRITE.search(question) or OFF_SCOPE.search(question):
         return "ditolak", None
     if ORDER_CODE.search(question):
         return "dijawab", "cari_pesanan"
+    operational = match_operational_request(question)
+    if operational is not None:
+        return "dijawab", operational.value
     top = int(np.argmax(proba_row))
     if INTENTS[top] == "tidak_dikenal":
         return "ditolak", None
     if proba_row[top] < t_clarify:
         return "clarify", None
     return "dijawab", INTENTS[top]
+
+
+def match_operational_request(text: str) -> AssistantFunction | None:
+    """The function an operational request asks for, or None when `text` is not one.
+
+    Returns `AssistantFunction.BRIEFING` when `text` asks for the morning briefing ("briefing
+    pagi", "Briefing hari ini", the app's quick button text) and
+    `AssistantFunction.DAFTAR_ANOMALI` when it asks what is out of the ordinary ("anomali", "ada
+    yang janggal hari ini?", "ada masalah apa hari ini"). Any other text, including plain recap
+    and stock questions, returns None so that the router model decides.
+
+    Matching ignores case, extra spaces and punctuation, and looks for whole words or phrases
+    from `BRIEFING_PHRASES` and `ANOMALY_PHRASES`. A text with phrases of both is a briefing,
+    because the briefing already contains the anomaly list. Pure: no I/O, no model.
+    """
+    # tidy up the text to match the phrases
+    tidy = re.sub(r"\s+", " ", re.sub(r"[^\w\s]", " ", text.lower())).strip()
+    if BRIEFING_RE.search(tidy):
+        return AssistantFunction.BRIEFING
+    if ANOMALY_RE.search(tidy):
+        return AssistantFunction.DAFTAR_ANOMALI
+
+
+def decided_by_rule(question):
+    """True when `decide` settles `question` by a rule alone, without the model's probabilities."""
+    return bool(
+        WRITE.search(question)
+        or OFF_SCOPE.search(question)
+        or ORDER_CODE.search(question)
+        or match_operational_request(question) is not None
+    )
 
 
 def decide_r0(question):
