@@ -16,6 +16,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from app.intent.features import WRITE
+from app.intent.policy import is_greeting
 from app.intent.router import IntentRouter, RouteResult
 from app.logger import logger
 from app.observability import get_tracer
@@ -77,6 +78,16 @@ CLARIFY_OPTION = {
     "rekap_harian": ("Rekap hari ini", "rekap hari ini"),
     "cari_pesanan": ("Cari pesanan", "cek pesanan {q}"),
 }
+# Reply to a message that is only a greeting: what the assistant can do, with starting buttons.
+GREETING_TEXT = (
+    "Halo! Asisten bisa cek stok, harga sewa, pesanan, rekap harian, dan briefing. "
+    "Mau mulai dari mana?"
+)
+GREETING_OPTIONS = (
+    ("Rekap hari ini", "rekap hari ini"),
+    ("Briefing pagi", "Briefing pagi"),
+    ("Ada yang janggal?", "ada yang janggal hari ini"),
+)
 LEADING_WORDS = re.compile(r"^(?:(?:cek|stok|stock|harga|sewa|pesanan)\b\s*)+", re.IGNORECASE)
 
 
@@ -116,6 +127,10 @@ async def _answer(body: AskRequest, token: str, request_id: str, deps: Assistant
     started = time.monotonic()
     as_of = deps.now()
     today = body.today or as_of.astimezone(WIB).date()
+
+    if is_greeting(body.question):
+        options = [Option(label=label, query=query) for label, query in GREETING_OPTIONS]
+        return _response(AssistantStatus.CLARIFY, GREETING_TEXT, request_id, options=options)
 
     with get_tracer().span("router", input={"question_chars": len(body.question)}) as span:
         route = deps.router.route(body.question)

@@ -27,6 +27,29 @@ ANOMALY_PHRASES: tuple[str, ...] = ("anomali", "janggal", "masalah apa")
 BRIEFING_RE = _rx(BRIEFING_PHRASES)
 ANOMALY_RE = _rx(ANOMALY_PHRASES)
 
+# Words that make up a greeting or a thank-you with nothing else asked; matched by `is_greeting`.
+GREETING_WORDS: tuple[str, ...] = (
+    "selamat", "halo", "hallo", "hai", "pagi", "siang", "sore", "malam",
+    "makasih", "terima", "kasih", "thanks", "thank", "you",
+    "asisten", "min", "kak", "mas", "mbak", "pak", "bu", "bang", "om", "tante", "ya",
+    "salam", "assalamualaikum", "wassalamualaikum", "wassalam", "assalamu", "wassalamu", "alaikum",
+)
+
+
+def is_greeting(text: str) -> bool:
+    """True when `text` is only a greeting or a thank-you, with no request in it.
+
+    Examples that are greetings: "halo", "Halo kak!", "selamat malam", "pagi min", "makasih ya",
+    "terima kasih". Examples that are not: "halo, stok tenda berapa", "selamat pagi, briefing dong",
+    "rekap pagi ini", "malam ini ada yang kembali?", and empty text.
+
+    Matching ignores case, extra spaces and punctuation. Every word of `text` must be one of
+    `GREETING_WORDS`; one other word makes it a request for the router. Pure: no I/O, no model.
+    """
+    tidy = re.sub(r"\s+", " ", re.sub(r"[^\w\s]", " ", text.lower())).strip()
+    return bool(tidy) and all(word in GREETING_WORDS for word in tidy.split())
+
+
 def r0_predict(question):
     """Keyword rules with fixed priority: write, off-scope, order code, recap, order, info, stock."""
     if WRITE.search(question) or OFF_SCOPE.search(question):

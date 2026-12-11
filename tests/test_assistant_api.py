@@ -23,7 +23,7 @@ from app.routers.assistant import get_assistant_deps
 from app.schemas.assistant import AskResponse, AssistantFunction
 from app.schemas.assistant_internal import LlmReply
 from app.services import answer
-from app.services.assistant import AssistantDeps
+from app.services.assistant import GREETING_OPTIONS, GREETING_TEXT, AssistantDeps
 from app.services.fs_client import FsClient
 
 client = TestClient(app)
@@ -430,6 +430,33 @@ class TestAturanKataKunci:
         data = ask("alamat pelanggan yang janggal").json()
 
         assert (data["status"], data["answer"]) == ("rejected", answer.answer_rejected())
+
+
+class RouterMustNotRun:
+    def route(self, question: str) -> RouteResult:
+        raise AssertionError(f"router called for {question!r}")
+
+
+class TestSapaan:
+    @pytest.mark.parametrize("question", ["halo", "selamat malam", "pagi kak", "makasih ya"])
+    def test_sapaan_dijawab_pilihan_tanpa_router(self, serve, question):
+        serve(router=RouterMustNotRun())
+        data = ask(question).json()
+
+        assert (data["status"], data["answer"], data["data"]) == ("clarify", GREETING_TEXT, None)
+        assert [(o["label"], o["query"]) for o in data["options"]] == list(GREETING_OPTIONS)
+        assert (data["meta"]["function"], data["meta"]["router_confidence"]) == (None, None)
+
+    def test_sapaan_dengan_pertanyaan_tetap_ke_router(self, serve):
+        data = ask("halo, rekap hari ini").json()
+
+        assert (data["status"], data["meta"]["function"]) == ("answered", "rekap_harian")
+
+    def test_tombol_sapaan_sampai_ke_fungsinya(self, serve):
+        serve(anomaly_fs(), now=lambda: NOW_DES_10)
+        functions = [ask(query).json()["meta"]["function"] for _, query in GREETING_OPTIONS]
+
+        assert functions == ["rekap_harian", "briefing", "daftar_anomali"]
 
 
 class TestDitolakDanClarify:
