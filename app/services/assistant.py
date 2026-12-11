@@ -36,6 +36,7 @@ from app.schemas.assistant_internal import (
     RecapResult,
 )
 from app.services import answer
+from app.services.anomalies import find_anomalies
 from app.services.answer import ClarifyReason
 from app.services.answer_llm import compose_llm_answer
 from app.services.arguments import ItemMatcher, extract_args
@@ -92,7 +93,9 @@ class AssistantDeps:
 
 @dataclass(frozen=True)
 class Reply:
-    """A template answer and card, plus the result the LLM may rephrase (recap and orders only)."""
+    """A template answer and card, plus the result the LLM may rephrase (recap and orders only;
+    the anomaly list and the briefing are always template answers).
+    """
 
     text: str
     card: DataCard
@@ -309,10 +312,33 @@ async def reply_orders(
     text, card = answer.answer_orders(result, as_of=as_of)
     return Reply(text=text, card=card, facts=result)
 
+async def reply_anomalies(
+    checked: PolicyResult, body: AskRequest, token: str, deps: AssistantDeps, today: date, as_of: datetime
+) -> Reply:
+    """The anomaly list of `today`, phrased by the template only (no `Reply.facts`)."""
+    data = await deps.fs.get_anomaly_data(token, today)
+    text, card = answer.answer_anomalies(
+        find_anomalies(data, today), as_of=as_of, function=AssistantFunction.DAFTAR_ANOMALI
+    )
+    return Reply(text=text, card=card)
+
+
+async def reply_briefing(
+    checked: PolicyResult, body: AskRequest, token: str, deps: AssistantDeps, today: date, as_of: datetime
+) -> Reply:
+    """Today's recap and anomaly list in one answer, template only. `get_briefing_data` returns
+    the recap together with the anomaly data, so the recap is read from FS once.
+    """
+    recap, data = await deps.fs.get_briefing_data(token, today)
+    text, card = answer.answer_briefing(recap, find_anomalies(data, today), as_of=as_of)
+    return Reply(text=text, card=card)
+
 
 REPLY: dict[AssistantFunction, Callable[..., Awaitable[Reply]]] = {
     AssistantFunction.CARI_STOK: reply_stock,
     AssistantFunction.INFO_ALAT: reply_info,
     AssistantFunction.REKAP_HARIAN: reply_recap,
     AssistantFunction.CARI_PESANAN: reply_orders,
+    AssistantFunction.DAFTAR_ANOMALI: reply_anomalies,
+    AssistantFunction.BRIEFING: reply_briefing,
 }

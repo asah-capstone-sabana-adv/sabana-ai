@@ -20,7 +20,7 @@ from app.logger import logger
 from app.main import app
 from app.matching.ranker import get_ranker
 from app.routers.assistant import get_assistant_deps
-from app.schemas.assistant import AskResponse
+from app.schemas.assistant import AskResponse, AssistantFunction
 from app.schemas.assistant_internal import LlmReply
 from app.services import answer
 from app.services.assistant import AssistantDeps
@@ -226,6 +226,210 @@ class TestRekapFokus:
         assert data["meta"]["args"]["recap_focus"] == "terlambat"
         late_ids = [order["id"] for order in load("recap_daily.json")["data"]["groups"]["terlambat"]]
         assert sorted(row["label"].split(" · ")[1] for row in data["data"]["rows"]) == sorted(late_ids)
+
+
+NOW_DES_10 = datetime(2026, 12, 10, 1, 0, tzinfo=UTC)  # 08:00 WIB; the recap fixture has two late orders by then
+ANOMALY_ROUTER = RouteResult("dijawab", AssistantFunction.DAFTAR_ANOMALI, None, [])
+BRIEFING_ROUTER = RouteResult("dijawab", AssistantFunction.BRIEFING, None, [])
+
+
+class AnomalyFs(FakeFs):
+    """FakeFs that also serves the anomaly sources: orders by status, the item list and the recap."""
+
+    def __init__(self, submitted=(), prepared=(), items=(), recap=None, **kwargs):
+        super().__init__(**kwargs)
+        self.orders_by_status = {"DIAJUKAN": list(submitted), "DISIAPKAN": list(prepared)}
+        self.items = list(items)
+        self.recap = recap or load("recap_daily.json")
+
+    async def __call__(self, request: httpx.Request) -> httpx.Response:
+        path = request.url.path.removeprefix("/api/v1")
+        status = request.url.params.get("status")
+        if self.status == 200 and (path in ("/items", "/recaps/daily") or (path == "/orders" and status in self.orders_by_status)):
+            self.requests.append(request)
+            if path == "/recaps/daily":
+                return httpx.Response(200, json=self.recap)
+            rows = self.items if path == "/items" else self.orders_by_status[status]
+            page = {"data": rows, "pagination": {"page": 1, "limit": 100, "total_items": len(rows), "total_pages": 1}}
+            return httpx.Response(200, json=page)
+        return await super().__call__(request)
+
+    def paths(self) -> list[str]:
+        return [request.url.path.removeprefix("/api/v1") for request in self.requests]
+
+
+def pending_order(order_id: str, status: str, pickup: str) -> dict:
+    return {**load("order_detail.json")["data"], "id": order_id, "status": status, "pickup_date": pickup}
+
+
+def broken_item() -> dict:
+    return {**load("item_tnd03.json")["data"], "total_stok": 4, "stok_kotor": 3, "stok_rusak": 2}
+
+
+def quiet_recap() -> dict:
+    recap = load("recap_daily.json")
+    recap["data"]["groups"]["terlambat"] = []
+    recap["data"]["summary"]["total_terlambat"] = 0
+    return recap
+
+
+def anomaly_fs(**kwargs) -> AnomalyFs:
+    """Four anomalies on 10 Dec: two late returns from the recap, one prepared order not picked up, one broken stock."""
+    return AnomalyFs(
+        submitted=[], prepared=[pending_order("ORD-SIAP", "DISIAPKAN", "2026-12-08")], items=[broken_item()], **kwargs
+    )
+
+
+class TestDaftarAnomali:
+    def test_dijawab_dengan_kartu_anomali(self, serve):
+        serve(anomaly_fs(), router=FixedRouter(ANOMALY_ROUTER), now=lambda: NOW_DES_10)
+        data = ask("ada yang janggal hari ini?").json()
+
+        assert (data["status"], data["meta"]["function"], data["meta"]["answered_by"]) == (
+            "answered", "daftar_anomali", "template",
+        )
+        assert data["answer"] == (
+            "Ada 4 hal yang perlu dicek: 2 terlambat kembali, 1 belum diambil, 1 stok tidak konsisten."
+        )
+        assert data["data"]["function"] == "daftar_anomali"
+        assert [row["label"] for row in data["data"]["rows"]] == [
+            "ORD-202612-0001", "ORD-202612-0003", "Tenda Contoh 4P", "ORD-SIAP",
+        ]
+        assert (data["data"]["total_rows"], data["data"]["truncated"]) == (4, False)
+        assert data["meta"]["args"] == {}
+        assert data["meta"]["router_confidence"] is None
+        assert AskResponse.model_validate(data)
+
+    def test_daftar_kosong_jawaban_sah(self, serve):
+        serve(AnomalyFs(recap=quiet_recap()), router=FixedRouter(ANOMALY_ROUTER), now=lambda: NOW_DES_10)
+        data = ask("anomali").json()
+
+        assert (data["status"], data["meta"]["function"]) == ("answered", "daftar_anomali")
+        assert data["answer"] == "Tidak ada yang perlu dicek hari ini."
+        assert (data["data"]["rows"], data["data"]["total_rows"]) == ([], 0)
+
+    def test_tanggal_dari_permintaan_dipakai(self, serve):
+        fs = serve(anomaly_fs(), router=FixedRouter(ANOMALY_ROUTER))
+        ask("anomali", today="2026-12-10")
+
+        assert next(r for r in fs.requests if r.url.path.endswith("/recaps/daily")).url.params["date"] == "2026-12-10"
+
+    def test_tanpa_llm_walau_menyala(self, serve, monkeypatch):
+        called = []
+
+        async def compose(*args, **kwargs):
+            called.append(args)
+
+        monkeypatch.setattr("app.services.assistant.compose_llm_answer", compose)
+        serve(anomaly_fs(), router=FixedRouter(ANOMALY_ROUTER), now=lambda: NOW_DES_10, gate=FakeGate(), llm_enabled=True)
+        data = ask("anomali").json()
+
+        assert called == []
+        assert data["meta"]["answered_by"] == "template"
+
+    def test_fs_gagal_jadi_error_dengan_fungsi(self, serve):
+        serve(AnomalyFs(status=503), router=FixedRouter(ANOMALY_ROUTER))
+        data = ask("anomali").json()
+
+        assert (data["status"], data["meta"]["function"], data["answer"]) == (
+            "error", "daftar_anomali", answer.answer_error(),
+        )
+        assert data["data"] is None
+
+
+class TestBriefing:
+    def test_rekap_dan_anomali_dalam_satu_jawaban(self, serve):
+        serve(anomaly_fs(), router=FixedRouter(BRIEFING_ROUTER), now=lambda: NOW_DES_10)
+        data = ask("Briefing pagi").json()
+
+        assert (data["status"], data["meta"]["function"], data["meta"]["answered_by"]) == (
+            "answered", "briefing", "template",
+        )
+        assert data["answer"].startswith("Rekap hari ini: 1 pesanan perlu disiapkan, 1 sudah diambil, 0 dijadwalkan kembali. ")
+        assert (
+            "Ada 4 hal yang perlu dicek: 2 terlambat kembali, 1 belum diambil, 1 stok tidak konsisten."
+            in data["answer"]
+        )
+        assert data["answer"].endswith("Menampilkan 5 dari 6 baris.")
+        assert data["data"]["function"] == "briefing"
+        assert [row["label"] for row in data["data"]["rows"]][:4] == [
+            "ORD-202612-0001", "ORD-202612-0003", "Tenda Contoh 4P", "ORD-SIAP",
+        ]
+        assert (data["data"]["total_rows"], data["data"]["truncated"]) == (6, True)
+        assert data["meta"]["args"] == {}
+        assert AskResponse.model_validate(data)
+
+    def test_rekap_dibaca_sekali(self, serve):
+        fs = serve(anomaly_fs(), router=FixedRouter(BRIEFING_ROUTER), now=lambda: NOW_DES_10)
+        ask("briefing pagi")
+
+        assert sorted(fs.paths()) == ["/items", "/orders", "/orders", "/recaps/daily"]
+
+    def test_tanpa_anomali_hanya_rekap(self, serve):
+        serve(AnomalyFs(recap=quiet_recap()), router=FixedRouter(BRIEFING_ROUTER), now=lambda: NOW_DES_10)
+        data = ask("briefing pagi").json()
+
+        assert data["answer"].endswith("Tidak ada yang perlu dicek hari ini.")
+        assert data["answer"].startswith("Rekap hari ini:")
+        assert len(data["data"]["rows"]) == 2  # the prepared and the picked-up order of the recap
+
+    def test_tanpa_llm_walau_menyala(self, serve, monkeypatch):
+        called = []
+
+        async def compose(*args, **kwargs):
+            called.append(args)
+
+        monkeypatch.setattr("app.services.assistant.compose_llm_answer", compose)
+        serve(anomaly_fs(), router=FixedRouter(BRIEFING_ROUTER), now=lambda: NOW_DES_10, gate=FakeGate(), llm_enabled=True)
+        data = ask("briefing pagi").json()
+
+        assert called == []
+        assert data["meta"]["answered_by"] == "template"
+
+    def test_fs_gagal_jadi_error_dengan_fungsi(self, serve):
+        serve(AnomalyFs(status=503), router=FixedRouter(BRIEFING_ROUTER))
+        data = ask("briefing pagi").json()
+
+        assert (data["status"], data["meta"]["function"], data["answer"]) == (
+            "error", "briefing", answer.answer_error(),
+        )
+
+
+class TestAturanKataKunci:
+    """Through the real router, so these depend on `match_operational_request`."""
+
+    @pytest.mark.parametrize(
+        ("question", "function"),
+        [
+            ("briefing pagi", "briefing"),
+            ("Briefing hari ini", "briefing"),
+            ("ada yang janggal hari ini?", "daftar_anomali"),
+            ("anomali", "daftar_anomali"),
+            ("ada masalah apa hari ini", "daftar_anomali"),
+        ],
+    )
+    def test_pertanyaan_sampai_ke_fungsinya(self, serve, question, function):
+        serve(anomaly_fs(), now=lambda: NOW_DES_10)
+        data = ask(question).json()
+
+        assert (data["status"], data["meta"]["function"], data["meta"]["router_confidence"]) == (
+            "answered", function, None,
+        )
+
+    def test_rekap_biasa_tetap_rekap(self, serve):
+        data = ask("rekap hari ini").json()
+
+        assert data["meta"]["function"] == "rekap_harian"
+
+    def test_perintah_tulis_dengan_kata_briefing_tetap_ditolak(self, serve):
+        data = ask("hapus briefing pagi").json()
+
+        assert (data["status"], data["answer"]) == ("rejected", answer.answer_rejected(write_command=True))
+
+    def test_kata_di_luar_cakupan_lain_tetap_ditolak(self, serve):
+        data = ask("alamat pelanggan yang janggal").json()
+
+        assert (data["status"], data["answer"]) == ("rejected", answer.answer_rejected())
 
 
 class TestDitolakDanClarify:

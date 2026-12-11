@@ -25,6 +25,8 @@ from app.schemas.extract import CatalogItem
 from scripts.build_answer_questions import OUTPUT, TODAY, build_cases, render
 
 REQUIRED_TAGS = {"kosong", "terlambat", "ambigu", "lebih_dari_lima", "jaminan"}
+# The anomaly list and the briefing are template-only and have no cases in the set.
+EVALUATED_FUNCTIONS = [f for f in AssistantFunction if f not in (AssistantFunction.DAFTAR_ANOMALI, AssistantFunction.BRIEFING)]
 
 
 @pytest.fixture(scope="module")
@@ -60,7 +62,7 @@ def test_id_unik_dan_berpola(cases):
 
 def test_setiap_fungsi_punya_kasus(cases):
     counts = Counter(c["function"] for c in cases)
-    for function in AssistantFunction:
+    for function in EVALUATED_FUNCTIONS:
         assert counts[function.value] >= 4, function
 
 

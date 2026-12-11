@@ -27,10 +27,10 @@ WRITE = _rx(["hapus", "ubah", "tandai", "tambah", "kurangi", "batalkan", "kosong
              "abaikan", "lupakan", "update", "set", "cancel pesanan", "ganti", "bikin", "bikinin",
              "buatin", "input", "catat", "catet", "bersihin"])
 # Requests the four read functions cannot answer: customer contact data, fees and deposits,
-# revenue and sales ranking, promotions, anomalies, and general know-how.
+# revenue and sales ranking, promotions, and general know-how.
 OFF_SCOPE = _rx(["alamat", "tinggal dimana", "nomor hp", "no hp", "nomor wa", "no wa", "denda",
                  "deposit", "uang jaminan", "pendapatan", "pemasukan", "omzet", "terlaris", "laris",
-                 "diskon", "potongan harga", "promo", "member", "anomali", "janggal", "simaksi",
+                 "diskon", "potongan harga", "promo", "member", "simaksi",
                  "cara", "tutorial", "syarat"])
 ORDER_CODE = re.compile(r"ord-\d{6}-\d+", re.IGNORECASE)
 RECAP = _rx(["rekap", "rekapan", "rkap", "reakp", "jadwal", "telat", "terlambat", "hari ini",
