@@ -12,6 +12,7 @@ from app.intent.policy import is_greeting, is_thanks
     [
         "halo",
         "hai",
+        "hi kak",
         "selamat pagi",
         "selamat malam",
         "pagi kak",

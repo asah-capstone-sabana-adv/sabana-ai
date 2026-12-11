@@ -31,7 +31,7 @@ ANOMALY_RE = _rx(ANOMALY_PHRASES)
 # and acknowledgements, and the words used to address the assistant. Matched by `is_greeting` and
 # `is_thanks`.
 GREETING_WORDS: tuple[str, ...] = (
-    "selamat", "halo", "hallo", "hai", "pagi", "siang", "sore", "malam", "salam", "assalamualaikum",
+    "selamat", "halo", "hallo", "hai", "hi", "pagi", "siang", "sore", "malam", "salam", "assalamualaikum",
     "wassalamualaikum", "wassalam", "assalamu", "wassalamu", "alaikum", "permisi",
 )
 THANKS_WORDS: tuple[str, ...] = (
