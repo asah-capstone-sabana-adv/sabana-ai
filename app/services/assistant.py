@@ -16,7 +16,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from app.intent.features import WRITE
-from app.intent.policy import is_greeting
+from app.intent.policy import is_greeting, is_thanks
 from app.intent.router import IntentRouter, RouteResult
 from app.logger import logger
 from app.observability import get_tracer
@@ -88,6 +88,8 @@ GREETING_OPTIONS = (
     ("Briefing pagi", "Briefing pagi"),
     ("Ada yang janggal?", "ada yang janggal hari ini"),
 )
+# Reply to a message that is only thanks or an acknowledgement: nothing is asked, so no buttons.
+THANKS_TEXT = "Senang bisa membantu. Kalau ada yang mau dicek lagi, tanya saja."
 LEADING_WORDS = re.compile(r"^(?:(?:cek|stok|stock|harga|sewa|pesanan)\b\s*)+", re.IGNORECASE)
 
 
@@ -127,6 +129,9 @@ async def _answer(body: AskRequest, token: str, request_id: str, deps: Assistant
     started = time.monotonic()
     as_of = deps.now()
     today = body.today or as_of.astimezone(WIB).date()
+
+    if is_thanks(body.question):
+        return _response(AssistantStatus.CLARIFY, THANKS_TEXT, request_id)
 
     if is_greeting(body.question):
         options = [Option(label=label, query=query) for label, query in GREETING_OPTIONS]

@@ -30,6 +30,8 @@ class TestMatchOperationalRequest:
             ("ada yang janggal hari ini?", ANOMALI),
             ("anomali", ANOMALI),
             ("ada masalah apa hari ini", ANOMALI),
+            ("ada data yg aneh ga", ANOMALI),
+            ("cek ada transaksi aneh minggu ini", ANOMALI),
             ("rekap hari ini", None),
             ("stok tenda 4 orang", None),
             ("harga sewa tenda 4 orang berapa", None),
