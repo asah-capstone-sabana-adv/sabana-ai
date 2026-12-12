@@ -115,6 +115,8 @@ class ParsedItem:
 @dataclass(frozen=True)
 class ParsedOrder:
     customer_name: str | None
+    customer_phone: str | None
+    customer_city: str | None
     pickup_date: date | None
     items: list[ParsedItem]
 
@@ -129,7 +131,7 @@ def _strip_phone(text: str) -> str:
 
     Nomor dengan total 9-14 digit dibuang bersama kata penanda di depannya
     (WA, HP, No, telp) dan kurung atau pemisah di sekitarnya. Teks tanpa nomor
-    dikembalikan apa adanya. Nomor tidak dipakai parser, jadi tidak dikembalikan.
+    dikembalikan apa adanya. Nomornya sendiri dibaca terpisah oleh `find_phone`.
     """
 
     def _drop(match: re.Match[str]) -> str:
@@ -143,6 +145,27 @@ def _strip_phone(text: str) -> str:
     stripped = _EMPTY_BRACKETS.sub("", stripped)
     return re.sub(r"\s+", " ", stripped).strip(" \t-–,;:./|")
 
+
+def find_phone(text: str) -> str | None:
+    """Nomor telepon Indonesia pertama di chat, dinormalkan ke awalan 08.
+
+    Memakai pola `_PHONE` yang sama dengan `_strip_phone`; hanya nomor dengan 9-14 digit
+    yang diterima. "+62 812-3456-7890" dan "6281234567890" menjadi "081234567890".
+    """
+    for match in _PHONE.finditer(text):
+        digits = re.sub(r"\D", "", match.group())
+        if not (9 <= len(digits) <= 14):
+            continue
+        if digits.startswith("62"):
+            digits = "0" + digits[2:]
+        return digits
+    return None
+
+_CITY_LINE = re.compile(r"^\s*(?:asal(?:\s+kota)?|domisili|kota)\s*[:\-]\s*(.*)$", re.IGNORECASE)   # label: asal, asal kota, domisili
+
+def parse_city(line: str) -> str | None:
+    match = _CITY_LINE.search(line)
+    return (_clean(match.group(1)) or None) if match else None
 
 def parse_item_line(line: str) -> ParsedItem | None:
     """Urai satu baris barang bernomor. None jika baris bukan baris barang."""
@@ -239,10 +262,16 @@ def parse_order(text: str, today: date) -> ParsedOrder:
     """Urai chat berformat toko menjadi nama, tanggal ambil, dan daftar barang."""
     customer_name: str | None = None
     pickup_date: date | None = None
+    customer_city: str | None = None
     items: list[ParsedItem] = []
 
     for line in text.splitlines():
         if not line.strip():
+            continue
+
+        city_match = parse_city(line)
+        if city_match and customer_city is None:
+            customer_city = city_match
             continue
 
         item = parse_item_line(line)
@@ -258,7 +287,7 @@ def parse_order(text: str, today: date) -> ParsedOrder:
         if _DATE_LINE.match(line) and pickup_date is None:
             pickup_date = parse_date(line, today)
 
-    return ParsedOrder(customer_name=customer_name, pickup_date=pickup_date, items=items)
+    return ParsedOrder(customer_name=customer_name, customer_phone=find_phone(text), customer_city=customer_city, pickup_date=pickup_date, items=items)
 
 
 def is_store_format(text: str) -> bool:

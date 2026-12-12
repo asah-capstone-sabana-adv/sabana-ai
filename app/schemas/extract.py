@@ -61,6 +61,7 @@ class DraftOrderItem(BaseModel):
 class OrderDraft(BaseModel):
     customer_name: str | None = None
     customer_phone: str | None = None
+    customer_city: str | None = None
     pickup_date: date | None = None
     return_date: date | None = None
     mentioned_duration_days: int | None = None
