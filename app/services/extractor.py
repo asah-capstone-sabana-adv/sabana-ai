@@ -98,6 +98,7 @@ async def extract_draft(body: ExtractOrderRequest, ranker: Ranker, gate: LlmGate
     name_of = {item["item_id"]: item["name"] for item in catalog}
 
     customer_name = parsed.customer_name
+    customer_city = parsed.customer_city
     pickup_date = parsed.pickup_date
     pickup_past = pickup_date is not None and pickup_date < today
     return_date = None
@@ -116,6 +117,7 @@ async def extract_draft(body: ExtractOrderRequest, ranker: Ranker, gate: LlmGate
             llm_model = result.model
             parsed_items = [ParsedItem(raw_name=i.raw_name, quantity=i.quantity, attribute=None) for i in llm.items]
             customer_name = customer_name or llm.customer_name
+            customer_city = customer_city or llm.customer_city
             duration_days = llm.duration_days
             if pickup_date is None:
                 pickup_date, pickup_past = sane_pickup(llm.pickup_date, today)
@@ -137,6 +139,8 @@ async def extract_draft(body: ExtractOrderRequest, ranker: Ranker, gate: LlmGate
     items = await asyncio.to_thread(_build_items, parsed_items, ranker, catalog, name_of)
     draft = OrderDraft(
         customer_name=customer_name,
+        customer_phone=parsed.customer_phone,
+        customer_city=customer_city,
         pickup_date=pickup_date,
         return_date=return_date,
         mentioned_duration_days=duration_days,

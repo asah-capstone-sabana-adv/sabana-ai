@@ -35,7 +35,7 @@ DAY_NAMES = ("Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu")
 SYSTEM_PROMPT = """Kamu membaca chat WhatsApp pelanggan toko sewa alat outdoor dan mengubahnya menjadi satu objek JSON.
 
 Balas HANYA dengan objek JSON itu, tanpa penjelasan dan tanpa markdown. Skema:
-{"customer_name": string atau null, "pickup_date": "YYYY-MM-DD" atau null, "return_date": "YYYY-MM-DD" atau null, "duration_days": bilangan bulat atau null, "items": [{"raw_name": string, "quantity": bilangan bulat atau null}]}
+{"customer_name": string atau null, "customer_city": string atau null, "pickup_date": "YYYY-MM-DD" atau null, "return_date": "YYYY-MM-DD" atau null, "duration_days": bilangan bulat atau null, "items": [{"raw_name": string, "quantity": bilangan bulat atau null}]}
 
 Aturan:
 - Isi hanya yang tertulis di chat. Jangan menebak. Yang tidak disebut diisi null.
@@ -43,6 +43,7 @@ Aturan:
 - quantity: jumlah barang sebagai bilangan bulat, atau null bila tidak disebut ("2 biji", "x2", "dua"). Angka ukuran atau kapasitas ("4 orang", "3x3", "60L", "uk 40") bukan jumlah.
 - Satu barang satu entri di items. Pelanggan yang hanya bertanya stok atau harga tetap dicatat barangnya.
 - customer_name: nama pemesan bila disebut, selain itu null. Nama toko atau sapaan ("mas", "admin", "min") bukan nama pemesan.
+- customer_city: asal kota atau daerah pemesan bila disebut ("asal Solo", "aku dari Klaten"), disalin seperti ditulis; selain itu null. Tujuan pendakian atau lokasi kemah ("mau ke Merbabu") bukan asal.
 - Tanggal dihitung dari "Hari ini" di pesan pengguna. "besok", "lusa", dan nama hari berarti tanggal terdekat mulai hari ini. Tahun diambil dari hari ini; tanpa tahun dan tanggalnya sudah lewat berarti tahun depan.
 - pickup_date: tanggal ambil atau mulai sewa. return_date: tanggal kembali. duration_days: lama sewa dalam hari bila disebut, misalnya "3 hari".
 - Teks [telepon] menggantikan nomor telepon; abaikan.
@@ -78,6 +79,7 @@ class LlmItem(BaseModel):
 
 class LlmDraft(BaseModel):
     customer_name: str | None = Field(default=None, max_length=80)
+    customer_city: str | None = Field(default=None, max_length=60)
     pickup_date: date | None = None
     return_date: date | None = None
     duration_days: int | None = Field(default=None, ge=1, le=60, strict=True)
@@ -90,7 +92,7 @@ class LlmDraft(BaseModel):
             raise ValueError("tanggal harus teks YYYY-MM-DD")
         return value
 
-    @field_validator("customer_name")
+    @field_validator("customer_name", "customer_city")
     @classmethod
     def _blank_name_is_none(cls, value: str | None) -> str | None:
         return (value or "").strip() or None

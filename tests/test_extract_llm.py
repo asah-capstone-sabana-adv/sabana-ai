@@ -169,6 +169,16 @@ def test_nama_kosong_menjadi_none():
     assert parse_llm_draft(valid_json(customer_name="  ")).customer_name is None
 
 
+def test_asal_dibaca_dan_asal_kosong_menjadi_none():
+    assert parse_llm_draft(valid_json(customer_city="Klaten")).customer_city == "Klaten"
+    assert parse_llm_draft(valid_json(customer_city="  ")).customer_city is None
+    assert parse_llm_draft(valid_json()).customer_city is None  # kunci boleh tidak ada
+
+
+def test_asal_terlalu_panjang_ditolak():
+    assert parse_llm_draft(valid_json(customer_city="x" * 61)) is None
+
+
 @pytest.mark.parametrize(
     "text",
     [
@@ -302,7 +312,8 @@ def test_chat_bebas_memanggil_llm_sekali_dan_barang_dicocokkan_ranker():
     assert draft.pickup_date == date(2026, 12, 10)
     assert draft.return_date == date(2026, 12, 12)
     assert draft.mentioned_duration_days == 2
-    assert draft.customer_phone is None
+    assert draft.customer_phone == PHONE  # dibaca parser dari chat asli, bukan dari LLM
+    assert draft.customer_city is None
     assert draft.warnings == []
 
     tenda, sb, sepatu = draft.items
@@ -602,3 +613,43 @@ def test_lifespan_dua_saklar_hidup_berbagi_satu_gerbang(lifespan_gate):
         assert app.state.extraction_gate is fake
         assert app.state.assistant.gate is fake
     assert built == [1]
+
+
+# ---------- nomor telepon dan asal ----------
+def test_prompt_meminta_asal_pemesan():
+    system, _ = build_prompt(FREE_CHAT, TODAY)
+
+    assert '"customer_city"' in system
+
+
+def test_asal_dari_llm_dipakai_di_chat_bebas():
+    result = run(FREE_CHAT, FakeGate({**LLM_JSON, "customer_city": "Klaten"}))
+
+    assert result.draft.customer_city == "Klaten"
+
+
+def test_asal_dari_parser_menang_atas_llm():
+    chat = "Halo mas, aku dari luar kota.\nAsal: Solo\nmau sewa tenda dome kapasitas 4 orang x1 buat besok"
+    result = run(chat, FakeGate({**LLM_JSON, "customer_city": "Klaten"}))
+
+    assert result.draft.customer_city == "Solo"
+
+
+def test_telepon_dan_asal_chat_format_toko_tanpa_llm():
+    chat = STORE_CHAT + f"\nNo hp : {PHONE}\nAsal : Solo"
+    gate = FakeGate(LLM_JSON)
+
+    result = run(chat, gate, STORE_SCORES)
+
+    assert gate.calls == []
+    assert result.draft.customer_phone == PHONE
+    assert result.draft.customer_city == "Solo"
+
+
+def test_telepon_tidak_sampai_ke_gerbang_walau_dibaca_parser():
+    gate = FakeGate(LLM_JSON)
+
+    result = run(FREE_CHAT, gate)
+
+    assert PHONE not in gate.calls[0]["user"]
+    assert result.draft.customer_phone == PHONE
