@@ -105,10 +105,10 @@ class TestFakta:
 
     def test_label_hanya_dari_daftar_yang_dikenal(self):
         allowed = {
-            "tanggal rekap", "pesanan perlu disiapkan", "pesanan diambil hari ini",
-            "pesanan dikembalikan hari ini", "pesanan terlambat kembali",
+            "tanggal rekap", "pesanan perlu disiapkan", "pesanan sudah diambil hari ini",
+            "pesanan dijadwalkan kembali hari ini", "pesanan terlambat kembali",
             "rincian pesanan terlambat", "rincian pesanan perlu disiapkan",
-            "rincian pesanan diambil", "rincian pesanan dikembalikan",
+            "rincian pesanan sudah diambil", "rincian pesanan dijadwalkan kembali",
         }
         facts = build_facts(REKAP, late_recap(), today=TODAY)
         assert set(facts) <= allowed
@@ -116,8 +116,8 @@ class TestFakta:
     def test_total_sudah_dihitung(self):
         text = render_facts(build_facts(REKAP, late_recap(), today=TODAY))
         assert "pesanan perlu disiapkan: 3" in text
-        assert "pesanan diambil hari ini: 2" in text
-        assert "pesanan dikembalikan hari ini: 1" in text
+        assert "pesanan sudah diambil hari ini: 2" in text
+        assert "pesanan dijadwalkan kembali hari ini: 1" in text
         assert "pesanan terlambat kembali: 2" in text
 
     def test_status_kata_biasa_bukan_enum(self):
@@ -151,9 +151,29 @@ class TestFakta:
     def test_hari_ini_atau_tanggal_lain(self):
         today_text = render_facts(build_facts(REKAP, late_recap(), today=TODAY))
         other_text = render_facts(build_facts(REKAP, late_recap(), today=date(2026, 12, 6)))
-        assert "pesanan diambil hari ini" in today_text
-        assert "pesanan diambil pada 5 Des" in other_text
+        assert "pesanan sudah diambil hari ini" in today_text
+        assert "pesanan sudah diambil pada 5 Des" in other_text
         assert "hari ini" not in other_text
+
+    def test_label_kembali_bukan_sudah_dikembalikan(self):
+        """The backend group `dikembalikan` is orders scheduled to return, not yet back."""
+        due = order("ORD-202612-0050", OrderStatus.DIAMBIL, ret=TODAY)
+        text = render_facts(build_facts(REKAP, recap(total_dikembalikan=1, dikembalikan=[due]),
+                                        today=TODAY))
+        assert "pesanan dijadwalkan kembali hari ini: 1" in text
+        assert "rincian pesanan dijadwalkan kembali: ORD-202612-0050" in text
+        assert "dikembalikan hari ini" not in text
+
+    def test_rincian_rekap_memuat_status(self):
+        due = order("ORD-202612-0050", OrderStatus.DIAMBIL, ret=TODAY)
+        back = order("ORD-202612-0051", OrderStatus.DIKEMBALIKAN, ret=TODAY)
+        prep = order("ORD-202612-0052", OrderStatus.DISIAPKAN)
+        facts = build_facts(
+            REKAP, recap(dikembalikan=[due, back], disiapkan=[prep]), today=TODAY
+        )
+        assert "status sudah diambil" in facts["rincian pesanan dijadwalkan kembali"][0]
+        assert "status sudah dikembalikan" in facts["rincian pesanan dijadwalkan kembali"][1]
+        assert "status sedang disiapkan" in facts["rincian pesanan perlu disiapkan"][0]
 
     def test_rekap_maksimal_lima_pesanan_dirinci(self):
         orders = [order(f"ORD-202612-{i:04d}", OrderStatus.DISIAPKAN) for i in range(12)]
@@ -164,7 +184,7 @@ class TestFakta:
     def test_pesanan_ganda_di_rekap_dibuang(self):
         late = order("ORD-202612-0001", days_late=3)
         facts = build_facts(REKAP, recap(terlambat=[late], diambil=[late]), today=TODAY)
-        assert "rincian pesanan diambil" not in facts
+        assert "rincian pesanan sudah diambil" not in facts
         assert len(facts["rincian pesanan terlambat"]) == 1
 
     def test_banyak_pesanan(self):
@@ -232,6 +252,18 @@ class TestCekBentuk:
     def test_markdown_ditolak(self, text):
         assert not check_shape(text)
 
+    @pytest.mark.parametrize("text", [
+        "Ada 3 pesanan perlu disiapkan dan",
+        "Ada 3 pesanan perlu disiapkan, 2 terlambat kem",
+        "Ada 3 pesanan,",
+    ])
+    def test_jawaban_terpotong_ditolak(self, text):
+        assert not check_shape(text)
+
+    @pytest.mark.parametrize("text", ["Ada 3 pesanan.", "Ada 3 pesanan!", "Ada 3 pesanan?"])
+    def test_akhir_kalimat_diterima(self, text):
+        assert check_shape(text)
+
     def test_baris_baru_ditolak(self):
         assert not check_shape("Ada 3 pesanan.\nAda 2 terlambat.")
 
@@ -282,6 +314,15 @@ class TestCekAngka:
         expected_rejected = word != "belasan"
         assert (not check_numbers(text, self.FACTS)) == expected_rejected
 
+    def test_salah_satu_bukan_kata_bilangan(self):
+        text = "Salah satu pesanan terlambat kembali."
+        assert check_numbers(text, self.FACTS)
+        assert check_numbers("Pesanan diperiksa satu per satu.", self.FACTS)
+
+    def test_satu_sebagai_hitungan_tetap_ditolak(self):
+        assert not check_numbers("Ada satu pesanan terlambat kembali.", self.FACTS)
+        assert not check_numbers("Salah satu dari dua pesanan terlambat.", self.FACTS)
+
     def test_kode_pesanan_karangan_ditolak(self):
         assert not check_numbers("ORD-202612-0099 terlambat.", self.FACTS)
 
@@ -319,7 +360,7 @@ class TestJatuhKeTemplat:
         assert len(gate.calls) == 1
         call = gate.calls[0]
         assert call["feature"] == FEATURE == "assistant"
-        assert call["max_tokens"] == MAX_TOKENS == 120
+        assert call["max_tokens"] == MAX_TOKENS == 160
         assert call["timeout_s"] == 8.5
         assert call["system"] == SYSTEM
         assert "<fakta>" in call["user"]
@@ -340,6 +381,9 @@ class TestJatuhKeTemplat:
     def test_cek_bentuk_gagal(self):
         assert compose(FakeGate("**Ada** 3 pesanan.")) is None
         assert compose(FakeGate("Ada 3 pesanan.\nAda 2 terlambat.")) is None
+
+    def test_jawaban_terpotong_jatuh_ke_templat(self):
+        assert compose(FakeGate("Ada 3 pesanan perlu disiapkan dan 2 terlambat")) is None
 
     def test_cek_angka_gagal(self):
         assert compose(FakeGate("Ada 9 pesanan perlu disiapkan.")) is None
