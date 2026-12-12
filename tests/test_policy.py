@@ -5,7 +5,12 @@ from datetime import date, timedelta
 import pytest
 
 from app.schemas.assistant import AssistantFunction
-from app.schemas.assistant_internal import AssistantArgs, ItemMatch, OrderStatus
+from app.schemas.assistant_internal import (
+    AssistantArgs,
+    ItemMatch,
+    OrderStatus,
+    StockCondition,
+)
 from app.services.policy import (
     PolicyOutcome,
     PolicyReason,
@@ -268,3 +273,38 @@ class TestTanggalStok:
         result = check(INFO, items=[mention("kompor", "MSK-01")], date_from=days(-30), date_to=days(-30))
         assert result.outcome == PolicyOutcome.PROCEED
 
+
+class TestKondisiStok:
+    FUNCTION = AssistantFunction.KONDISI_STOK
+
+    def test_tanpa_alat_lolos(self):
+        result = check(self.FUNCTION, conditions=[StockCondition.RUSAK])
+
+        assert (result.outcome, result.reason) == (PolicyOutcome.PROCEED, PolicyReason.OK)
+        assert result.args.items == []
+
+    def test_alat_disebut_lolos(self):
+        result = check(self.FUNCTION, items=[mention("kompor", "MSK-01")])
+
+        assert (result.outcome, result.reason) == (PolicyOutcome.PROCEED, PolicyReason.OK)
+
+    def test_alat_tak_dikenal_ditanyakan_balik_dengan_tombol_kondisi(self):
+        result = check(self.FUNCTION, items=[mention("kompor", "MSK-01"), mention("golok")])
+
+        assert (result.outcome, result.reason) == (PolicyOutcome.CLARIFY, PolicyReason.ITEM_NOT_FOUND)
+        assert buttons(result) == [("Cek kompor saja", "kondisi alat kompor")]
+
+    def test_alat_ragu_diberi_tombol_kandidat(self):
+        result = check(self.FUNCTION, items=[mention("kompor", weak=("MSK-01", "MSK-02"))])
+
+        assert result.reason == PolicyReason.ITEM_UNCLEAR
+        assert buttons(result) == [
+            ("Kompor Portable", "kondisi alat Kompor Portable"),
+            ("Kompor Windproof", "kondisi alat Kompor Windproof"),
+        ]
+
+    def test_lebih_dari_lima_alat_dipotong(self):
+        result = check(self.FUNCTION, items=[mention("a", "1", "2", "3"), mention("b", "4", "5", "6")])
+
+        assert (result.outcome, result.unchecked_items) == (PolicyOutcome.PROCEED, ["b"])
+        assert [m.raw_name for m in result.args.items] == ["a"]

@@ -18,14 +18,27 @@ from app.intent.features import (
     _rx,
 )
 from app.schemas.assistant import AssistantFunction
+from app.schemas.assistant_internal import StockCondition
 
 # Phrases of the operational requests answered by keyword instead of by the model; matched by
 # `match_operational_request`. Each tuple holds the phrases that select one function.
 BRIEFING_PHRASES: tuple[str, ...] = ("briefing pagi", "briefing hari ini", "briefing")
 ANOMALY_PHRASES: tuple[str, ...] = ("anomali", "janggal", "aneh", "masalah apa")
 
+# Words that name the unit condition a `kondisi_stok` question asks about, per condition, and the
+# phrases that ask about the condition in general (all four conditions).
+CONDITION_WORDS: dict[StockCondition, tuple[str, ...]] = {
+    StockCondition.KOTOR: ("kotor",),
+    StockCondition.DICUCI: ("dicuci", "dicuciin", "cucian", "laundry", "cuci"),
+    StockCondition.RUSAK: ("rusak",),
+    StockCondition.DIPERBAIKI: ("diservis", "servis", "diperbaiki", "perbaikan", "dibenerin"),
+}
+CONDITION_PHRASES: tuple[str, ...] = ("kondisi alat", "kondisi barang", "kondisi stok")
+
 BRIEFING_RE = _rx(BRIEFING_PHRASES)
 ANOMALY_RE = _rx(ANOMALY_PHRASES)
+CONDITION_RE = _rx([*(word for words in CONDITION_WORDS.values() for word in words), *CONDITION_PHRASES])
+CONDITION_RES = {condition: _rx(words) for condition, words in CONDITION_WORDS.items()}
 
 # Words of the messages that ask nothing and are answered without the router: greetings, thanks
 # and acknowledgements, and the words used to address the assistant. Matched by `is_greeting` and
@@ -106,14 +119,15 @@ def decide(question, proba_row, t_clarify):
 
     Order: write-command guard, off-scope guard (checked before the order-code rule so that
     "alamat pelanggan ORD-..." is rejected), order-code rule, operational keyword rule
-    (`match_operational_request`: "briefing pagi", "ada yang janggal hari ini?"), rejection of the
-    out-of-scope class at any confidence, then the confidence threshold below which the assistant
-    asks back.
+    (`match_operational_request`: "briefing pagi", "ada yang janggal hari ini?", "ada alat yang
+    rusak?"), rejection of the out-of-scope class at any confidence, then the confidence threshold
+    below which the assistant asks back.
 
     The operational rule runs after both guards, so a write command or an off-scope request that
-    also contains a briefing or anomaly phrase is still rejected, and after the order-code rule,
-    because a concrete order code is the most specific signal. It runs before the model, whose
-    labels do not include the anomaly list and the briefing.
+    also contains a briefing, anomaly, or condition word is still rejected ("hapus alat yang
+    rusak"), and after the order-code rule, because a concrete order code is the most specific
+    signal. It runs before the model, whose labels do not include the anomaly list, the briefing,
+    and the stock condition list.
     """
     if WRITE.search(question) or OFF_SCOPE.search(question):
         return "ditolak", None
@@ -136,12 +150,17 @@ def match_operational_request(text: str) -> AssistantFunction | None:
     Returns `AssistantFunction.BRIEFING` when `text` asks for the morning briefing ("briefing
     pagi", "Briefing hari ini", the app's quick button text) and
     `AssistantFunction.DAFTAR_ANOMALI` when it asks what is out of the ordinary ("anomali", "ada
-    yang janggal hari ini?", "ada masalah apa hari ini"). Any other text, including plain recap
-    and stock questions, returns None so that the router model decides.
+    yang janggal hari ini?", "ada masalah apa hari ini"), and `AssistantFunction.KONDISI_STOK`
+    when it asks which units are dirty, being washed, broken, or in repair ("ada alat yang rusak
+    ga?", "tenda 4 orang ada yang diservis?", "kondisi alat gimana"). Any other text, including
+    plain recap and stock questions, returns None so that the router model decides.
 
     Matching ignores case, extra spaces and punctuation, and looks for whole words or phrases
-    from `BRIEFING_PHRASES` and `ANOMALY_PHRASES`. A text with phrases of both is a briefing,
-    because the briefing already contains the anomaly list. Pure: no I/O, no model.
+    from `BRIEFING_PHRASES`, `ANOMALY_PHRASES`, and `CONDITION_WORDS` and `CONDITION_PHRASES`.
+    A text with phrases of several functions takes the first in the order briefing, anomaly list,
+    stock condition: the briefing already contains the anomaly list, and an anomaly phrase is a
+    more specific request than a condition word ("ada stok rusak yang janggal" is an anomaly
+    question). Pure: no I/O, no model.
     """
     # tidy up the text to match the phrases
     tidy = re.sub(r"\s+", " ", re.sub(r"[^\w\s]", " ", text.lower())).strip()
@@ -149,6 +168,20 @@ def match_operational_request(text: str) -> AssistantFunction | None:
         return AssistantFunction.BRIEFING
     if ANOMALY_RE.search(tidy):
         return AssistantFunction.DAFTAR_ANOMALI
+    if CONDITION_RE.search(tidy):
+        return AssistantFunction.KONDISI_STOK
+
+
+def stock_conditions(text: str) -> list[StockCondition]:
+    """The unit conditions `text` names, without repeats and in `StockCondition` order.
+
+    "ada alat yang rusak?" gives [RUSAK], "yang kotor atau dicuci" gives [KOTOR, DICUCI], and a text
+    with no condition word ("kondisi alat gimana") gives []. Every word of `CONDITION_WORDS` of a
+    condition counts for it ("diservis" and "diperbaiki" are both DIPERBAIKI). Matching ignores
+    case, extra spaces and punctuation, and looks for whole words. Pure: no I/O, no model.
+    """
+    tidy = " ".join(_words(text))
+    return [condition for condition, pattern in CONDITION_RES.items() if pattern.search(tidy)]
 
 
 def decided_by_rule(question):

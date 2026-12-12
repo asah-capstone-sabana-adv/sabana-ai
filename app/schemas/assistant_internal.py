@@ -33,6 +33,15 @@ class RecapFocus(StrEnum):
     DISIAPKAN = "disiapkan"
 
 
+class StockCondition(StrEnum):
+    """Unit condition a `kondisi_stok` question asks about; declaration order is the order of the answer."""
+
+    KOTOR = "kotor"
+    DICUCI = "dicuci"
+    RUSAK = "rusak"
+    DIPERBAIKI = "diperbaiki"
+
+
 class CollateralType(StrEnum):
     KTP = "KTP"
     SIM = "SIM"
@@ -65,7 +74,9 @@ class ItemMatch(BaseModel):
 class AssistantArgs(BaseModel):
     """Arguments extracted from the question; which fields are used depends on the function."""
 
-    items: list[ItemMatch] = Field(default_factory=list, description="cari_stok and info_alat.")
+    items: list[ItemMatch] = Field(
+        default_factory=list, description="cari_stok and info_alat; kondisi_stok when an item is named."
+    )
     date_from: date | None = Field(default=None, description="rekap_harian.")
     date_to: date | None = None
     date_unclear: bool = Field(
@@ -75,6 +86,9 @@ class AssistantArgs(BaseModel):
     order_code: str | None = Field(default=None, description="cari_pesanan, as typed.")
     order_status: OrderStatus | None = None
     customer_name: str | None = Field(default=None, description="Search text only; never shown in an answer.")
+    conditions: list[StockCondition] = Field(
+        default_factory=list, description="kondisi_stok; the conditions asked about, in `StockCondition` order."
+    )
 
 
 # Results: fs_client -> answer and answer_llm

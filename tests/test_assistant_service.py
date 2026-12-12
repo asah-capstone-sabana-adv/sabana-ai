@@ -11,6 +11,7 @@ from app.schemas.assistant_internal import (
     ItemMatch,
     OrderStatus,
     RecapFocus,
+    StockCondition,
 )
 from app.services.assistant import (
     MAX_QUERY_CHARS,
@@ -57,6 +58,11 @@ class TestSummarizeArgs:
         args = AssistantArgs(date_from=date(2026, 12, 3), date_to=date(2026, 12, 3), recap_focus=RecapFocus.TERLAMBAT)
 
         assert summarize_args(args) == {"date_from": "2026-12-03", "date_to": "2026-12-03", "recap_focus": "terlambat"}
+
+    def test_kondisi(self):
+        args = AssistantArgs(conditions=[StockCondition.KOTOR, StockCondition.RUSAK])
+
+        assert summarize_args(args) == {"conditions": ["kotor", "rusak"]}
 
     def test_hasil_aman_untuk_json(self):
         import json

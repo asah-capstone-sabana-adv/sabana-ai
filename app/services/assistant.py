@@ -107,7 +107,7 @@ class AssistantDeps:
 @dataclass(frozen=True)
 class Reply:
     """A template answer and card, plus the result the LLM may rephrase (recap and orders only;
-    the anomaly list and the briefing are always template answers).
+    the anomaly list, the briefing, and the stock condition list are always template answers).
     """
 
     text: str
@@ -307,8 +307,8 @@ def customer_names(facts: RecapResult | OrderSearchResult | None) -> list[str]:
 
 def summarize_args(args: AssistantArgs) -> dict[str, Any]:
     """The filled arguments for `meta.args`: item_ids (all ids of all mentions, flat), date_from,
-    date_to (ISO text), order_code, order_status (its value), recap_focus (its value), and customer_name.
-    Empty ones are left out.
+    date_to (ISO text), order_code, order_status (its value), recap_focus (its value), customer_name,
+    and conditions (their values). Empty ones are left out.
     """
     item_ids = [item_id for mention in args.items for item_id in mention.item_ids]
     args_dict: dict[str, Any] = {}
@@ -326,6 +326,8 @@ def summarize_args(args: AssistantArgs) -> dict[str, Any]:
         args_dict["recap_focus"] = args.recap_focus.value
     if args.customer_name:
         args_dict["customer_name"] = args.customer_name
+    if args.conditions:
+        args_dict["conditions"] = [condition.value for condition in args.conditions]
     return args_dict
 
 
@@ -415,6 +417,25 @@ async def reply_briefing(
     return Reply(text=text, card=card)
 
 
+async def reply_stock_condition(
+    checked: PolicyResult, body: AskRequest, token: str, deps: AssistantDeps, today: date, as_of: datetime
+) -> Reply:
+    """The active items with units in `checked.args.conditions`, template only (no `Reply.facts`).
+
+    Reads the item list of FS only. When the question named items, only those are listed;
+    `with_unchecked` adds the sentence for the mentions that were over the five-item limit.
+    """
+    stocks = await deps.fs.get_item_stocks(token)
+    item_ids = list(dict.fromkeys(item_id for mention in checked.args.items for item_id in mention.item_ids))
+    asked: list[str] = []
+    if item_ids:
+        names = {item.item_id: item.name for item in body.catalog} | {item.item_id: item.name for item in stocks}
+        asked = [names[item_id] for item_id in item_ids if item_id in names]
+        stocks = [item for item in stocks if item.item_id in item_ids]
+    text, card = answer.answer_stock_condition(stocks, checked.args.conditions, as_of=as_of, asked=asked)
+    return Reply(text=with_unchecked(text, checked.unchecked_items), card=card)
+
+
 REPLY: dict[AssistantFunction, Callable[..., Awaitable[Reply]]] = {
     AssistantFunction.CARI_STOK: reply_stock,
     AssistantFunction.INFO_ALAT: reply_info,
@@ -422,4 +443,5 @@ REPLY: dict[AssistantFunction, Callable[..., Awaitable[Reply]]] = {
     AssistantFunction.CARI_PESANAN: reply_orders,
     AssistantFunction.DAFTAR_ANOMALI: reply_anomalies,
     AssistantFunction.BRIEFING: reply_briefing,
+    AssistantFunction.KONDISI_STOK: reply_stock_condition,
 }

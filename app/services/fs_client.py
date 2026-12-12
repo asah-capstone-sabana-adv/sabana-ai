@@ -171,6 +171,19 @@ def shorten_name(full_name: str) -> str:
     return f"{parsed[0]} {parsed[-1][0]}."
 
 
+def to_item_stock(item: _FsItem) -> ItemStock:
+    """FS item -> the stock counts per condition, before any rental arithmetic."""
+    return ItemStock(
+        item_id=item.item_id,
+        name=item.name,
+        total=item.total_stok,
+        kotor=item.stok_kotor,
+        dicuci=item.stok_dicuci,
+        rusak=item.stok_rusak,
+        diperbaiki=item.stok_diperbaiki,
+    )
+
+
 def to_order_result(order: _FsOrder, today: date) -> OrderResult:
     """Whitelisted FS order -> OrderResult with a short name.
 
@@ -458,20 +471,16 @@ class FsClient:
         data = AnomalyData(
             late_orders=recap.terlambat,
             pending_orders=[to_order_result(order, today) for order in [*submitted, *prepared]],
-            items=[
-                ItemStock(
-                    item_id=item.item_id,
-                    name=item.name,
-                    total=item.total_stok,
-                    kotor=item.stok_kotor,
-                    dicuci=item.stok_dicuci,
-                    rusak=item.stok_rusak,
-                    diperbaiki=item.stok_diperbaiki,
-                )
-                for item in items
-            ],
+            items=[to_item_stock(item) for item in items],
         )
         return recap, data
+
+    async def get_item_stocks(self, token: str) -> list[ItemStock]:
+        """Stock counts of every active catalog item: the item list of `get_anomaly_data`, read
+        without the order and recap sources. Used by `kondisi_stok`, which needs no orders.
+        """
+        items = await self._get_all_pages("/items", _FsItemPage, {"is_active": "true"}, token)
+        return [to_item_stock(item) for item in items]
 
     async def _get_item(self, item_id: str, token: str) -> _FsItem | None:
         payload = await self._get(f"/items/{quote(item_id, safe='')}", "/items/{id}", token)
