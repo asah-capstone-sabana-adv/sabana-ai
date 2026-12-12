@@ -35,7 +35,7 @@ from app.schemas.assistant_internal import (
 from app.services.answer import MAX_ROWS, format_date
 
 FEATURE = "assistant"
-MAX_TOKENS = 120
+MAX_TOKENS = 160
 MIN_REMAINING_S = 3.0
 MAX_SENTENCES = 3
 MAX_CHARS = 400
@@ -75,6 +75,7 @@ _ACTIVE_ONLY_FACT = (
     "pegawai perlu menulis nama yang lebih lengkap"
 )
 
+_IDIOMS = re.compile(r"\b(?:salah satu|satu per satu|satu sama lain)\b", re.IGNORECASE)
 _NUMBER_WORDS = re.compile(
     r"\b(?:" + "|".join(NUMBER_WORDS) + r"|\w*belas|\w*puluh)\b", re.IGNORECASE
 )
@@ -117,11 +118,13 @@ def _order_line(
 
 def _recap_facts(recap: RecapResult, today: date | None) -> Facts:
     when = "hari ini" if today == recap.recap_date else f"pada {format_date(recap.recap_date)}"
+    # `dikembalikan` from the backend holds orders whose return date is the recap date and that
+    # are NOT back yet, so it is named "dijadwalkan kembali" (scheduled to return).
     groups = [
         ("terlambat", recap.terlambat),
         ("perlu disiapkan", recap.disiapkan),
-        ("diambil", recap.diambil),
-        ("dikembalikan", recap.dikembalikan),
+        ("sudah diambil", recap.diambil),
+        ("dijadwalkan kembali", recap.dikembalikan),
     ]
     seen: set[str] = set()
     detailed: list[tuple[str, OrderResult]] = []
@@ -143,14 +146,14 @@ def _recap_facts(recap: RecapResult, today: date | None) -> Facts:
         return facts
 
     facts["pesanan perlu disiapkan"] = recap.total_disiapkan
-    facts[f"pesanan diambil {when}"] = recap.total_diambil
-    facts[f"pesanan dikembalikan {when}"] = recap.total_dikembalikan
+    facts[f"pesanan sudah diambil {when}"] = recap.total_diambil
+    facts[f"pesanan dijadwalkan kembali {when}"] = recap.total_dikembalikan
     facts["pesanan terlambat kembali"] = recap.total_terlambat
     for name, order in detailed:
         label = f"rincian pesanan {name}"
         lines = facts.setdefault(label, [])
         if isinstance(lines, list):
-            lines.append(_order_line(order))
+            lines.append(_order_line(order, with_status=True))
     if unique > len(detailed):
         facts["pesanan yang dirinci"] = f"{len(detailed)} dari {unique} pesanan"
     return facts
@@ -232,13 +235,18 @@ def _has_emoji(text: str) -> bool:
 
 
 def check_shape(text: str) -> bool:
-    """Non-empty, one paragraph, no markdown characters, sentence and length limits respected."""
+    """Non-empty, one paragraph, no markdown characters, sentence and length limits respected.
+
+    The text must end with ".", "!", or "?", so a reply cut off by the token limit is rejected.
+    """
     body = text.strip()
     if not body or "\n" in body or "\r" in body:
         return False
     if len(body) > MAX_CHARS or "<think>" in body.lower():
         return False
     if _MARKDOWN.search(body) or _has_emoji(body):
+        return False
+    if body[-1] not in ".!?":  # cut off by the token limit, or not a finished sentence
         return False
     return _count_sentences(body) <= MAX_SENTENCES
 
@@ -254,7 +262,7 @@ def check_numbers(text: str, facts: Facts) -> bool:
     Beyond the design: a date such as "2 Des" must be a date that is in the facts, so a day that
     only matches some other number in the facts (a quantity, a late-day count) is rejected.
     """
-    if _NUMBER_WORDS.search(text):
+    if _NUMBER_WORDS.search(_IDIOMS.sub(" ", text)):
         return False
     rendered = render_facts(facts)
     if not set(re.findall(r"\d+", text)) <= set(re.findall(r"\d+", rendered)):
