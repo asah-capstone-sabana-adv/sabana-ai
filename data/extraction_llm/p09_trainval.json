@@ -1,0 +1,6790 @@
+{
+ "P": [
+  {
+   "id": "chat-009",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-011",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-012",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-014",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-015",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-018",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-021",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-022",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-029",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-031",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-032",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-039",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-046",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-048",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-051",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-055",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-059",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-063",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-065",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-066",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-071",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-078",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-086",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-088",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-089",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-092",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-093",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-101",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-106",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-109",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-116",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-117",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-122",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-126",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-129",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-132",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-133",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-137",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-138",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-141",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-146",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-147",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-154",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-161",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-166",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-169",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-173",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-175",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-183",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-184",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-185",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-187",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-189",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-191",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-192",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-205",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-208",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-209",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-211",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-212",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-217",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-223",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-229",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-232",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-234",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-239",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-246",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-252",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-258",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-259",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-260",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-261",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-263",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-264",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-273",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-275",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-277",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-279",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-283",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-293",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-296",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-309",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-313",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-316",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-318",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-321",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-325",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-327",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-328",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-330",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-334",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-335",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-337",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-338",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-346",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-347",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-348",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-350",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-351",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-354",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-357",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-359",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-362",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-363",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-364",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-380",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": "2026-11-21",
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-381",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "gas baru bisa ga?",
+     "top1": "MSK-11",
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.01
+  },
+  {
+   "id": "chat-391",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-400",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-401",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "Nanda Permata",
+     "top1": null,
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-407",
+   "llm_model": null,
+   "warnings": [],
+   "items": [
+    {
+     "raw_name": "Tenda segiiga 1",
+     "top1": null,
+     "quantity": null
+    },
+    {
+     "raw_name": "Flyseet hexagonal",
+     "top1": "SLT-03",
+     "quantity": 1
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": "Nisa",
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-409",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-412",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-415",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-418",
+   "llm_model": null,
+   "warnings": [],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": "saya dika terima kasih, ambilnya senin abis dzuhur",
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-419",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-421",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-422",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-424",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-428",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-436",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-449",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-451",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-452",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-453",
+   "llm_model": null,
+   "warnings": [],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": "haikal",
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-455",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-456",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-460",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-462",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-465",
+   "llm_model": null,
+   "warnings": [],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": "saya Indah Ramadhan",
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-468",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-470",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-472",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": "2026-09-30",
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-480",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "tenda dome 4 hitam 1 pcs ambilnya 26/09/2026",
+     "top1": null,
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-482",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-484",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "september jam 10",
+     "top1": "AKS-05",
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-493",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-496",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-498",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-499",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-508",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": "2026-10-05",
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-509",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-514",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "Tenda 12 Orang",
+     "top1": null,
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-519",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-520",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "tenda mono 2",
+     "top1": "TND-05",
+     "quantity": null
+    },
+    {
+     "raw_name": "lampu tumblr",
+     "top1": null,
+     "quantity": 2
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-521",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "LMP KEPALA",
+     "top1": null,
+     "quantity": 2
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-532",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-535",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-538",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-539",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-543",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-544",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-549",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-550",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-556",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-558",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-565",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-568",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-574",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-586",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "power bank 10000",
+     "top1": "AKS-05",
+     "quantity": 2
+    },
+    {
+     "raw_name": "tenda biru",
+     "top1": null,
+     "quantity": 1
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-600",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-605",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-611",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-612",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-613",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-620",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-622",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-623",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-637",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "tenda borneo 4",
+     "top1": "TND-04",
+     "quantity": 1
+    },
+    {
+     "raw_name": "celana outdoor",
+     "top1": "PKN-03",
+     "quantity": 2
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-644",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-646",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "Tenda keluarga malano",
+     "top1": "TND-03",
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-647",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-650",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-652",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-653",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "Rizkyii",
+     "top1": null,
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-654",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-655",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-659",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-662",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-663",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-667",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-668",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "Speaker portable,2 Sleeping bag bayi,Grill pan komplit,3 Cooking set 200,Lampu tenda bisa nego ga?, ini Lutfi, makasih kak, untuk 30-10-2026",
+     "top1": null,
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-670",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-671",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-676",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-677",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "kursi",
+     "top1": "FNT-01",
+     "quantity": null
+    },
+    {
+     "raw_name": "tenda pramuka 8 org",
+     "top1": "TND-07",
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-685",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-687",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "tikar",
+     "top1": null,
+     "quantity": 1
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-689",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-691",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-693",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-694",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-698",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-700",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-702",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-704",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-707",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-708",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-709",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-712",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-719",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-720",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-722",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-725",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-727",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-728",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-730",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-731",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-737",
+   "llm_model": null,
+   "warnings": [],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": "saya Larasii ambilnya 21-09-2026 makasih kak 😁",
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-743",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-747",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  },
+  {
+   "id": "chat-748",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.0
+  }
+ ],
+ "P+L": [
+  {
+   "id": "chat-009",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "CARRIER 60L",
+     "top1": "CAR-02",
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 3.67
+  },
+  {
+   "id": "chat-011",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "FLYSHEET UK 3X3",
+     "top1": "SLT-01",
+     "quantity": null
+    }
+   ],
+   "pickup_date": "2026-09-04",
+   "customer_name": null,
+   "seconds": 1.78
+  },
+  {
+   "id": "chat-012",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "sleeping bag tebal",
+     "top1": "TDR-02",
+     "quantity": 4
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 2.09
+  },
+  {
+   "id": "chat-014",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [],
+   "items": [
+    {
+     "raw_name": "celana quickdry",
+     "top1": "PKN-03",
+     "quantity": null
+    },
+    {
+     "raw_name": "jaket polar",
+     "top1": "PKN-01",
+     "quantity": null
+    },
+    {
+     "raw_name": "sb polar",
+     "top1": "TDR-01",
+     "quantity": null
+    }
+   ],
+   "pickup_date": "2026-10-27",
+   "customer_name": "Hendra",
+   "seconds": 1.6
+  },
+  {
+   "id": "chat-015",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "matras",
+     "top1": "TDR-03",
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 1.35
+  },
+  {
+   "id": "chat-018",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "tenda besar",
+     "top1": "TND-07",
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.98
+  },
+  {
+   "id": "chat-021",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "hammock camping warna orange",
+     "top1": "SLT-05",
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 1.69
+  },
+  {
+   "id": "chat-022",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "matras spon",
+     "top1": "TDR-03",
+     "quantity": 4
+    },
+    {
+     "raw_name": "carrier 85L",
+     "top1": "CAR-01",
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 1.99
+  },
+  {
+   "id": "chat-029",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "sendok garpu",
+     "top1": "MSK-09",
+     "quantity": null
+    }
+   ],
+   "pickup_date": "2026-09-22",
+   "customer_name": null,
+   "seconds": 1.52
+  },
+  {
+   "id": "chat-031",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "refill gas",
+     "top1": "MSK-10",
+     "quantity": 2
+    }
+   ],
+   "pickup_date": "2026-10-13",
+   "customer_name": null,
+   "seconds": 1.97
+  },
+  {
+   "id": "chat-032",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "hammock camping",
+     "top1": "SLT-05",
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 1.41
+  },
+  {
+   "id": "chat-039",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "tenda prisma",
+     "top1": "TND-07",
+     "quantity": null
+    },
+    {
+     "raw_name": "carrier 60L",
+     "top1": "CAR-02",
+     "quantity": 1
+    },
+    {
+     "raw_name": "rak piring camping",
+     "top1": null,
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 2.25
+  },
+  {
+   "id": "chat-046",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "tongkat hiking",
+     "top1": "AKS-01",
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 1.58
+  },
+  {
+   "id": "chat-048",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "gas kaleng",
+     "top1": "MSK-10",
+     "quantity": 2
+    },
+    {
+     "raw_name": "sleeping bag bayi",
+     "top1": "TDR-02",
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 1.61
+  },
+  {
+   "id": "chat-051",
+   "llm_model": null,
+   "warnings": [
+    "NAME_MISSING",
+    "LLM_SKIPPED",
+    "ITEMS_NOT_EXTRACTED"
+   ],
+   "items": [],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 15.02
+  },
+  {
+   "id": "chat-055",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "flysheet uk 3x3",
+     "top1": "SLT-01",
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 1.88
+  },
+  {
+   "id": "chat-059",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "sendok garpu",
+     "top1": "MSK-09",
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 2.15
+  },
+  {
+   "id": "chat-063",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "flysheet",
+     "top1": "SLT-01",
+     "quantity": 1
+    },
+    {
+     "raw_name": "kompor portable",
+     "top1": "MSK-04",
+     "quantity": 4
+    }
+   ],
+   "pickup_date": "2026-10-09",
+   "customer_name": null,
+   "seconds": 1.72
+  },
+  {
+   "id": "chat-065",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "gas kaleng",
+     "top1": "MSK-10",
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 1.45
+  },
+  {
+   "id": "chat-066",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "celana gunung",
+     "top1": "PKN-03",
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 1.38
+  },
+  {
+   "id": "chat-071",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "tenda besar 6",
+     "top1": "TND-01",
+     "quantity": null
+    },
+    {
+     "raw_name": "kompor gasmate",
+     "top1": "MSK-04",
+     "quantity": 1
+    },
+    {
+     "raw_name": "kompor lipat",
+     "top1": null,
+     "quantity": null
+    }
+   ],
+   "pickup_date": "2026-11-26",
+   "customer_name": null,
+   "seconds": 2.34
+  },
+  {
+   "id": "chat-078",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "kursi camping",
+     "top1": "FNT-01",
+     "quantity": null
+    }
+   ],
+   "pickup_date": "2026-12-19",
+   "customer_name": null,
+   "seconds": 1.74
+  },
+  {
+   "id": "chat-086",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "kursi lipat mini",
+     "top1": "FNT-01",
+     "quantity": 3
+    },
+    {
+     "raw_name": "set alat makan",
+     "top1": "MSK-09",
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 1.79
+  },
+  {
+   "id": "chat-088",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "kompor mini",
+     "top1": "MSK-04",
+     "quantity": 1
+    },
+    {
+     "raw_name": "tongkat gunung",
+     "top1": null,
+     "quantity": 2
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 1.78
+  },
+  {
+   "id": "chat-089",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "tenda dome 4",
+     "top1": "TND-03",
+     "quantity": null
+    }
+   ],
+   "pickup_date": "2026-09-23",
+   "customer_name": null,
+   "seconds": 1.69
+  },
+  {
+   "id": "chat-092",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "refill gas",
+     "top1": "MSK-10",
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 1.79
+  },
+  {
+   "id": "chat-093",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "kursi camping",
+     "top1": "FNT-01",
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 1.22
+  },
+  {
+   "id": "chat-101",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "tas carrier 60L",
+     "top1": "CAR-02",
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 2.14
+  },
+  {
+   "id": "chat-106",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [],
+   "items": [
+    {
+     "raw_name": "flysheet 3x3",
+     "top1": "SLT-01",
+     "quantity": null
+    },
+    {
+     "raw_name": "hammock",
+     "top1": "SLT-05",
+     "quantity": 4
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": "Eko",
+   "seconds": 11.73
+  },
+  {
+   "id": "chat-109",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "paket grill pan",
+     "top1": "MSK-07",
+     "quantity": null
+    }
+   ],
+   "pickup_date": "2026-12-13",
+   "customer_name": null,
+   "seconds": 1.58
+  },
+  {
+   "id": "chat-116",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "tongkat gunung",
+     "top1": null,
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 1.26
+  },
+  {
+   "id": "chat-117",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "trekking pole",
+     "top1": "AKS-01",
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 1.38
+  },
+  {
+   "id": "chat-122",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "grill pan komplit",
+     "top1": "MSK-07",
+     "quantity": null
+    }
+   ],
+   "pickup_date": "2026-12-13",
+   "customer_name": null,
+   "seconds": 2.29
+  },
+  {
+   "id": "chat-126",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "sb bulu tebal",
+     "top1": "TDR-02",
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 1.68
+  },
+  {
+   "id": "chat-129",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "set alat makan",
+     "top1": "MSK-09",
+     "quantity": 4
+    },
+    {
+     "raw_name": "tenda pramuka",
+     "top1": "TND-07",
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 2.21
+  },
+  {
+   "id": "chat-132",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "Flyseet (3x3)",
+     "top1": "SLT-01",
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 1.98
+  },
+  {
+   "id": "chat-133",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "tenda prisma",
+     "top1": "TND-07",
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 1.58
+  },
+  {
+   "id": "chat-137",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [],
+   "items": [
+    {
+     "raw_name": "tas gunung 70L",
+     "top1": "CAR-01",
+     "quantity": null
+    },
+    {
+     "raw_name": "matras",
+     "top1": "TDR-03",
+     "quantity": 2
+    },
+    {
+     "raw_name": "kompor portable",
+     "top1": "MSK-04",
+     "quantity": 1
+    }
+   ],
+   "pickup_date": "2026-11-05",
+   "customer_name": "Wulan",
+   "seconds": 2.71
+  },
+  {
+   "id": "chat-138",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "MEJA CAMPING",
+     "top1": "FNT-03",
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 1.48
+  },
+  {
+   "id": "chat-141",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "flyshit uk 3x3",
+     "top1": "SLT-01",
+     "quantity": 1
+    }
+   ],
+   "pickup_date": "2026-10-30",
+   "customer_name": null,
+   "seconds": 2.1
+  },
+  {
+   "id": "chat-146",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "SB",
+     "top1": "TDR-02",
+     "quantity": 3
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 1.38
+  },
+  {
+   "id": "chat-147",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "trekking pole",
+     "top1": "AKS-01",
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 3.11
+  },
+  {
+   "id": "chat-154",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "trekking pole",
+     "top1": "AKS-01",
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 2.09
+  },
+  {
+   "id": "chat-161",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "carrier 70L warna navy",
+     "top1": "CAR-01",
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 1.4
+  },
+  {
+   "id": "chat-166",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "set alat makan",
+     "top1": "MSK-09",
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 1.29
+  },
+  {
+   "id": "chat-169",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "tenda 4 orang",
+     "top1": "TND-03",
+     "quantity": 1
+    },
+    {
+     "raw_name": "tenda prisma",
+     "top1": "TND-07",
+     "quantity": 1
+    }
+   ],
+   "pickup_date": "2026-11-13",
+   "customer_name": null,
+   "seconds": 1.84
+  },
+  {
+   "id": "chat-173",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "kursi camping",
+     "top1": "FNT-01",
+     "quantity": null
+    }
+   ],
+   "pickup_date": "2026-12-19",
+   "customer_name": null,
+   "seconds": 1.8
+  },
+  {
+   "id": "chat-175",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "tenda dome 4 warna hitam",
+     "top1": "TND-03",
+     "quantity": 1
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 1.89
+  },
+  {
+   "id": "chat-183",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "tenda 8 orang",
+     "top1": "TND-07",
+     "quantity": 1
+    }
+   ],
+   "pickup_date": "2026-12-05",
+   "customer_name": null,
+   "seconds": 1.27
+  },
+  {
+   "id": "chat-184",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "celana quickdry",
+     "top1": "PKN-03",
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 1.7
+  },
+  {
+   "id": "chat-185",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "refill gas",
+     "top1": "MSK-10",
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 1.76
+  },
+  {
+   "id": "chat-187",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "TEMPAT TIDUR GANTUNG",
+     "top1": "SLT-05",
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 1.9
+  },
+  {
+   "id": "chat-189",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "hedlamp",
+     "top1": "LMP-02",
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 1.57
+  },
+  {
+   "id": "chat-191",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "hammock camping",
+     "top1": "SLT-05",
+     "quantity": 3
+    },
+    {
+     "raw_name": "celana outdoor",
+     "top1": "PKN-03",
+     "quantity": 2
+    }
+   ],
+   "pickup_date": "2026-10-27",
+   "customer_name": null,
+   "seconds": 1.99
+  },
+  {
+   "id": "chat-192",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "kompor portable",
+     "top1": "MSK-04",
+     "quantity": 1
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 1.27
+  },
+  {
+   "id": "chat-205",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [],
+   "items": [
+    {
+     "raw_name": "matras camping",
+     "top1": "TDR-03",
+     "quantity": 3
+    },
+    {
+     "raw_name": "kompor kovar",
+     "top1": "MSK-04",
+     "quantity": null
+    },
+    {
+     "raw_name": "tenda 6 orang",
+     "top1": "TND-01",
+     "quantity": null
+    }
+   ],
+   "pickup_date": "2026-10-11",
+   "customer_name": "Ilham",
+   "seconds": 1.79
+  },
+  {
+   "id": "chat-208",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "refill gas",
+     "top1": "MSK-10",
+     "quantity": 1
+    },
+    {
+     "raw_name": "meja lipat",
+     "top1": "FNT-03",
+     "quantity": 3
+    }
+   ],
+   "pickup_date": "2026-10-10",
+   "customer_name": null,
+   "seconds": 2.09
+  },
+  {
+   "id": "chat-209",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "tenda kapasitas 6",
+     "top1": "TND-01",
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 1.48
+  },
+  {
+   "id": "chat-211",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [],
+   "items": [
+    {
+     "raw_name": "tenda kap 4 x4",
+     "top1": "TND-03",
+     "quantity": null
+    },
+    {
+     "raw_name": "kompor kovar",
+     "top1": "MSK-04",
+     "quantity": 1
+    },
+    {
+     "raw_name": "tenda dome 4",
+     "top1": "TND-03",
+     "quantity": null
+    }
+   ],
+   "pickup_date": "2026-11-26",
+   "customer_name": "Galih",
+   "seconds": 2.38
+  },
+  {
+   "id": "chat-212",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "carrier sedang",
+     "top1": "CAR-02",
+     "quantity": 2
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 1.3
+  },
+  {
+   "id": "chat-217",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "kompor portable",
+     "top1": "MSK-04",
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 1.59
+  },
+  {
+   "id": "chat-223",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [],
+   "items": [
+    {
+     "raw_name": "sendok garpu",
+     "top1": "MSK-09",
+     "quantity": 1
+    },
+    {
+     "raw_name": "TENDA 4 ORANG",
+     "top1": "TND-03",
+     "quantity": 3
+    }
+   ],
+   "pickup_date": "2026-10-01",
+   "customer_name": "lia",
+   "seconds": 2.59
+  },
+  {
+   "id": "chat-229",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "jaket gunung",
+     "top1": "PKN-01",
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 1.48
+  },
+  {
+   "id": "chat-232",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "headlamp",
+     "top1": "LMP-02",
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 1.49
+  },
+  {
+   "id": "chat-234",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "jaket polar warna navy",
+     "top1": "PKN-01",
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 8.44
+  },
+  {
+   "id": "chat-239",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "tenda kap 4",
+     "top1": "TND-03",
+     "quantity": 1
+    }
+   ],
+   "pickup_date": "2026-09-28",
+   "customer_name": null,
+   "seconds": 2.09
+  },
+  {
+   "id": "chat-246",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "Jaket gunung",
+     "top1": "PKN-01",
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 1.23
+  },
+  {
+   "id": "chat-252",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "tongkat hiking",
+     "top1": "AKS-01",
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 1.3
+  },
+  {
+   "id": "chat-258",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [],
+   "items": [
+    {
+     "raw_name": "tenda dome 4",
+     "top1": "TND-03",
+     "quantity": null
+    },
+    {
+     "raw_name": "Flyseet (3x3)",
+     "top1": "SLT-01",
+     "quantity": 1
+    }
+   ],
+   "pickup_date": "2026-09-28",
+   "customer_name": "Hendra",
+   "seconds": 2.12
+  },
+  {
+   "id": "chat-259",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "tenda 6 orang",
+     "top1": "TND-01",
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 1.56
+  },
+  {
+   "id": "chat-260",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "jaket gunung",
+     "top1": "PKN-01",
+     "quantity": 3
+    },
+    {
+     "raw_name": "flysheet 4x6",
+     "top1": "SLT-03",
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 1.3
+  },
+  {
+   "id": "chat-261",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "kursi kecil",
+     "top1": "FNT-01",
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 1.36
+  },
+  {
+   "id": "chat-263",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "hammock camping",
+     "top1": "SLT-05",
+     "quantity": 1
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 1.33
+  },
+  {
+   "id": "chat-264",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "refil gas kaleng",
+     "top1": "MSK-10",
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 1.53
+  },
+  {
+   "id": "chat-273",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "tenda pramuka",
+     "top1": "TND-07",
+     "quantity": null
+    }
+   ],
+   "pickup_date": "2026-12-05",
+   "customer_name": null,
+   "seconds": 2.39
+  },
+  {
+   "id": "chat-275",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "Tenda kap 4",
+     "top1": "TND-03",
+     "quantity": null
+    }
+   ],
+   "pickup_date": "2026-10-27",
+   "customer_name": null,
+   "seconds": 1.69
+  },
+  {
+   "id": "chat-277",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "FLYSHEET 4X6",
+     "top1": "SLT-03",
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 1.58
+  },
+  {
+   "id": "chat-279",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [],
+   "items": [
+    {
+     "raw_name": "kompor portable",
+     "top1": "MSK-04",
+     "quantity": null
+    },
+    {
+     "raw_name": "set alat makan",
+     "top1": "MSK-09",
+     "quantity": null
+    },
+    {
+     "raw_name": "tenda pramuka",
+     "top1": "TND-07",
+     "quantity": 4
+    }
+   ],
+   "pickup_date": "2026-09-19",
+   "customer_name": "Lia",
+   "seconds": 4.46
+  },
+  {
+   "id": "chat-283",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "tenda dome 4",
+     "top1": "TND-03",
+     "quantity": null
+    }
+   ],
+   "pickup_date": "2026-12-12",
+   "customer_name": null,
+   "seconds": 0.74
+  },
+  {
+   "id": "chat-293",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "tenda besar 6",
+     "top1": "TND-01",
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 1.38
+  },
+  {
+   "id": "chat-296",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "grill pan komplit",
+     "top1": "MSK-07",
+     "quantity": null
+    }
+   ],
+   "pickup_date": "2026-12-13",
+   "customer_name": null,
+   "seconds": 1.88
+  },
+  {
+   "id": "chat-309",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "meja camping",
+     "top1": "FNT-03",
+     "quantity": 2
+    },
+    {
+     "raw_name": "jaket waterproof",
+     "top1": "PKN-01",
+     "quantity": 2
+    }
+   ],
+   "pickup_date": "2026-11-02",
+   "customer_name": null,
+   "seconds": 2.61
+  },
+  {
+   "id": "chat-313",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "tenda tendaki 4",
+     "top1": "TND-04",
+     "quantity": 3
+    },
+    {
+     "raw_name": "Flyseet (3x3)",
+     "top1": "SLT-01",
+     "quantity": 3
+    },
+    {
+     "raw_name": "lampu kepala",
+     "top1": "LMP-02",
+     "quantity": 4
+    },
+    {
+     "raw_name": "tenda kap 12",
+     "top1": null,
+     "quantity": null
+    }
+   ],
+   "pickup_date": "2026-11-13",
+   "customer_name": null,
+   "seconds": 4.76
+  },
+  {
+   "id": "chat-316",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "kursi lipat mini",
+     "top1": "FNT-01",
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 1.77
+  },
+  {
+   "id": "chat-318",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "PICKUP_DATE_PAST"
+   ],
+   "items": [
+    {
+     "raw_name": "flysheet 3x3",
+     "top1": "SLT-01",
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": "Dimas",
+   "seconds": 2.0
+  },
+  {
+   "id": "chat-321",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "tenda 4 orang",
+     "top1": "TND-03",
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 2.4
+  },
+  {
+   "id": "chat-325",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "tempat tidur gantung",
+     "top1": "SLT-05",
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 1.27
+  },
+  {
+   "id": "chat-327",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "TENDA 4 ORANG (4)",
+     "top1": "TND-04",
+     "quantity": 1
+    },
+    {
+     "raw_name": "tenda 4 org",
+     "top1": "TND-04",
+     "quantity": 1
+    }
+   ],
+   "pickup_date": "2026-10-29",
+   "customer_name": null,
+   "seconds": 2.79
+  },
+  {
+   "id": "chat-328",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "tenda 4 orang",
+     "top1": "TND-03",
+     "quantity": 1
+    }
+   ],
+   "pickup_date": "2026-12-12",
+   "customer_name": null,
+   "seconds": 2.01
+  },
+  {
+   "id": "chat-330",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "kursi camping",
+     "top1": "FNT-01",
+     "quantity": null
+    },
+    {
+     "raw_name": "kompor lipat",
+     "top1": null,
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 2.03
+  },
+  {
+   "id": "chat-334",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "meja lipat",
+     "top1": "FNT-03",
+     "quantity": 3
+    },
+    {
+     "raw_name": "TENDA DOME 4 x4",
+     "top1": "TND-04",
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 1.96
+  },
+  {
+   "id": "chat-335",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "tenda 4 orang warna krem",
+     "top1": "TND-04",
+     "quantity": 4
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 1.88
+  },
+  {
+   "id": "chat-337",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "sleeping bag standar",
+     "top1": "TDR-01",
+     "quantity": 3
+    },
+    {
+     "raw_name": "lampu petromaks",
+     "top1": null,
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 2.1
+  },
+  {
+   "id": "chat-338",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "senter kepala",
+     "top1": "LMP-02",
+     "quantity": 1
+    }
+   ],
+   "pickup_date": "2026-11-09",
+   "customer_name": null,
+   "seconds": 1.86
+  },
+  {
+   "id": "chat-346",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "head lamp",
+     "top1": "LMP-02",
+     "quantity": null
+    },
+    {
+     "raw_name": "sendok garpu",
+     "top1": "MSK-09",
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 1.63
+  },
+  {
+   "id": "chat-347",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "sepatu",
+     "top1": "SPT-01",
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 1.36
+  },
+  {
+   "id": "chat-348",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "sepatu hiking",
+     "top1": "SPT-01",
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 0.65
+  },
+  {
+   "id": "chat-350",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [],
+   "items": [
+    {
+     "raw_name": "carrier 70L warna merah",
+     "top1": "CAR-01",
+     "quantity": 4
+    },
+    {
+     "raw_name": "meja lipat",
+     "top1": "FNT-03",
+     "quantity": 4
+    }
+   ],
+   "pickup_date": "2026-09-07",
+   "customer_name": "Yuda",
+   "seconds": 2.71
+  },
+  {
+   "id": "chat-351",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "MATRAS FOIL",
+     "top1": "TDR-03",
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 2.35
+  },
+  {
+   "id": "chat-354",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "sb bulu tebal",
+     "top1": "TDR-02",
+     "quantity": 1
+    },
+    {
+     "raw_name": "celana outdoor",
+     "top1": "PKN-03",
+     "quantity": null
+    }
+   ],
+   "pickup_date": "2026-11-04",
+   "customer_name": null,
+   "seconds": 1.94
+  },
+  {
+   "id": "chat-357",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "gas kaleng",
+     "top1": "MSK-10",
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 1.58
+  },
+  {
+   "id": "chat-359",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "trekking pole",
+     "top1": "AKS-01",
+     "quantity": 4
+    },
+    {
+     "raw_name": "tenda besar 6",
+     "top1": "TND-01",
+     "quantity": null
+    }
+   ],
+   "pickup_date": "2026-10-15",
+   "customer_name": null,
+   "seconds": 2.62
+  },
+  {
+   "id": "chat-362",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "tongkat gunung",
+     "top1": null,
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 1.66
+  },
+  {
+   "id": "chat-363",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "hammock",
+     "top1": "SLT-05",
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 2.2
+  },
+  {
+   "id": "chat-364",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "sb polar",
+     "top1": "TDR-01",
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 2.49
+  },
+  {
+   "id": "chat-380",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "carier",
+     "top1": "CAR-01",
+     "quantity": 1
+    },
+    {
+     "raw_name": "clana quickdry",
+     "top1": "PKN-03",
+     "quantity": null
+    }
+   ],
+   "pickup_date": "2026-11-21",
+   "customer_name": null,
+   "seconds": 3.33
+  },
+  {
+   "id": "chat-381",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "gas",
+     "top1": "MSK-11",
+     "quantity": 2
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 1.39
+  },
+  {
+   "id": "chat-391",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "sleepingbag polar 3",
+     "top1": "TDR-01",
+     "quantity": 3
+    },
+    {
+     "raw_name": "tnd 6 org",
+     "top1": "TND-02",
+     "quantity": 1
+    },
+    {
+     "raw_name": "sleeping bag polar bulu tebal 1",
+     "top1": "TDR-02",
+     "quantity": 1
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 3.62
+  },
+  {
+   "id": "chat-400",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "RAINCOVER",
+     "top1": "CAR-04",
+     "quantity": 2
+    }
+   ],
+   "pickup_date": "2026-09-28",
+   "customer_name": null,
+   "seconds": 1.9
+  },
+  {
+   "id": "chat-401",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [],
+   "items": [
+    {
+     "raw_name": "meja",
+     "top1": "FNT-03",
+     "quantity": 4
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": "Nanda Permata",
+   "seconds": 1.68
+  },
+  {
+   "id": "chat-407",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [],
+   "items": [
+    {
+     "raw_name": "Tenda segiiga",
+     "top1": null,
+     "quantity": 1
+    },
+    {
+     "raw_name": "Nesting DS-300",
+     "top1": "MSK-02",
+     "quantity": null
+    },
+    {
+     "raw_name": "Flyseet hexagonal",
+     "top1": "SLT-03",
+     "quantity": 1
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": "Nisa",
+   "seconds": 2.82
+  },
+  {
+   "id": "chat-409",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "paket bbq",
+     "top1": "MSK-07",
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 1.47
+  },
+  {
+   "id": "chat-412",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [],
+   "items": [
+    {
+     "raw_name": "PAUCI",
+     "top1": null,
+     "quantity": 1
+    },
+    {
+     "raw_name": "NESTING KECIL",
+     "top1": "MSK-01",
+     "quantity": 2
+    },
+    {
+     "raw_name": "HAMOCK",
+     "top1": "SLT-05",
+     "quantity": null
+    },
+    {
+     "raw_name": "POWERBANK",
+     "top1": "AKS-05",
+     "quantity": null
+    }
+   ],
+   "pickup_date": "2026-10-31",
+   "customer_name": "gilang",
+   "seconds": 1.9
+  },
+  {
+   "id": "chat-415",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [],
+   "items": [
+    {
+     "raw_name": "krusi sedang",
+     "top1": "FNT-02",
+     "quantity": 2
+    },
+    {
+     "raw_name": "sleeping bag bai",
+     "top1": "TDR-01",
+     "quantity": 1
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": "haikal permata",
+   "seconds": 1.17
+  },
+  {
+   "id": "chat-418",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [],
+   "items": [
+    {
+     "raw_name": "sleeping bag polar bulu tebal",
+     "top1": "TDR-02",
+     "quantity": 1
+    },
+    {
+     "raw_name": "btool air",
+     "top1": null,
+     "quantity": 1
+    }
+   ],
+   "pickup_date": "2026-11-09",
+   "customer_name": "saya dika terima kasih, ambilnya senin abis dzuhur",
+   "seconds": 3.63
+  },
+  {
+   "id": "chat-419",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "kacaata sepeda",
+     "top1": "AKS-04",
+     "quantity": 1
+    },
+    {
+     "raw_name": "kursi malas",
+     "top1": null,
+     "quantity": 1
+    }
+   ],
+   "pickup_date": "2026-11-08",
+   "customer_name": null,
+   "seconds": 1.29
+  },
+  {
+   "id": "chat-421",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "kompor gas",
+     "top1": "MSK-07",
+     "quantity": 1
+    },
+    {
+     "raw_name": "head lamp",
+     "top1": "LMP-02",
+     "quantity": null
+    }
+   ],
+   "pickup_date": "2026-10-21",
+   "customer_name": null,
+   "seconds": 1.87
+  },
+  {
+   "id": "chat-422",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [],
+   "items": [
+    {
+     "raw_name": "sleeping bag polar standar",
+     "top1": "TDR-01",
+     "quantity": 1
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": "tari",
+   "seconds": 1.79
+  },
+  {
+   "id": "chat-424",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "tenda kap 4 x 1",
+     "top1": "TND-03",
+     "quantity": 1
+    },
+    {
+     "raw_name": "sb tebal",
+     "top1": "TDR-02",
+     "quantity": 1
+    },
+    {
+     "raw_name": "cooking set ds-300",
+     "top1": "MSK-02",
+     "quantity": 1
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 1.99
+  },
+  {
+   "id": "chat-428",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [],
+   "items": [
+    {
+     "raw_name": "keril 60l",
+     "top1": "CAR-02",
+     "quantity": 1
+    }
+   ],
+   "pickup_date": "2026-10-25",
+   "customer_name": "tegar saputra",
+   "seconds": 1.57
+  },
+  {
+   "id": "chat-436",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "komppr gas",
+     "top1": "MSK-04",
+     "quantity": 1
+    },
+    {
+     "raw_name": "tenda kap 4",
+     "top1": "TND-03",
+     "quantity": 3
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 1.69
+  },
+  {
+   "id": "chat-449",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "cooking set kecil",
+     "top1": "MSK-01",
+     "quantity": null
+    },
+    {
+     "raw_name": "slepping bag polar bulu tebal",
+     "top1": "TDR-02",
+     "quantity": null
+    }
+   ],
+   "pickup_date": "2026-10-18",
+   "customer_name": null,
+   "seconds": 1.89
+  },
+  {
+   "id": "chat-451",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [],
+   "items": [
+    {
+     "raw_name": "flyset",
+     "top1": "SLT-01",
+     "quantity": 2
+    },
+    {
+     "raw_name": "tenad molucas",
+     "top1": "TND-01",
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": "Hanif",
+   "seconds": 0.86
+  },
+  {
+   "id": "chat-452",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "tendah molucas 6 pro",
+     "top1": "TND-01",
+     "quantity": null
+    },
+    {
+     "raw_name": "carier sedang",
+     "top1": null,
+     "quantity": 1
+    }
+   ],
+   "pickup_date": "2026-09-14",
+   "customer_name": null,
+   "seconds": 2.11
+  },
+  {
+   "id": "chat-453",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [],
+   "items": [
+    {
+     "raw_name": "sb",
+     "top1": "TDR-02",
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": "haikal",
+   "seconds": 1.48
+  },
+  {
+   "id": "chat-455",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [],
+   "items": [
+    {
+     "raw_name": "Tenda kapasitas 6",
+     "top1": "TND-01",
+     "quantity": 3
+    }
+   ],
+   "pickup_date": "2026-09-16",
+   "customer_name": "fikri",
+   "seconds": 1.8
+  },
+  {
+   "id": "chat-456",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "sb polar standar",
+     "top1": "TDR-01",
+     "quantity": 3
+    },
+    {
+     "raw_name": "kompor camping",
+     "top1": "MSK-04",
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 2.06
+  },
+  {
+   "id": "chat-460",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "Tenda segitiga",
+     "top1": null,
+     "quantity": 1
+    },
+    {
+     "raw_name": "Refill gas",
+     "top1": "MSK-10",
+     "quantity": 3
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 1.27
+  },
+  {
+   "id": "chat-462",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "feyseet 3x3",
+     "top1": "SLT-01",
+     "quantity": 1
+    },
+    {
+     "raw_name": "hammock camping",
+     "top1": "SLT-05",
+     "quantity": 1
+    },
+    {
+     "raw_name": "nesting 3x",
+     "top1": "MSK-02",
+     "quantity": 3
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 2.71
+  },
+  {
+   "id": "chat-465",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [],
+   "items": [
+    {
+     "raw_name": "Kompas orienteering",
+     "top1": "AKS-03",
+     "quantity": 1
+    },
+    {
+     "raw_name": "Set sendok garpu",
+     "top1": "MSK-09",
+     "quantity": 1
+    },
+    {
+     "raw_name": "Grill pan aja warna hijau 4",
+     "top1": "MSK-06",
+     "quantity": 1
+    }
+   ],
+   "pickup_date": "2026-10-24",
+   "customer_name": "saya Indah Ramadhan",
+   "seconds": 2.3
+  },
+  {
+   "id": "chat-468",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "gaietr sepatu",
+     "top1": "PKN-04",
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 3.15
+  },
+  {
+   "id": "chat-470",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [],
+   "items": [
+    {
+     "raw_name": "gas kaleng",
+     "top1": "MSK-10",
+     "quantity": 2
+    },
+    {
+     "raw_name": "sekop survival warna army",
+     "top1": "AKS-02",
+     "quantity": null
+    }
+   ],
+   "pickup_date": "2026-10-13",
+   "customer_name": "sinta",
+   "seconds": 2.26
+  },
+  {
+   "id": "chat-472",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "kursi lipat kecil",
+     "top1": "FNT-01",
+     "quantity": 4
+    }
+   ],
+   "pickup_date": "2026-09-30",
+   "customer_name": null,
+   "seconds": 1.68
+  },
+  {
+   "id": "chat-480",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "matras gulung",
+     "top1": "TDR-03",
+     "quantity": null
+    },
+    {
+     "raw_name": "tenda dome 4 hitam",
+     "top1": "TND-03",
+     "quantity": 1
+    }
+   ],
+   "pickup_date": "2026-09-26",
+   "customer_name": null,
+   "seconds": 3.02
+  },
+  {
+   "id": "chat-482",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [],
+   "items": [
+    {
+     "raw_name": "powerbank",
+     "top1": "AKS-05",
+     "quantity": 4
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": "lia",
+   "seconds": 1.58
+  },
+  {
+   "id": "chat-484",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "jaket wanita",
+     "top1": "PKN-02",
+     "quantity": 1
+    },
+    {
+     "raw_name": "sandal gunung",
+     "top1": null,
+     "quantity": 1
+    }
+   ],
+   "pickup_date": "2026-09-08",
+   "customer_name": null,
+   "seconds": 2.2
+  },
+  {
+   "id": "chat-493",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [],
+   "items": [
+    {
+     "raw_name": "trekking pole",
+     "top1": "AKS-01",
+     "quantity": null
+    },
+    {
+     "raw_name": "mejaa rangka besi",
+     "top1": "FNT-04",
+     "quantity": 1
+    }
+   ],
+   "pickup_date": "2026-10-18",
+   "customer_name": "pandu",
+   "seconds": 1.91
+  },
+  {
+   "id": "chat-496",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [],
+   "items": [
+    {
+     "raw_name": "Kompor Sedang",
+     "top1": "MSK-05",
+     "quantity": null
+    },
+    {
+     "raw_name": "Carrier 60 Liter",
+     "top1": "CAR-01",
+     "quantity": 1
+    }
+   ],
+   "pickup_date": "2026-11-08",
+   "customer_name": "Mario Saputra",
+   "seconds": 3.21
+  },
+  {
+   "id": "chat-498",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "paket grill",
+     "top1": "MSK-07",
+     "quantity": 1
+    },
+    {
+     "raw_name": "kamera dsr",
+     "top1": null,
+     "quantity": 1
+    }
+   ],
+   "pickup_date": "2026-09-26",
+   "customer_name": null,
+   "seconds": 1.83
+  },
+  {
+   "id": "chat-499",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [],
+   "items": [
+    {
+     "raw_name": "SEPATU HIKING",
+     "top1": "SPT-01",
+     "quantity": 3
+    },
+    {
+     "raw_name": "JAKET WANITA",
+     "top1": "PKN-02",
+     "quantity": 2
+    },
+    {
+     "raw_name": "MEJA LIPAT RANGKA BESI",
+     "top1": "FNT-04",
+     "quantity": 2
+    }
+   ],
+   "pickup_date": "2026-11-05",
+   "customer_name": "Anisaa",
+   "seconds": 2.86
+  },
+  {
+   "id": "chat-508",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "tenda kapasitas 2",
+     "top1": "TND-06",
+     "quantity": 3
+    }
+   ],
+   "pickup_date": "2026-10-05",
+   "customer_name": null,
+   "seconds": 2.09
+  },
+  {
+   "id": "chat-509",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "Paket grill warna abu",
+     "top1": "MSK-07",
+     "quantity": null
+    }
+   ],
+   "pickup_date": "2026-10-08",
+   "customer_name": null,
+   "seconds": 2.3
+  },
+  {
+   "id": "chat-514",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [],
+   "items": [
+    {
+     "raw_name": "Tenda 12 Orang",
+     "top1": null,
+     "quantity": null
+    },
+    {
+     "raw_name": "Tenda Molucas 6 Pro",
+     "top1": "TND-01",
+     "quantity": 1
+    },
+    {
+     "raw_name": "Tenda 2 Orang",
+     "top1": "TND-05",
+     "quantity": 1
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": "rangga123",
+   "seconds": 1.89
+  },
+  {
+   "id": "chat-519",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [],
+   "items": [
+    {
+     "raw_name": "nesting anti lengket",
+     "top1": null,
+     "quantity": null
+    },
+    {
+     "raw_name": "tenda tendaki 4",
+     "top1": "TND-04",
+     "quantity": null
+    }
+   ],
+   "pickup_date": "2026-09-28",
+   "customer_name": "Wulan",
+   "seconds": 2.04
+  },
+  {
+   "id": "chat-520",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [],
+   "items": [
+    {
+     "raw_name": "sb polar",
+     "top1": "TDR-01",
+     "quantity": 2
+    },
+    {
+     "raw_name": "kacamata outdoor",
+     "top1": "AKS-04",
+     "quantity": 1
+    },
+    {
+     "raw_name": "tenda mono",
+     "top1": null,
+     "quantity": 2
+    },
+    {
+     "raw_name": "lampu tumblr",
+     "top1": null,
+     "quantity": 2
+    }
+   ],
+   "pickup_date": "2026-10-01",
+   "customer_name": "VERO",
+   "seconds": 2.56
+  },
+  {
+   "id": "chat-521",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "LMP KEPALA",
+     "top1": null,
+     "quantity": 2
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 1.68
+  },
+  {
+   "id": "chat-532",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "walkie talkie",
+     "top1": null,
+     "quantity": null
+    },
+    {
+     "raw_name": "sandal outdoor",
+     "top1": "TDR-03",
+     "quantity": 1
+    },
+    {
+     "raw_name": "jaket windbreaker",
+     "top1": "PKN-02",
+     "quantity": 3
+    }
+   ],
+   "pickup_date": "2026-10-17",
+   "customer_name": null,
+   "seconds": 2.32
+  },
+  {
+   "id": "chat-535",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "Sepatu outdoor ukuran 43",
+     "top1": "SPT-01",
+     "quantity": 1
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 1.36
+  },
+  {
+   "id": "chat-538",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "kursi lipat mini",
+     "top1": "FNT-01",
+     "quantity": null
+    },
+    {
+     "raw_name": "sepatu hiking",
+     "top1": "SPT-01",
+     "quantity": 4
+    }
+   ],
+   "pickup_date": "2026-10-29",
+   "customer_name": null,
+   "seconds": 1.8
+  },
+  {
+   "id": "chat-539",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "tenda keluarga malano",
+     "top1": "TND-03",
+     "quantity": null
+    },
+    {
+     "raw_name": "daypack",
+     "top1": "CAR-03",
+     "quantity": 1
+    }
+   ],
+   "pickup_date": "2026-09-27",
+   "customer_name": null,
+   "seconds": 1.99
+  },
+  {
+   "id": "chat-543",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "kursii lipat mini",
+     "top1": "FNT-01",
+     "quantity": 1
+    },
+    {
+     "raw_name": "hand gloves",
+     "top1": "PKN-05",
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 1.83
+  },
+  {
+   "id": "chat-544",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "tongkt hiking warna hijau",
+     "top1": null,
+     "quantity": 1
+    },
+    {
+     "raw_name": "tripod",
+     "top1": null,
+     "quantity": 1
+    },
+    {
+     "raw_name": "nesting kecil",
+     "top1": "MSK-01",
+     "quantity": 4
+    },
+    {
+     "raw_name": "nesting anti lengket",
+     "top1": null,
+     "quantity": 1
+    }
+   ],
+   "pickup_date": "2026-11-14",
+   "customer_name": null,
+   "seconds": 3.28
+  },
+  {
+   "id": "chat-549",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "tenda keluarga 6",
+     "top1": "TND-01",
+     "quantity": 1
+    },
+    {
+     "raw_name": "tenda biru",
+     "top1": null,
+     "quantity": 1
+    },
+    {
+     "raw_name": "HT",
+     "top1": "TND-01",
+     "quantity": 1
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 1.5
+  },
+  {
+   "id": "chat-550",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [],
+   "items": [
+    {
+     "raw_name": "tenda pramuka 8 org",
+     "top1": "TND-07",
+     "quantity": null
+    },
+    {
+     "raw_name": "kayu bakar 1x",
+     "top1": null,
+     "quantity": 1
+    },
+    {
+     "raw_name": "tenda biru",
+     "top1": null,
+     "quantity": 1
+    }
+   ],
+   "pickup_date": "2026-09-28",
+   "customer_name": "Rangga",
+   "seconds": 2.9
+  },
+  {
+   "id": "chat-556",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "Tenda poluxx",
+     "top1": "TND-06",
+     "quantity": null
+    }
+   ],
+   "pickup_date": "2026-09-28",
+   "customer_name": null,
+   "seconds": 1.67
+  },
+  {
+   "id": "chat-558",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "power bank warna hitam",
+     "top1": "AKS-05",
+     "quantity": null
+    }
+   ],
+   "pickup_date": "2026-09-07",
+   "customer_name": null,
+   "seconds": 1.68
+  },
+  {
+   "id": "chat-565",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [],
+   "items": [
+    {
+     "raw_name": "nesting besar",
+     "top1": "MSK-03",
+     "quantity": 4
+    },
+    {
+     "raw_name": "kursi santai",
+     "top1": null,
+     "quantity": 1
+    },
+    {
+     "raw_name": "tenda wild shell",
+     "top1": "TND-01",
+     "quantity": 1
+    },
+    {
+     "raw_name": "sb bulu",
+     "top1": "TDR-02",
+     "quantity": 2
+    }
+   ],
+   "pickup_date": "2026-10-14",
+   "customer_name": "raka lestari",
+   "seconds": 2.82
+  },
+  {
+   "id": "chat-568",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [],
+   "items": [
+    {
+     "raw_name": "tenda keluarga 4",
+     "top1": "TND-03",
+     "quantity": null
+    },
+    {
+     "raw_name": "hammock gantung",
+     "top1": "SLT-05",
+     "quantity": 3
+    },
+    {
+     "raw_name": "cooking set kecil",
+     "top1": "MSK-01",
+     "quantity": 1
+    },
+    {
+     "raw_name": "matras spon",
+     "top1": "TDR-03",
+     "quantity": 1
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": "BAGAS",
+   "seconds": 2.49
+  },
+  {
+   "id": "chat-574",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "tnd molucas 6 pro",
+     "top1": "TND-01",
+     "quantity": 2
+    },
+    {
+     "raw_name": "meja besi",
+     "top1": "FNT-04",
+     "quantity": 1
+    }
+   ],
+   "pickup_date": "2026-11-25",
+   "customer_name": null,
+   "seconds": 2.03
+  },
+  {
+   "id": "chat-586",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [],
+   "items": [
+    {
+     "raw_name": "power bank 10000",
+     "top1": "AKS-05",
+     "quantity": 2
+    },
+    {
+     "raw_name": "tenda biru",
+     "top1": null,
+     "quantity": 1
+    }
+   ],
+   "pickup_date": "2026-10-29",
+   "customer_name": "gilang",
+   "seconds": 2.26
+  },
+  {
+   "id": "chat-600",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "tenda molucas 6 pro",
+     "top1": "TND-01",
+     "quantity": 3
+    }
+   ],
+   "pickup_date": "2026-11-16",
+   "customer_name": null,
+   "seconds": 2.81
+  },
+  {
+   "id": "chat-605",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [],
+   "items": [
+    {
+     "raw_name": "Kompas bidik",
+     "top1": "AKS-03",
+     "quantity": 2
+    }
+   ],
+   "pickup_date": "2026-10-05",
+   "customer_name": "Intan Anggara",
+   "seconds": 1.69
+  },
+  {
+   "id": "chat-611",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "Kursi Camping",
+     "top1": "FNT-01",
+     "quantity": null
+    },
+    {
+     "raw_name": "Kursii Lipat",
+     "top1": "FNT-01",
+     "quantity": null
+    }
+   ],
+   "pickup_date": "2026-10-07",
+   "customer_name": null,
+   "seconds": 1.98
+  },
+  {
+   "id": "chat-612",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [],
+   "items": [
+    {
+     "raw_name": "set alat makan",
+     "top1": "MSK-09",
+     "quantity": 1
+    },
+    {
+     "raw_name": "cooking set ds-200",
+     "top1": "MSK-01",
+     "quantity": 1
+    },
+    {
+     "raw_name": "cooking set 308",
+     "top1": "MSK-03",
+     "quantity": 1
+    }
+   ],
+   "pickup_date": "2026-09-25",
+   "customer_name": "mega",
+   "seconds": 2.61
+  },
+  {
+   "id": "chat-613",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [],
+   "items": [
+    {
+     "raw_name": "tenda 6-7 org",
+     "top1": "TND-02",
+     "quantity": 2
+    },
+    {
+     "raw_name": "payung lipat",
+     "top1": null,
+     "quantity": 2
+    },
+    {
+     "raw_name": "carrier",
+     "top1": "CAR-01",
+     "quantity": 1
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": "Cahya123",
+   "seconds": 1.8
+  },
+  {
+   "id": "chat-620",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [],
+   "items": [
+    {
+     "raw_name": "TENDA SINGLE LAYER KAP 2",
+     "top1": "TND-05",
+     "quantity": 1
+    },
+    {
+     "raw_name": "TNDA 4 ORANG",
+     "top1": "TND-03",
+     "quantity": 2
+    },
+    {
+     "raw_name": "KARIER SEDANG",
+     "top1": "CAR-02",
+     "quantity": null
+    },
+    {
+     "raw_name": "KOMPOR LPIAT",
+     "top1": "MSK-04",
+     "quantity": 3
+    },
+    {
+     "raw_name": "TND MALANO 4.1",
+     "top1": "TND-03",
+     "quantity": 4
+    }
+   ],
+   "pickup_date": "2026-11-13",
+   "customer_name": "Umar Maulana",
+   "seconds": 3.11
+  },
+  {
+   "id": "chat-622",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "tabung gas",
+     "top1": "MSK-10",
+     "quantity": 3
+    }
+   ],
+   "pickup_date": "2026-09-25",
+   "customer_name": null,
+   "seconds": 1.16
+  },
+  {
+   "id": "chat-623",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [],
+   "items": [
+    {
+     "raw_name": "kursi mini",
+     "top1": "FNT-01",
+     "quantity": 1
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": "citra",
+   "seconds": 1.69
+  },
+  {
+   "id": "chat-637",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "tenda borneo 4",
+     "top1": "TND-04",
+     "quantity": 1
+    },
+    {
+     "raw_name": "celana outdoor",
+     "top1": "PKN-03",
+     "quantity": 2
+    },
+    {
+     "raw_name": "nesting 200 warna abu",
+     "top1": "MSK-01",
+     "quantity": 1
+    }
+   ],
+   "pickup_date": "2026-10-14",
+   "customer_name": null,
+   "seconds": 2.51
+  },
+  {
+   "id": "chat-644",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "tnd besar",
+     "top1": null,
+     "quantity": 1
+    },
+    {
+     "raw_name": "tas guung 60l",
+     "top1": "PKN-05",
+     "quantity": 2
+    },
+    {
+     "raw_name": "meja alumunium",
+     "top1": "FNT-03",
+     "quantity": 3
+    }
+   ],
+   "pickup_date": "2026-10-29",
+   "customer_name": null,
+   "seconds": 2.19
+  },
+  {
+   "id": "chat-646",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "Carier",
+     "top1": "CAR-01",
+     "quantity": null
+    },
+    {
+     "raw_name": "Flysheet hexagonal 4x6",
+     "top1": "SLT-03",
+     "quantity": null
+    },
+    {
+     "raw_name": "Tenda keluarga malano",
+     "top1": "TND-03",
+     "quantity": null
+    }
+   ],
+   "pickup_date": "2026-09-28",
+   "customer_name": null,
+   "seconds": 2.21
+  },
+  {
+   "id": "chat-647",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "Slepping bag polar bulu tebal",
+     "top1": "TDR-02",
+     "quantity": 1
+    }
+   ],
+   "pickup_date": "2026-11-18",
+   "customer_name": null,
+   "seconds": 2.08
+  },
+  {
+   "id": "chat-650",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "senter kepala hedlamp",
+     "top1": "LMP-02",
+     "quantity": 1
+    },
+    {
+     "raw_name": "kursi malas",
+     "top1": null,
+     "quantity": 1
+    },
+    {
+     "raw_name": "tenta tendaki borneo",
+     "top1": "TND-04",
+     "quantity": 2
+    }
+   ],
+   "pickup_date": "2026-11-15",
+   "customer_name": null,
+   "seconds": 3.42
+  },
+  {
+   "id": "chat-652",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [],
+   "items": [
+    {
+     "raw_name": "tenda kap 12",
+     "top1": null,
+     "quantity": 1
+    },
+    {
+     "raw_name": "sekop mini",
+     "top1": "AKS-02",
+     "quantity": 1
+    }
+   ],
+   "pickup_date": "2026-09-03",
+   "customer_name": "Okta",
+   "seconds": 2.4
+  },
+  {
+   "id": "chat-653",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [],
+   "items": [
+    {
+     "raw_name": "Matras spon",
+     "top1": "TDR-03",
+     "quantity": 2
+    }
+   ],
+   "pickup_date": "2026-11-26",
+   "customer_name": "Rizkyii",
+   "seconds": 1.78
+  },
+  {
+   "id": "chat-654",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [],
+   "items": [
+    {
+     "raw_name": "flysheet 3 x 3",
+     "top1": "SLT-01",
+     "quantity": 2
+    },
+    {
+     "raw_name": "kursi mini",
+     "top1": "FNT-01",
+     "quantity": 4
+    }
+   ],
+   "pickup_date": "2026-09-17",
+   "customer_name": "Raka",
+   "seconds": 1.38
+  },
+  {
+   "id": "chat-655",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [],
+   "items": [
+    {
+     "raw_name": "flysheet ukuran 3x4",
+     "top1": "SLT-02",
+     "quantity": 1
+    },
+    {
+     "raw_name": "kompor mini portable",
+     "top1": "MSK-04",
+     "quantity": 1
+    },
+    {
+     "raw_name": "tas daypack",
+     "top1": "CAR-03",
+     "quantity": 1
+    }
+   ],
+   "pickup_date": "2026-11-14",
+   "customer_name": "WAHYU",
+   "seconds": 2.31
+  },
+  {
+   "id": "chat-659",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [],
+   "items": [
+    {
+     "raw_name": "anak wanita",
+     "top1": "PKN-02",
+     "quantity": 1
+    },
+    {
+     "raw_name": "kompor sedang",
+     "top1": "MSK-05",
+     "quantity": 2
+    },
+    {
+     "raw_name": "matras angin",
+     "top1": null,
+     "quantity": 2
+    },
+    {
+     "raw_name": "tenda kap 8",
+     "top1": "TND-07",
+     "quantity": 2
+    }
+   ],
+   "pickup_date": "2026-10-12",
+   "customer_name": "jakt",
+   "seconds": 2.71
+  },
+  {
+   "id": "chat-662",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [],
+   "items": [
+    {
+     "raw_name": "tenda kap 12",
+     "top1": null,
+     "quantity": 1
+    },
+    {
+     "raw_name": "gas isi penuh",
+     "top1": "MSK-11",
+     "quantity": 3
+    },
+    {
+     "raw_name": "cover sepatu",
+     "top1": "PKN-04",
+     "quantity": null
+    },
+    {
+     "raw_name": "tungku portable",
+     "top1": "FNT-03",
+     "quantity": 1
+    },
+    {
+     "raw_name": "tnda 2 orang",
+     "top1": "TND-05",
+     "quantity": null
+    },
+    {
+     "raw_name": "tempat tidur gantung",
+     "top1": "SLT-05",
+     "quantity": 2
+    }
+   ],
+   "pickup_date": "2026-09-15",
+   "customer_name": "Sinta",
+   "seconds": 2.92
+  },
+  {
+   "id": "chat-663",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "sleeping bag warna abu",
+     "top1": "TDR-01",
+     "quantity": null
+    },
+    {
+     "raw_name": "tiang flysheet warna hijau",
+     "top1": "SLT-04",
+     "quantity": 2
+    },
+    {
+     "raw_name": "meja camping",
+     "top1": "FNT-03",
+     "quantity": 1
+    },
+    {
+     "raw_name": "panci",
+     "top1": null,
+     "quantity": 1
+    }
+   ],
+   "pickup_date": "2026-09-11",
+   "customer_name": null,
+   "seconds": 2.59
+  },
+  {
+   "id": "chat-667",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "celana outdoor",
+     "top1": "PKN-03",
+     "quantity": 1
+    },
+    {
+     "raw_name": "botol minum",
+     "top1": null,
+     "quantity": 1
+    },
+    {
+     "raw_name": "flyseet 4x6 warna army",
+     "top1": "SLT-03",
+     "quantity": 1
+    },
+    {
+     "raw_name": "nesting anti lengket",
+     "top1": null,
+     "quantity": 1
+    },
+    {
+     "raw_name": "tenda kapasitas 6",
+     "top1": "TND-01",
+     "quantity": 1
+    },
+    {
+     "raw_name": "sb polar",
+     "top1": "TDR-01",
+     "quantity": 1
+    }
+   ],
+   "pickup_date": "2026-09-25",
+   "customer_name": null,
+   "seconds": 2.61
+  },
+  {
+   "id": "chat-668",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [],
+   "items": [
+    {
+     "raw_name": "Speaker portable",
+     "top1": "MSK-10",
+     "quantity": 2
+    },
+    {
+     "raw_name": "Sleeping bag bayi",
+     "top1": "TDR-02",
+     "quantity": 2
+    },
+    {
+     "raw_name": "Grill pan komplit",
+     "top1": "MSK-07",
+     "quantity": null
+    },
+    {
+     "raw_name": "Cooking set 200",
+     "top1": "MSK-01",
+     "quantity": 3
+    },
+    {
+     "raw_name": "Lampu tenda",
+     "top1": "LMP-01",
+     "quantity": null
+    }
+   ],
+   "pickup_date": "2026-10-30",
+   "customer_name": "Lutfi",
+   "seconds": 2.71
+  },
+  {
+   "id": "chat-670",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "sleping bag polar standar",
+     "top1": "TDR-01",
+     "quantity": 4
+    },
+    {
+     "raw_name": "hydropack",
+     "top1": "CAR-03",
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 2.19
+  },
+  {
+   "id": "chat-671",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "tenda kap 8",
+     "top1": "TND-07",
+     "quantity": 2
+    },
+    {
+     "raw_name": "sleeping bag anak",
+     "top1": null,
+     "quantity": 2
+    }
+   ],
+   "pickup_date": "2026-11-14",
+   "customer_name": null,
+   "seconds": 5.36
+  },
+  {
+   "id": "chat-676",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [],
+   "items": [
+    {
+     "raw_name": "tedna keluarga 4",
+     "top1": "TND-03",
+     "quantity": null
+    },
+    {
+     "raw_name": "kacamata",
+     "top1": "AKS-04",
+     "quantity": 1
+    },
+    {
+     "raw_name": "carrier 60 liter",
+     "top1": "CAR-01",
+     "quantity": 2
+    },
+    {
+     "raw_name": "tenda tendaki",
+     "top1": "TND-04",
+     "quantity": 1
+    }
+   ],
+   "pickup_date": "2026-09-17",
+   "customer_name": "Nisa",
+   "seconds": 3.08
+  },
+  {
+   "id": "chat-677",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "kursi",
+     "top1": "FNT-01",
+     "quantity": null
+    },
+    {
+     "raw_name": "tenda pramuka 8 org",
+     "top1": "TND-07",
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 1.51
+  },
+  {
+   "id": "chat-685",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "TND MAALNO 4.1",
+     "top1": "TND-03",
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 1.06
+  },
+  {
+   "id": "chat-687",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "headlamp",
+     "top1": "LMP-02",
+     "quantity": 1
+    },
+    {
+     "raw_name": "grill pan",
+     "top1": "MSK-06",
+     "quantity": 4
+    },
+    {
+     "raw_name": "tikar",
+     "top1": null,
+     "quantity": 1
+    }
+   ],
+   "pickup_date": "2026-09-17",
+   "customer_name": null,
+   "seconds": 2.3
+  },
+  {
+   "id": "chat-689",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [],
+   "items": [
+    {
+     "raw_name": "tnd prisma pramukka",
+     "top1": "TND-07",
+     "quantity": 2
+    },
+    {
+     "raw_name": "sb polar stindar",
+     "top1": "TDR-01",
+     "quantity": null
+    },
+    {
+     "raw_name": "refil gass kaleng",
+     "top1": "MSK-10",
+     "quantity": 2
+    }
+   ],
+   "pickup_date": "2026-11-11",
+   "customer_name": "rizky",
+   "seconds": 2.52
+  },
+  {
+   "id": "chat-691",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "tiang flyset set",
+     "top1": "SLT-04",
+     "quantity": 3
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 1.46
+  },
+  {
+   "id": "chat-693",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [],
+   "items": [
+    {
+     "raw_name": "paket grill pan komplit 3x",
+     "top1": "MSK-07",
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": "Pandu",
+   "seconds": 2.0
+  },
+  {
+   "id": "chat-694",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "kompor miyako",
+     "top1": "MSK-05",
+     "quantity": 1
+    },
+    {
+     "raw_name": "tongkat gunung",
+     "top1": null,
+     "quantity": 1
+    },
+    {
+     "raw_name": "pelindung sepatu",
+     "top1": "PKN-04",
+     "quantity": 1
+    }
+   ],
+   "pickup_date": "2026-10-01",
+   "customer_name": null,
+   "seconds": 2.19
+  },
+  {
+   "id": "chat-698",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "tongkat trekking",
+     "top1": null,
+     "quantity": 2
+    },
+    {
+     "raw_name": "head lamp",
+     "top1": "LMP-02",
+     "quantity": 2
+    }
+   ],
+   "pickup_date": "2026-11-03",
+   "customer_name": null,
+   "seconds": 2.01
+  },
+  {
+   "id": "chat-700",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "sepatu",
+     "top1": "SPT-01",
+     "quantity": 3
+    },
+    {
+     "raw_name": "trekking pole forclaz",
+     "top1": "AKS-01",
+     "quantity": 3
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 1.78
+  },
+  {
+   "id": "chat-702",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "paket bbq",
+     "top1": "MSK-07",
+     "quantity": null
+    },
+    {
+     "raw_name": "sepatu uk 43",
+     "top1": "SPT-01",
+     "quantity": 3
+    },
+    {
+     "raw_name": "ayunan hmmock",
+     "top1": null,
+     "quantity": 2
+    },
+    {
+     "raw_name": "rain coveer",
+     "top1": "CAR-04",
+     "quantity": null
+    }
+   ],
+   "pickup_date": "2026-09-13",
+   "customer_name": null,
+   "seconds": 2.41
+  },
+  {
+   "id": "chat-704",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "CARIER BESAR",
+     "top1": null,
+     "quantity": null
+    }
+   ],
+   "pickup_date": "2026-10-13",
+   "customer_name": null,
+   "seconds": 1.57
+  },
+  {
+   "id": "chat-707",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [],
+   "items": [
+    {
+     "raw_name": "ayunan hammock",
+     "top1": "SLT-05",
+     "quantity": null
+    },
+    {
+     "raw_name": "flysheet 3 x 3",
+     "top1": "SLT-01",
+     "quantity": 1
+    },
+    {
+     "raw_name": "puffer",
+     "top1": "PKN-01",
+     "quantity": 1
+    },
+    {
+     "raw_name": "alat kukus",
+     "top1": "MSK-08",
+     "quantity": null
+    }
+   ],
+   "pickup_date": "2026-10-24",
+   "customer_name": "Aldo99",
+   "seconds": 2.82
+  },
+  {
+   "id": "chat-708",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [],
+   "items": [
+    {
+     "raw_name": "jakt windbreaker",
+     "top1": "PKN-02",
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": "Haikal",
+   "seconds": 1.37
+  },
+  {
+   "id": "chat-709",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING",
+    "DURATION_UNCLEAR"
+   ],
+   "items": [
+    {
+     "raw_name": "tenda double layer",
+     "top1": "TND-06",
+     "quantity": null
+    }
+   ],
+   "pickup_date": "2026-10-15",
+   "customer_name": null,
+   "seconds": 1.88
+  },
+  {
+   "id": "chat-712",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [],
+   "items": [
+    {
+     "raw_name": "Tnd 4 org",
+     "top1": "TND-04",
+     "quantity": 1
+    },
+    {
+     "raw_name": "Tenta 6 org (4)",
+     "top1": null,
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": "Satria",
+   "seconds": 1.81
+  },
+  {
+   "id": "chat-719",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "gaiter sepatu",
+     "top1": "PKN-04",
+     "quantity": 1
+    },
+    {
+     "raw_name": "matras gulung",
+     "top1": "TDR-03",
+     "quantity": 1
+    }
+   ],
+   "pickup_date": "2026-10-15",
+   "customer_name": null,
+   "seconds": 1.87
+  },
+  {
+   "id": "chat-720",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "headlamp exclude baterai",
+     "top1": "LMP-02",
+     "quantity": null
+    }
+   ],
+   "pickup_date": "2026-11-01",
+   "customer_name": null,
+   "seconds": 1.47
+  },
+  {
+   "id": "chat-722",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "tenda java 2 x 2",
+     "top1": "TND-06",
+     "quantity": null
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 1.48
+  },
+  {
+   "id": "chat-725",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "cookin set ds-300",
+     "top1": "MSK-02",
+     "quantity": 1
+    }
+   ],
+   "pickup_date": "2026-09-17",
+   "customer_name": null,
+   "seconds": 2.1
+  },
+  {
+   "id": "chat-727",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "pket bbq",
+     "top1": null,
+     "quantity": 1
+    },
+    {
+     "raw_name": "tenda besar",
+     "top1": "TND-07",
+     "quantity": 2
+    },
+    {
+     "raw_name": "kompas bidik",
+     "top1": "AKS-03",
+     "quantity": null
+    }
+   ],
+   "pickup_date": "2026-11-15",
+   "customer_name": null,
+   "seconds": 2.31
+  },
+  {
+   "id": "chat-728",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "jerigen air",
+     "top1": null,
+     "quantity": 2
+    },
+    {
+     "raw_name": "seleping bag bulu",
+     "top1": "TDR-02",
+     "quantity": 1
+    },
+    {
+     "raw_name": "celana gunung",
+     "top1": "PKN-03",
+     "quantity": 2
+    }
+   ],
+   "pickup_date": "2026-09-19",
+   "customer_name": null,
+   "seconds": 2.29
+  },
+  {
+   "id": "chat-730",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "kacamta",
+     "top1": "AKS-04",
+     "quantity": 3
+    },
+    {
+     "raw_name": "gaiter sepatu",
+     "top1": "PKN-04",
+     "quantity": 2
+    },
+    {
+     "raw_name": "sepatu gunung",
+     "top1": "SPT-01",
+     "quantity": 1
+    }
+   ],
+   "pickup_date": "2026-10-16",
+   "customer_name": null,
+   "seconds": 1.27
+  },
+  {
+   "id": "chat-731",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "lentera tenda led",
+     "top1": "LMP-01",
+     "quantity": 1
+    },
+    {
+     "raw_name": "paket grill pan komplit",
+     "top1": "MSK-07",
+     "quantity": 1
+    }
+   ],
+   "pickup_date": "2026-10-16",
+   "customer_name": null,
+   "seconds": 1.6
+  },
+  {
+   "id": "chat-737",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [],
+   "items": [
+    {
+     "raw_name": "jaket midlayer",
+     "top1": "PKN-01",
+     "quantity": null
+    },
+    {
+     "raw_name": "pan bbq",
+     "top1": "MSK-06",
+     "quantity": 1
+    }
+   ],
+   "pickup_date": "2026-09-21",
+   "customer_name": "saya Larasii ambilnya 21-09-2026 makasih kak 😁",
+   "seconds": 1.67
+  },
+  {
+   "id": "chat-743",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [],
+   "items": [
+    {
+     "raw_name": "kamera dslr",
+     "top1": null,
+     "quantity": null
+    },
+    {
+     "raw_name": "sekop mini",
+     "top1": "AKS-02",
+     "quantity": 1
+    },
+    {
+     "raw_name": "tenda java 2",
+     "top1": "TND-06",
+     "quantity": 1
+    }
+   ],
+   "pickup_date": "2026-11-11",
+   "customer_name": "Okta",
+   "seconds": 7.93
+  },
+  {
+   "id": "chat-747",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "carrier",
+     "top1": "CAR-01",
+     "quantity": 2
+    }
+   ],
+   "pickup_date": null,
+   "customer_name": null,
+   "seconds": 2.3
+  },
+  {
+   "id": "chat-748",
+   "llm_model": "@cf/google/gemma-4-26b-a4b-it",
+   "warnings": [
+    "NAME_MISSING"
+   ],
+   "items": [
+    {
+     "raw_name": "selimut",
+     "top1": null,
+     "quantity": 1
+    }
+   ],
+   "pickup_date": "2026-10-24",
+   "customer_name": null,
+   "seconds": 1.48
+  }
+ ]
+}
