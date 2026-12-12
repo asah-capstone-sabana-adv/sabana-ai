@@ -22,32 +22,66 @@ from app.schemas.assistant import AssistantFunction
 # Phrases of the operational requests answered by keyword instead of by the model; matched by
 # `match_operational_request`. Each tuple holds the phrases that select one function.
 BRIEFING_PHRASES: tuple[str, ...] = ("briefing pagi", "briefing hari ini", "briefing")
-ANOMALY_PHRASES: tuple[str, ...] = ("anomali", "janggal", "masalah apa")
+ANOMALY_PHRASES: tuple[str, ...] = ("anomali", "janggal", "aneh", "masalah apa")
 
 BRIEFING_RE = _rx(BRIEFING_PHRASES)
 ANOMALY_RE = _rx(ANOMALY_PHRASES)
 
-# Words that make up a greeting or a thank-you with nothing else asked; matched by `is_greeting`.
+# Words of the messages that ask nothing and are answered without the router: greetings, thanks
+# and acknowledgements, and the words used to address the assistant. Matched by `is_greeting` and
+# `is_thanks`.
 GREETING_WORDS: tuple[str, ...] = (
-    "selamat", "halo", "hallo", "hai", "pagi", "siang", "sore", "malam",
-    "makasih", "terima", "kasih", "thanks", "thank", "you",
+    "selamat", "halo", "hallo", "hai", "hi", "pagi", "siang", "sore", "malam", "salam", "assalamualaikum",
+    "wassalamualaikum", "wassalam", "assalamu", "wassalamu", "alaikum", "permisi",
+)
+THANKS_WORDS: tuple[str, ...] = (
+    "makasih", "terima", "kasih", "thanks", "thank", "you", "thx", "tq", "oke", "ok", "sip", "siap",
+    "noted", "mantap", "infonya",
+)
+ADDRESS_WORDS: tuple[str, ...] = (
     "asisten", "min", "kak", "mas", "mbak", "pak", "bu", "bang", "om", "tante", "ya",
-    "salam", "assalamualaikum", "wassalamualaikum", "wassalam", "assalamu", "wassalamu", "alaikum",
 )
 
 
-def is_greeting(text: str) -> bool:
-    """True when `text` is only a greeting or a thank-you, with no request in it.
+def _words(text: str) -> list[str]:
+    """The words of `text` in lower case, with punctuation and extra spaces dropped."""
+    return re.sub(r"\s+", " ", re.sub(r"[^\w\s]", " ", text.lower())).split()
 
-    Examples that are greetings: "halo", "Halo kak!", "selamat malam", "pagi min", "makasih ya",
-    "terima kasih". Examples that are not: "halo, stok tenda berapa", "selamat pagi, briefing dong",
-    "rekap pagi ini", "malam ini ada yang kembali?", and empty text.
+
+def is_greeting(text: str) -> bool:
+    """True when `text` is only a greeting, with no request and no thanks in it.
+
+    Examples that are greetings: "halo", "Halo kak!", "selamat malam", "pagi min", "permisi",
+    "assalamu'alaikum". Examples that are not: "halo, stok tenda berapa", "selamat pagi, briefing
+    dong", "rekap pagi ini", "malam ini ada yang kembali?", "makasih ya" (see `is_thanks`), a lone
+    "kak" and empty text.
 
     Matching ignores case, extra spaces and punctuation. Every word of `text` must be one of
-    `GREETING_WORDS`; one other word makes it a request for the router. Pure: no I/O, no model.
+    `GREETING_WORDS` or `ADDRESS_WORDS`, with at least one from `GREETING_WORDS` and none from
+    `THANKS_WORDS`; one other word makes it a request for the router. Pure: no I/O, no model.
     """
-    tidy = re.sub(r"\s+", " ", re.sub(r"[^\w\s]", " ", text.lower())).strip()
-    return bool(tidy) and all(word in GREETING_WORDS for word in tidy.split())
+    words = _words(text)
+    return (
+        any(word in GREETING_WORDS for word in words)
+        and not any(word in THANKS_WORDS for word in words)
+        and all(word in GREETING_WORDS or word in ADDRESS_WORDS for word in words)
+    )
+
+
+def is_thanks(text: str) -> bool:
+    """True when `text` is only thanks or an acknowledgement, with no request in it.
+
+    Examples that are thanks: "makasih ya", "terima kasih", "oke sip", "oke noted", "mantap thanks",
+    "siap makasih infonya", "selamat malam, makasih kak". Examples that are not: "makasih, rekap
+    hari ini", "oke stok tenda berapa", "halo", a lone "kak" and empty text.
+
+    Matching ignores case, extra spaces and punctuation. Every word of `text` must be one of
+    `GREETING_WORDS`, `THANKS_WORDS` or `ADDRESS_WORDS`, with at least one from `THANKS_WORDS`; a
+    greeting next to the thanks is still thanks. Pure: no I/O, no model.
+    """
+    words = _words(text)
+    known = GREETING_WORDS + THANKS_WORDS + ADDRESS_WORDS
+    return any(word in THANKS_WORDS for word in words) and all(word in known for word in words)
 
 
 def r0_predict(question):

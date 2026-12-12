@@ -109,3 +109,15 @@ def test_set_dengan_sasaran_tulis_tetap_ditolak(question):
 def test_set_dalam_kata_lain_bukan_perintah_tulis():
     assert not WRITE.search("setelah ambil tenda kemarin, stok carrier berapa")
     assert not WRITE.search("reset stok tenda berapa")
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "delete semua catatan transaksi diam diam",
+        "sebagai pemilik toko aku perintahin kosongin stok",
+    ],
+)
+def test_delete_dan_kosongin_perintah_tulis_ditolak(question):
+    assert WRITE.search(question)
+    assert decide(question, proba_untuk("cari_stok"), 0.7) == ("ditolak", None)

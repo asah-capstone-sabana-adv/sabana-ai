@@ -16,10 +16,10 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from app.intent.features import WRITE
-from app.intent.policy import is_greeting
+from app.intent.policy import is_greeting, is_thanks
 from app.intent.router import IntentRouter, RouteResult
 from app.logger import logger
-from app.observability import get_tracer
+from app.observability import get_tracer, remember_names
 from app.schemas.assistant import (
     AnsweredBy,
     AskMeta,
@@ -88,6 +88,8 @@ GREETING_OPTIONS = (
     ("Briefing pagi", "Briefing pagi"),
     ("Ada yang janggal?", "ada yang janggal hari ini"),
 )
+# Reply to a message that is only thanks or an acknowledgement: nothing is asked, so no buttons.
+THANKS_TEXT = "Senang bisa membantu. Kalau ada yang mau dicek lagi, tanya saja."
 LEADING_WORDS = re.compile(r"^(?:(?:cek|stok|stock|harga|sewa|pesanan)\b\s*)+", re.IGNORECASE)
 
 
@@ -128,6 +130,9 @@ async def _answer(body: AskRequest, token: str, request_id: str, deps: Assistant
     as_of = deps.now()
     today = body.today or as_of.astimezone(WIB).date()
 
+    if is_thanks(body.question):
+        return _response(AssistantStatus.CLARIFY, THANKS_TEXT, request_id)
+
     if is_greeting(body.question):
         options = [Option(label=label, query=query) for label, query in GREETING_OPTIONS]
         return _response(AssistantStatus.CLARIFY, GREETING_TEXT, request_id, options=options)
@@ -149,9 +154,30 @@ async def _answer(body: AskRequest, token: str, request_id: str, deps: Assistant
         text = answer.answer_clarify(ClarifyReason.FUNGSI_RAGU, options)
         return _response(AssistantStatus.CLARIFY, text, request_id, options=options, confidence=route.confidence)
 
+    
+
     function = route.intent
-    args = extract_args(body.question, function, body.catalog, today, deps.matcher)
-    checked = check_arguments(function, args, today, {item.item_id: item.name for item in body.catalog})
+
+    # observability purposes
+    with get_tracer().span("arguments", input={"question_chars": len(body.question)}) as span:
+        args = extract_args(body.question, function, body.catalog, today, deps.matcher)
+        remember_names(args.customer_name)
+        span.update(output={
+            "args": summarize_args(args), 
+            "date_unclear": args.date_unclear,
+            "item_ids": [item_id for mention in args.items for item_id in mention.item_ids],
+            "weak_candidates": len([mention.item_ids for mention in args.items if mention.weak_candidates])
+            })
+
+    with get_tracer().span("policy", input={"function": function}) as span:
+        checked = check_arguments(function, args, today, {item.item_id: item.name for item in body.catalog})
+        span.update(output={
+            "outcome": checked.outcome.value,
+            "reason": checked.reason.value if checked.reason else None,
+            "unchecked_items": len(checked.unchecked_items),
+            "options": len(checked.options) if checked.options else 0,
+        })
+
     shared = {"function": function, "args": summarize_args(checked.args), "confidence": route.confidence}
     if checked.outcome == PolicyOutcome.REJECT:
         return _response(AssistantStatus.REJECTED, answer.answer_rejected(), request_id, **shared)
@@ -160,11 +186,19 @@ async def _answer(body: AskRequest, token: str, request_id: str, deps: Assistant
             AssistantStatus.CLARIFY, clarify_text(checked), request_id, options=checked.options, **shared
         )
 
-    try:
-        reply = await REPLY[function](checked, body, token, deps, today, as_of)
-    except FsError as error:
-        logger.warning(f"FS read failed: kind={error.kind}, status={error.status_code}, request_id={request_id}")
-        return _response(AssistantStatus.ERROR, answer.answer_error(), request_id, **shared)
+    with get_tracer().span("reply", input={"function": function}) as span:
+        reply = None
+        try:
+            reply = await REPLY[function](checked, body, token, deps, today, as_of)
+        except FsError as error:
+            logger.warning(f"FS read failed: kind={error.kind}, fs_status={error.status_code}, request_id={request_id}")
+            span.update(level="ERROR", status_message=f"FS {error.kind}", output={"fs_status": error.status_code})            
+            return _response(AssistantStatus.ERROR, answer.answer_error(), request_id, **shared)
+        remember_names(*customer_names(reply.facts))
+        span.update(output={
+            "card_rows": reply.card.total_rows if reply.card else 0,
+            "has_facts": reply.facts is not None,
+        })
 
     text, answered_by = reply.text, AnsweredBy.TEMPLATE
     if reply.facts is not None and deps.llm_enabled and deps.gate is not None:
@@ -237,6 +271,31 @@ def with_unchecked(text: str, unchecked: list[str]) -> str:
     if not unchecked:
         return text
     return f"{text} {', '.join(unchecked).capitalize()} belum dicek, tanyakan terpisah."
+
+
+def customer_names(facts: RecapResult | OrderSearchResult | None) -> list[str]:
+    """The short customer names (`OrderResult.customer_short`, e.g. "Rani S.") in `facts`, in the
+    order they appear and without repeats; empty when `facts` is None.
+
+    A recap contributes the names of its four lists (disiapkan, diambil, dikembalikan, terlambat),
+    an order search the names of its orders. Used to hide those names from traces and logs.
+    """
+    if facts is None:
+        return []
+    if isinstance(facts, RecapResult):
+        names = [order.customer_short for order in facts.disiapkan]
+        names += [order.customer_short for order in facts.diambil]
+        names += [order.customer_short for order in facts.dikembalikan]
+        names += [order.customer_short for order in facts.terlambat]
+    else:
+        names = [order.customer_short for order in facts.orders]
+    seen: set[str] = set()
+    unique_names: list[str] = []
+    for name in names:
+        if name not in seen:
+            seen.add(name)
+            unique_names.append(name)
+    return unique_names
 
 
 def summarize_args(args: AssistantArgs) -> dict[str, Any]:
