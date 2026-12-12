@@ -203,7 +203,14 @@ async def _answer(body: AskRequest, token: str, request_id: str, deps: Assistant
     text, answered_by = reply.text, AnsweredBy.TEMPLATE
     if reply.facts is not None and deps.llm_enabled and deps.gate is not None:
         remaining = deps.deadline_s - (time.monotonic() - started)
-        phrased = await _phrase_with_llm(body.question, function, reply.facts, deps.gate, remaining, request_id, today)
+        with get_tracer().span("llm_phrasing", input={"remaining_s": remaining, "function": function}) as span:
+            phrased = await _phrase_with_llm(body.question, function, reply.facts, deps.gate, remaining, request_id, today)
+            if phrased is not None:
+                text, answered_by = phrased, AnsweredBy.LLM
+            span.update(
+                level= None if phrased is not None else "WARNING",
+                output={"outcome": "used" if phrased else "template_fallback", "chars": len(phrased or "")},
+            )
         if phrased is not None:
             text, answered_by = phrased, AnsweredBy.LLM
     return _response(
