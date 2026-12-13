@@ -15,7 +15,7 @@ from datetime import date, datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from app.intent.features import WRITE
+from app.intent.features import OFF_SCOPE, WRITE
 from app.intent.policy import is_greeting, is_thanks
 from app.intent.router import IntentRouter, RouteResult
 from app.logger import logger
@@ -42,6 +42,14 @@ from app.services.answer import ClarifyReason
 from app.services.answer_llm import compose_llm_answer
 from app.services.arguments import ItemMatcher, extract_args
 from app.services.fs_client import FsClient, FsError
+from app.services.multi_request import (
+    SYSTEM_PROMPT,
+    Split,
+    looks_multi,
+    merge_answers,
+    tools_for,
+    valid_parts,
+)
 from app.services.policy import (
     MAX_RANGE_DAYS,
     MAX_STOCK_DAYS_AHEAD,
@@ -54,6 +62,8 @@ from app.services.policy import (
 WIB = ZoneInfo("Asia/Jakarta")
 MAX_QUERY_CHARS = 500
 LLM_MARGIN_S = 0.5  # part of the deadline kept back to send the template answer
+SPLIT_MIN_BUDGET_S = 1.0  # the split call is skipped when less time than this is left for it
+SPLIT_MAX_TOKENS = 300
 # Policy reasons asked back with a sentence of the answer templates (ASST-09).
 CLARIFY_REASON = {
     PolicyReason.NO_ITEMS: ClarifyReason.ALAT_KOSONG,
@@ -138,6 +148,18 @@ async def _answer(body: AskRequest, token: str, request_id: str, deps: Assistant
         options = [Option(label=label, query=query) for label, query in GREETING_OPTIONS]
         return _response(AssistantStatus.CLARIFY, GREETING_TEXT, request_id, options=options)
 
+    split_on = deps.split_enabled and deps.gate is not None
+    # The write and off-scope guards come first: the router rejects such a message, so the LLM never sees it.
+    guarded = bool(WRITE.search(body.question) or OFF_SCOPE.search(body.question))
+
+    if split_on and not guarded and looks_multi(body.question):
+        # Before the router: its order-code rule would otherwise answer the whole message as one order.
+        response = await _answer_split(
+            body, token, request_id, deps, today, as_of, started, reason="multi", tools=tools_for(None)
+        )
+        if response is not None:
+            return response
+
     with get_tracer().span("router", input={"question_chars": len(body.question)}) as span:
         route = deps.router.route(body.question)
         span.update(output={
@@ -151,17 +173,44 @@ async def _answer(body: AskRequest, token: str, request_id: str, deps: Assistant
         text = answer.answer_rejected(write_command=bool(WRITE.search(body.question)))
         return _response(AssistantStatus.REJECTED, text, request_id, confidence=route.confidence)
     if route.decision == "clarify":
+        if split_on:
+            tools = tools_for([name for name, _ in route.top_intents[:3]])
+            if tools:
+                response = await _answer_split(
+                    body, token, request_id, deps, today, as_of, started,
+                    reason="unsure", tools=tools, confidence=route.confidence,
+                )
+                if response is not None:
+                    return response
         options = router_options(route, body.question)
         text = answer.answer_clarify(ClarifyReason.FUNGSI_RAGU, options)
         return _response(AssistantStatus.CLARIFY, text, request_id, options=options, confidence=route.confidence)
 
-    
+    return await _answer_part(
+        body.question, route.intent, route.confidence, body, token, request_id, deps, today, as_of, started
+    )
 
-    function = route.intent
 
+async def _answer_part(
+    question: str,
+    function: AssistantFunction,
+    confidence: float | None,
+    body: AskRequest,
+    token: str,
+    request_id: str,
+    deps: AssistantDeps,
+    today: date,
+    as_of: datetime,
+    started: float,
+) -> AskResponse:
+    """The answer to `question` as a request for `function`, after routing: arguments, policy, the
+    FS reply, and template or LLM phrasing. `question` is the whole message for a routed question
+    and one part for a split message; `confidence` goes to `meta.router_confidence`; `started` is
+    when the request began, so the LLM phrasing gets what is left of the deadline.
+    """
     # observability purposes
-    with get_tracer().span("arguments", input={"question_chars": len(body.question)}) as span:
-        args = extract_args(body.question, function, body.catalog, today, deps.matcher)
+    with get_tracer().span("arguments", input={"question_chars": len(question)}) as span:
+        args = extract_args(question, function, body.catalog, today, deps.matcher)
         remember_names(args.customer_name)
         span.update(output={
             "args": summarize_args(args), 
@@ -179,7 +228,7 @@ async def _answer(body: AskRequest, token: str, request_id: str, deps: Assistant
             "options": len(checked.options) if checked.options else 0,
         })
 
-    shared = {"function": function, "args": summarize_args(checked.args), "confidence": route.confidence}
+    shared = {"function": function, "args": summarize_args(checked.args), "confidence": confidence}
     if checked.outcome == PolicyOutcome.REJECT:
         return _response(AssistantStatus.REJECTED, answer.answer_rejected(), request_id, **shared)
     if checked.outcome == PolicyOutcome.CLARIFY:
@@ -205,7 +254,7 @@ async def _answer(body: AskRequest, token: str, request_id: str, deps: Assistant
     if reply.facts is not None and deps.llm_enabled and deps.gate is not None:
         remaining = deps.deadline_s - (time.monotonic() - started)
         with get_tracer().span("llm_phrasing", input={"remaining_s": remaining, "function": function}) as span:
-            phrased = await _phrase_with_llm(body.question, function, reply.facts, deps.gate, remaining, request_id, today)
+            phrased = await _phrase_with_llm(question, function, reply.facts, deps.gate, remaining, request_id, today)
             if phrased is not None:
                 text, answered_by = phrased, AnsweredBy.LLM
             span.update(
@@ -217,6 +266,82 @@ async def _answer(body: AskRequest, token: str, request_id: str, deps: Assistant
     return _response(
         AssistantStatus.ANSWERED, text, request_id, data=reply.card, answered_by=answered_by, **shared
     )
+
+
+async def _answer_split(
+    body: AskRequest,
+    token: str,
+    request_id: str,
+    deps: AssistantDeps,
+    today: date,
+    as_of: datetime,
+    started: float,
+    *,
+    reason: str,
+    tools: list[dict],
+    confidence: float | None = None,
+) -> AskResponse | None:
+    """The answer to a message split by the LLM (POST-20), or None when the split failed and the
+    caller continues with the normal flow.
+
+    `reason` is "multi" (several requests; the router was not consulted) or "unsure" (the router
+    asked to clarify); `tools` are the tools offered to the LLM; `confidence` is the router's
+    confidence, None when it was not consulted. When the LLM chose no tool, the whole message gets
+    the rejection of an out-of-scope question. Otherwise every part is answered by `_answer_part`,
+    concurrently and under the request deadline, and `merge_answers` joins the responses; a part
+    whose FS read fails becomes an error response of its own, the other parts are kept.
+    """
+    split = await _request_split(body.question, deps, started, request_id, reason, tools)
+    if split is None:
+        return None
+    if not split.parts:
+        return _response(AssistantStatus.REJECTED, answer.answer_rejected(), request_id, confidence=confidence)
+    responses = await asyncio.gather(*(
+        _answer_part(part.text, part.function, None, body, token, request_id, deps, today, as_of, started)
+        for part in split.parts
+    ))
+    return merge_answers(list(responses), split.dropped, request_id, confidence)
+
+
+async def _request_split(
+    question: str, deps: AssistantDeps, started: float, request_id: str, reason: str, tools: list[dict]
+) -> Split | None:
+    """One LLM call with `tools`, and the check of its tool calls (`valid_parts`). Returns the
+    split (no parts when the LLM chose no tool), or None when it is skipped for lack of time, the
+    call fails or times out, or the answer is not valid.
+
+    The time given to the call is what is left of the deadline minus LLM_MARGIN_S; below
+    SPLIT_MIN_BUDGET_S the call is skipped. The span `split` holds the reason, the tool names, the
+    outcome, the chosen functions, and the count of dropped parts, never the question or the parts.
+    """
+    with get_tracer().span("split", input={"reason": reason, "tools": [tool["function"]["name"] for tool in tools]}) as span:
+        split: Split | None = None
+        budget = deps.deadline_s - (time.monotonic() - started) - LLM_MARGIN_S
+        if budget < SPLIT_MIN_BUDGET_S:
+            outcome = "skipped_time"
+        else:
+            reply = None
+            try:
+                async with asyncio.timeout(budget):
+                    reply = await deps.gate.generate_with_tools(
+                        "assistant", SYSTEM_PROMPT, question, tools, max_tokens=SPLIT_MAX_TOKENS, timeout_s=budget
+                    )
+            except Exception as error:  # noqa: BLE001 - the normal flow must survive any LLM fault
+                logger.warning(f"LLM split failed: {type(error).__name__}, request_id={request_id}")
+            if reply is None:
+                outcome = "llm_failed"
+            else:
+                split = valid_parts(question, reply.tool_calls, tools)
+                outcome = "invalid" if split is None else ("used" if split.parts else "no_tool")
+        span.update(
+            level="WARNING" if split is None else None,
+            output={
+                "outcome": outcome,
+                "functions": [part.function.value for part in split.parts] if split else [],
+                "dropped": split.dropped if split else 0,
+            },
+        )
+        return split
 
 
 async def _phrase_with_llm(
