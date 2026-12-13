@@ -113,7 +113,7 @@ Komposisi usulan: 5 kelas × 45 pertanyaan (30 latih, 15 uji). Tiap kelas memuat
 1. Bagi per `group_id`, stratifikasi menurut `intent`, seed 42, sekitar 2:1 (30 latih, 15 uji per kelas).
 2. Ambang keyakinan dan ambang tolak disetel dengan prediksi out-of-fold (validasi silang 5 lipatan) di Q-latih, lalu dikunci.
 3. Q-uji dan Q-typo disentuh sekali setelah ambang dikunci.
-4. **v2 (2026-12-04):** 90 grup baru masuk latih saja; grup uji dibekukan dari `split_v1.json` ke `split_v2.json`, dan grup baru yang mirip pertanyaan uji (rapidfuzz ≥ 85) ditolak saat build. Review label: `docs/dump` (pribadi), 5 salah label diperbaiki sebelum dipakai.
+4. **v2 (2026-12-04):** 90 grup baru masuk latih saja; grup uji dibekukan dari `split_v1.json` ke `split_v2.json`, dan grup baru yang mirip pertanyaan uji (rapidfuzz ≥ 85) ditolak saat build. Review label: 5 salah label diperbaiki sebelum dipakai.
 
 ## 4. Metrik
 

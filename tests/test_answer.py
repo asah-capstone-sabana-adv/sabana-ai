@@ -16,12 +16,14 @@ from app.schemas.assistant_internal import (
     CollateralStatus,
     CollateralType,
     ItemMatch,
+    ItemStock,
     OrderLine,
     OrderResult,
     OrderSearchResult,
     OrderStatus,
     RecapFocus,
     RecapResult,
+    StockCondition,
     StockOnDate,
     StockResult,
 )
@@ -37,6 +39,7 @@ from app.services.answer import (
     answer_recap,
     answer_rejected,
     answer_stock,
+    answer_stock_condition,
     answer_stock_on_date,
     format_date,
     format_rupiah,
@@ -773,3 +776,136 @@ class TestBriefing:
 
         assert "Menampilkan" not in text
         assert (card.total_rows, card.truncated) == (5, False)
+
+
+KOTOR, DICUCI, RUSAK, DIPERBAIKI = (
+    StockCondition.KOTOR, StockCondition.DICUCI, StockCondition.RUSAK, StockCondition.DIPERBAIKI,
+)
+
+
+def item_stock(name="Tenda Borneo 4", item_id=None, total=20, **units) -> ItemStock:
+    base = {"kotor": 0, "dicuci": 0, "rusak": 0, "diperbaiki": 0, **units}
+    return ItemStock(item_id=item_id or name, name=name, total=total, **base)
+
+
+class TestKondisiStok:
+    FUNCTION = AssistantFunction.KONDISI_STOK
+
+    def test_satu_kondisi_urut_dari_unit_terbanyak(self):
+        items = [
+            item_stock("SB Polar", dicuci=1),
+            item_stock("Tenda Borneo 4", dicuci=2),
+            item_stock("Kompor", dicuci=0, kotor=5),
+        ]
+        answer, card = answer_stock_condition(items, [DICUCI], AS_OF)
+
+        assert answer == "Ada 2 alat sedang dicuci: Tenda Borneo 4 (2 unit), SB Polar (1 unit)."
+        assert [(r.label, r.value) for r in card.rows] == [("Tenda Borneo 4", "dicuci 2 unit"), ("SB Polar", "dicuci 1 unit")]
+        assert (card.function, card.as_of, card.total_rows, card.truncated) == (self.FUNCTION, AS_OF, 2, False)
+
+    def test_jumlah_sama_diurutkan_nama(self):
+        items = [item_stock("Tenda B", rusak=1), item_stock("Tenda A", rusak=1)]
+        answer, card = answer_stock_condition(items, [RUSAK], AS_OF)
+
+        assert answer == "Ada 2 alat rusak: Tenda A (1 unit), Tenda B (1 unit)."
+        assert [r.label for r in card.rows] == ["Tenda A", "Tenda B"]
+
+    @pytest.mark.parametrize(
+        ("condition", "word"),
+        [(KOTOR, "kotor"), (DICUCI, "sedang dicuci"), (RUSAK, "rusak"), (DIPERBAIKI, "sedang diperbaiki")],
+    )
+    def test_kata_per_kondisi(self, condition, word):
+        items = [item_stock(**{condition.value: 3})]
+        answer, card = answer_stock_condition(items, [condition], AS_OF)
+
+        assert answer == f"Ada 1 alat {word}: Tenda Borneo 4 (3 unit)."
+        assert card.rows[0].value == f"{condition.value} 3 unit"
+
+    @pytest.mark.parametrize(
+        ("condition", "word"),
+        [(KOTOR, "kotor"), (DICUCI, "sedang dicuci"), (RUSAK, "rusak"), (DIPERBAIKI, "sedang diperbaiki")],
+    )
+    def test_kosong_jawaban_sah(self, condition, word):
+        answer, card = answer_stock_condition([item_stock()], [condition], AS_OF)
+
+        assert answer == f"Tidak ada alat yang {word}."
+        assert (card.rows, card.total_rows, card.truncated, card.function) == ([], 0, False, self.FUNCTION)
+
+    def test_tanpa_alat_sama_sekali(self):
+        answer, card = answer_stock_condition([], [RUSAK], AS_OF)
+
+        assert (answer, card.rows) == ("Tidak ada alat yang rusak.", [])
+
+    def test_beberapa_kondisi_satu_kalimat_per_kondisi(self):
+        items = [
+            item_stock("Tenda Borneo 4", kotor=3, dicuci=1),
+            item_stock("SB Polar", kotor=1),
+            item_stock("Kompor", dicuci=2),
+        ]
+        answer, card = answer_stock_condition(items, [KOTOR, DICUCI], AS_OF)
+
+        assert answer == (
+            "Ada 2 alat kotor: Tenda Borneo 4 (3 unit), SB Polar (1 unit). "
+            "Ada 2 alat sedang dicuci: Kompor (2 unit), Tenda Borneo 4 (1 unit)."
+        )
+        assert [(r.label, r.value) for r in card.rows] == [
+            ("Tenda Borneo 4", "kotor 3 unit · dicuci 1 unit"),
+            ("Kompor", "dicuci 2 unit"),
+            ("SB Polar", "kotor 1 unit"),
+        ]
+        assert card.total_rows == 3
+
+    def test_semua_kondisi_kondisi_kosong_dirangkum_satu_kalimat(self):
+        items = [item_stock("Tenda Borneo 4", rusak=2), item_stock("SB Polar")]
+        answer, card = answer_stock_condition(items, list(StockCondition), AS_OF)
+
+        assert answer == (
+            "Ada 1 alat rusak: Tenda Borneo 4 (2 unit). "
+            "Tidak ada alat yang kotor, sedang dicuci, atau sedang diperbaiki."
+        )
+        assert [r.label for r in card.rows] == ["Tenda Borneo 4"]
+
+    def test_semua_kondisi_kosong(self):
+        answer, card = answer_stock_condition([item_stock()], list(StockCondition), AS_OF)
+
+        assert answer == "Tidak ada alat yang kotor, sedang dicuci, rusak, atau sedang diperbaiki."
+        assert card.total_rows == 0
+
+    def test_dua_kondisi_kosong_digabung_dengan_atau(self):
+        answer, _ = answer_stock_condition([item_stock()], [KOTOR, RUSAK], AS_OF)
+
+        assert answer == "Tidak ada alat yang kotor atau rusak."
+
+    def test_alat_disebut_kosong_menyebut_nama(self):
+        answer, card = answer_stock_condition([item_stock()], [DICUCI], AS_OF, asked=["Tenda Borneo 4"])
+
+        assert answer == "Tidak ada unit Tenda Borneo 4 yang sedang dicuci."
+        assert card.rows == []
+
+    def test_alat_disebut_ada_isinya(self):
+        answer, _ = answer_stock_condition([item_stock(rusak=1)], [RUSAK], AS_OF, asked=["Tenda Borneo 4"])
+
+        assert answer == "Ada 1 alat rusak: Tenda Borneo 4 (1 unit)."
+
+    def test_kartu_maksimal_lima_baris_total_semua(self):
+        items = [item_stock(f"Alat {n}", rusak=n) for n in range(1, 9)]
+        answer, card = answer_stock_condition(items, [RUSAK], AS_OF)
+
+        assert [r.label for r in card.rows] == ["Alat 8", "Alat 7", "Alat 6", "Alat 5", "Alat 4"]
+        assert card.rows[0].value == "rusak 8 unit"
+        assert (card.total_rows, card.truncated) == (8, True)
+        assert answer.startswith("Ada 8 alat rusak: Alat 8 (8 unit), Alat 7 (7 unit)")
+        assert answer.endswith("Alat 4 (4 unit), dan 3 lainnya.")
+
+    def test_tepat_lima_tidak_dipotong(self):
+        items = [item_stock(f"Alat {n}", kotor=n) for n in range(1, 6)]
+        answer, card = answer_stock_condition(items, [KOTOR], AS_OF)
+
+        assert (card.total_rows, card.truncated, len(card.rows)) == (5, False, 5)
+        assert "lainnya" not in answer
+
+    def test_alat_tanpa_unit_tidak_masuk_kartu(self):
+        items = [item_stock("A", rusak=1), item_stock("B", kotor=4)]
+        _, card = answer_stock_condition(items, [RUSAK], AS_OF)
+
+        assert [r.label for r in card.rows] == ["A"]

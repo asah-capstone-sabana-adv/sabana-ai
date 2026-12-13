@@ -23,7 +23,11 @@ MAX_RANGE_DAYS = 31
 MAX_DAYS_FROM_TODAY = 365
 MAX_STOCK_DAYS_AHEAD = 60
 ORDER_CODE_PATTERN = r"^ORD-\d{6}-\d{1,4}$"
-QUERY_PREFIX = {AssistantFunction.CARI_STOK: "stok", AssistantFunction.INFO_ALAT: "harga sewa"}
+QUERY_PREFIX = {
+    AssistantFunction.CARI_STOK: "stok",
+    AssistantFunction.INFO_ALAT: "harga sewa",
+    AssistantFunction.KONDISI_STOK: "kondisi alat",
+}
 
 
 class PolicyOutcome(StrEnum):
@@ -224,4 +228,5 @@ RULES_BY_FUNCTION: dict[AssistantFunction, list[Rule]] = {
     AssistantFunction.CARI_PESANAN: [_require_order_key, _check_order_code],
     AssistantFunction.DAFTAR_ANOMALI: [],
     AssistantFunction.BRIEFING: [],
+    AssistantFunction.KONDISI_STOK: [_reject_unknown_items, _limit_items],
 }

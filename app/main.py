@@ -65,6 +65,7 @@ async def lifespan(app:FastAPI):
             llm_enabled=settings.assistant_llm_enabled,
             deadline_s=settings.assistant_deadline_s,
             now=utcnow,
+            split_enabled=settings.assistant_split_enabled,
         )
     except Exception:  # noqa: BLE001
         logger.opt(exception=True).critical("Asisten tidak dibangun; endpoint menjawab 503")

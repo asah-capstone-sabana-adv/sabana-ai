@@ -22,6 +22,7 @@ class AssistantFunction(StrEnum):
     CARI_PESANAN = "cari_pesanan"
     DAFTAR_ANOMALI = "daftar_anomali"
     BRIEFING = "briefing"
+    KONDISI_STOK = "kondisi_stok"
 
 
 class AnsweredBy(StrEnum):

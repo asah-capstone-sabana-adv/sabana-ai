@@ -25,8 +25,13 @@ from app.schemas.extract import CatalogItem
 from scripts.build_answer_questions import OUTPUT, TODAY, build_cases, render
 
 REQUIRED_TAGS = {"kosong", "terlambat", "ambigu", "lebih_dari_lima", "jaminan"}
-# The anomaly list and the briefing are template-only and have no cases in the set.
-EVALUATED_FUNCTIONS = [f for f in AssistantFunction if f not in (AssistantFunction.DAFTAR_ANOMALI, AssistantFunction.BRIEFING)]
+# The anomaly list, the briefing, and the stock condition list are template-only and have no cases in the set.
+TEMPLATE_ONLY_FUNCTIONS = (
+    AssistantFunction.DAFTAR_ANOMALI,
+    AssistantFunction.BRIEFING,
+    AssistantFunction.KONDISI_STOK,
+)
+EVALUATED_FUNCTIONS = [f for f in AssistantFunction if f not in TEMPLATE_ONLY_FUNCTIONS]
 
 
 @pytest.fixture(scope="module")

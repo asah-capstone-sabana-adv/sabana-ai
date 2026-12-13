@@ -37,11 +37,13 @@ from app.schemas.assistant_internal import (
     CollateralStatus,
     CollateralType,
     ItemMatch,
+    ItemStock,
     OrderResult,
     OrderSearchResult,
     OrderStatus,
     RecapFocus,
     RecapResult,
+    StockCondition,
     StockOnDate,
     StockResult,
 )
@@ -497,6 +499,87 @@ def answer_briefing(
     if card.truncated:
         sentences.append(f"Menampilkan {len(card.rows)} dari {card.total_rows} baris.")
     return " ".join(sentences), card
+
+
+# kondisi_stok
+_CONDITION_STATES = {
+    StockCondition.KOTOR: "kotor",
+    StockCondition.DICUCI: "sedang dicuci",
+    StockCondition.RUSAK: "rusak",
+    StockCondition.DIPERBAIKI: "sedang diperbaiki",
+}
+
+
+def _units_in(item: ItemStock, condition: StockCondition) -> int:
+    return getattr(item, condition.value)
+
+
+def _join_or(words: list[str]) -> str:
+    if len(words) <= 2:
+        return " atau ".join(words)
+    return ", ".join(words[:-1]) + f", atau {words[-1]}"
+
+
+def _condition_sentence(condition: StockCondition, items: list[ItemStock]) -> str:
+    """"Ada 3 alat sedang dicuci: Tenda Borneo 4 (2 unit), SB Polar (1 unit)." for the items with
+    units in `condition`, most units first (equal counts by name). At most `MAX_ITEMS` items are
+    named; the rest are counted in "dan 2 lainnya".
+    """
+    counted = sorted(
+        ((item.name, _units_in(item, condition)) for item in items if _units_in(item, condition) > 0),
+        key=lambda pair: (-pair[1], pair[0]),
+    )
+    named = ", ".join(f"{name} ({units} unit)" for name, units in counted[:MAX_ITEMS])
+    if len(counted) > MAX_ITEMS:
+        named += f", dan {len(counted) - MAX_ITEMS} lainnya"
+    return f"Ada {len(counted)} alat {_CONDITION_STATES[condition]}: {named}."
+
+
+def _no_condition_sentence(conditions: list[StockCondition], asked: list[str]) -> str:
+    """"Tidak ada alat yang sedang dicuci." for conditions without units; "Tidak ada unit Tenda Borneo 4
+    yang kotor atau rusak." when the question named items.
+    """
+    subject = f"unit {_join_names(asked)}" if asked else "alat"
+    states = [_CONDITION_STATES[condition] for condition in conditions]
+    return f"Tidak ada {subject} yang {_join_or(states)}."
+
+
+def answer_stock_condition(
+    items: list[ItemStock],
+    conditions: list[StockCondition],
+    as_of: datetime,
+    asked: list[str] | None = None,
+) -> tuple[str, DataCard]:
+    """Answer and card for `kondisi_stok`: the items with units in `conditions`.
+
+    `items` are the candidates, already filtered to the items the question named (all active items
+    when it named none); `asked` holds the names of the items the question named, used only to word
+    the empty answer. The answer has one sentence per condition that has units, in the order of
+    `conditions`, then one sentence for the conditions without units. The card has one row per item
+    with units in any of the conditions, most units first, label the item name and value the units
+    per condition ("dicuci 2 unit"); `total_rows` counts every such item. An empty result is a valid
+    answer, not an error.
+    """
+    function = AssistantFunction.KONDISI_STOK
+    found = [c for c in conditions if any(_units_in(item, c) > 0 for item in items)]
+    missing = [c for c in conditions if c not in found]
+    sentences = [_condition_sentence(c, items) for c in found]
+    if missing:
+        sentences.append(_no_condition_sentence(missing, asked or []))
+
+    listed = sorted(
+        ((item, sum(_units_in(item, c) for c in conditions)) for item in items),
+        key=lambda pair: (-pair[1], pair[0].name),
+    )
+    rows = [
+        DataRow(
+            label=item.name,
+            value=" · ".join(f"{c.value} {_units_in(item, c)} unit" for c in conditions if _units_in(item, c) > 0),
+        )
+        for item, units in listed
+        if units > 0
+    ]
+    return " ".join(sentences), _card(function, as_of, rows)
 
 
 # clarify, rejected, error: one sentence each

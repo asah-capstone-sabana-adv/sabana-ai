@@ -1,7 +1,7 @@
 """LLM model list: which provider and model to call, in priority order.
 
 `models.json` holds non-secret settings (provider, model id, base URL, extra request fields,
-quota limits). API keys come from `app.config.Settings`. A model whose provider key is missing
+quota limits, whether tool calling is allowed). API keys come from `app.config.Settings`. A model whose provider key is missing
 is skipped, so the service starts without any LLM key and the gate then always returns None.
 """
 
@@ -22,6 +22,7 @@ class ModelConfig:
     api_key: str = field(repr=False)
     extra_body: dict
     limits: dict
+    tools: bool = False  # reliable enough for tool calling (`Gate.generate_with_tools` uses only these)
 
 
 def load_models(settings: Settings, path: Path = DEFAULT_PATH) -> list[ModelConfig]:
@@ -40,5 +41,6 @@ def load_models(settings: Settings, path: Path = DEFAULT_PATH) -> list[ModelConf
             models.append(ModelConfig(
                 provider=entry["provider"], model=entry["model"], base_url=base_url, api_key=api_key,
                 extra_body=entry.get("extra_body", {}), limits=entry.get("limits", {}),
+                tools=entry.get("tools", False),
             ))
     return models

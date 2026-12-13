@@ -906,3 +906,27 @@ class TestDataBriefing:
 
         with pytest.raises(FsError):
             await fs.client.get_briefing_data(TOKEN, TODAY)
+
+
+class TestStokPerKondisi:
+    @pytest.mark.asyncio
+    async def test_hanya_daftar_alat_dibaca_dan_sama_dengan_data_anomali(self):
+        fs = FakeFs(anomaly_routes())
+
+        stocks = await fs.client.get_item_stocks(TOKEN)
+        data = await FakeFs(anomaly_routes()).client.get_anomaly_data(TOKEN, TODAY)
+
+        assert [request.url.path.removeprefix("/api/v1") for request in fs.requests] == ["/items"]
+        assert dict(fs.requests[0].url.params) == {"is_active": "true", "page": "1", "limit": "100"}
+        assert stocks == data.items
+
+    @pytest.mark.asyncio
+    async def test_daftar_kosong_hasil_sah(self):
+        assert await FakeFs(anomaly_routes(**{"/items": items_page([])})).client.get_item_stocks(TOKEN) == []
+
+    @pytest.mark.asyncio
+    async def test_galat_fs_diteruskan(self):
+        fs = FakeFs(anomaly_routes(**{"/items": httpx.Response(503)}))
+
+        with pytest.raises(FsError):
+            await fs.client.get_item_stocks(TOKEN)

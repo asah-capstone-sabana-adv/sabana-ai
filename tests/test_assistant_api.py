@@ -437,6 +437,144 @@ class TestAturanKataKunci:
         assert (data["status"], data["answer"]) == ("rejected", answer.answer_rejected())
 
 
+def condition_item(item_id: str, name: str, **units: int) -> dict:
+    """An FS item with the given unit counts per condition (stok_kotor, stok_dicuci, ...)."""
+    counts = {"stok_kotor": 0, "stok_dicuci": 0, "stok_rusak": 0, "stok_diperbaiki": 0}
+    counts.update({f"stok_{condition}": units_ for condition, units_ in units.items()})
+    return {**load("item_tnd03.json")["data"], "item_id": item_id, "name": name, "total_stok": 20, **counts}
+
+
+def condition_fs(**kwargs) -> AnomalyFs:
+    """Three items: a tent with units washed and in repair, a sleeping bag with dirty and broken units, a clean stove."""
+    items = [
+        condition_item("TND-03", "Tenda Borneo 4", dicuci=2, diperbaiki=3),
+        condition_item("TDR-01", "SB Polar", kotor=4, dicuci=1, rusak=2),
+        condition_item("MSK-01", "Kompor Portable"),
+    ]
+    return AnomalyFs(items=items, **kwargs)
+
+
+class TestKondisiStok:
+    def test_satu_kondisi_semua_alat(self, serve):
+        fs = serve(condition_fs())
+        data = ask("ada alat yang dicuci ga?").json()
+
+        assert (data["status"], data["meta"]["function"], data["meta"]["answered_by"]) == (
+            "answered", "kondisi_stok", "template",
+        )
+        assert data["answer"] == "Ada 2 alat sedang dicuci: Tenda Borneo 4 (2 unit), SB Polar (1 unit)."
+        assert data["data"]["function"] == "kondisi_stok"
+        assert [(r["label"], r["value"]) for r in data["data"]["rows"]] == [
+            ("Tenda Borneo 4", "dicuci 2 unit"), ("SB Polar", "dicuci 1 unit"),
+        ]
+        assert (data["data"]["total_rows"], data["data"]["truncated"]) == (2, False)
+        assert data["meta"]["args"] == {"conditions": ["dicuci"]}
+        assert data["meta"]["router_confidence"] is None
+        assert AskResponse.model_validate(data)
+        assert fs.paths() == ["/items"]
+
+    def test_alat_disebut_menyaring(self, serve):
+        serve(condition_fs())
+        data = ask("tenda 4 orang ada yang diservis?").json()
+
+        assert (data["status"], data["meta"]["function"]) == ("answered", "kondisi_stok")
+        assert data["answer"] == "Ada 1 alat sedang diperbaiki: Tenda Borneo 4 (3 unit)."
+        assert [r["label"] for r in data["data"]["rows"]] == ["Tenda Borneo 4"]
+        assert data["meta"]["args"] == {"item_ids": ["TND-03"], "conditions": ["diperbaiki"]}
+
+    def test_alat_disebut_tanpa_unit_di_kondisi_itu(self, serve):
+        serve(condition_fs())
+        data = ask("tenda 4 orang ada yang rusak?").json()
+
+        assert data["answer"] == "Tidak ada unit Tenda Borneo 4 yang rusak."
+        assert (data["data"]["rows"], data["data"]["total_rows"]) == ([], 0)
+
+    def test_tanpa_kondisi_tertentu_semua_kondisi(self, serve):
+        serve(condition_fs())
+        data = ask("kondisi alat gimana").json()
+
+        assert data["meta"]["args"] == {"conditions": ["kotor", "dicuci", "rusak", "diperbaiki"]}
+        assert data["answer"] == (
+            "Ada 1 alat kotor: SB Polar (4 unit). "
+            "Ada 2 alat sedang dicuci: Tenda Borneo 4 (2 unit), SB Polar (1 unit). "
+            "Ada 1 alat rusak: SB Polar (2 unit). "
+            "Ada 1 alat sedang diperbaiki: Tenda Borneo 4 (3 unit)."
+        )
+        assert [(r["label"], r["value"]) for r in data["data"]["rows"]] == [
+            ("SB Polar", "kotor 4 unit · dicuci 1 unit · rusak 2 unit"),
+            ("Tenda Borneo 4", "dicuci 2 unit · diperbaiki 3 unit"),
+        ]
+        assert data["data"]["total_rows"] == 2
+
+    def test_beberapa_kondisi_disebut(self, serve):
+        serve(condition_fs())
+        data = ask("ada yang kotor atau rusak?").json()
+
+        assert data["meta"]["args"] == {"conditions": ["kotor", "rusak"]}
+        assert data["answer"] == "Ada 1 alat kotor: SB Polar (4 unit). Ada 1 alat rusak: SB Polar (2 unit)."
+
+    def test_kosong_jawaban_sah(self, serve):
+        serve(AnomalyFs(items=[condition_item("MSK-01", "Kompor Portable")]))
+        data = ask("ada alat yang rusak ga?").json()
+
+        assert (data["status"], data["answer"]) == ("answered", "Tidak ada alat yang rusak.")
+        assert (data["data"]["rows"], data["data"]["total_rows"], data["data"]["truncated"]) == ([], 0, False)
+
+    def test_kartu_lima_baris_total_semua(self, serve):
+        items = [condition_item(f"KMP-{n:02d}", f"Kompor {n}", rusak=n) for n in range(1, 8)]
+        serve(AnomalyFs(items=items))
+        data = ask("ada alat yang rusak ga?").json()
+
+        assert [r["label"] for r in data["data"]["rows"]] == [f"Kompor {n}" for n in (7, 6, 5, 4, 3)]
+        assert (data["data"]["total_rows"], data["data"]["truncated"]) == (7, True)
+        assert data["answer"].startswith("Ada 7 alat rusak: Kompor 7 (7 unit)")
+
+    def test_alat_tak_dikenal_ditanyakan_balik(self, serve):
+        serve(condition_fs())
+        data = ask("golok ada yang rusak ga?").json()
+
+        assert (data["status"], data["meta"]["function"]) == ("clarify", "kondisi_stok")
+        assert data["data"] is None
+
+    def test_tanpa_llm_walau_menyala(self, serve, monkeypatch):
+        called = []
+
+        async def compose(*args, **kwargs):
+            called.append(args)
+
+        monkeypatch.setattr("app.services.assistant.compose_llm_answer", compose)
+        serve(condition_fs(), gate=FakeGate(), llm_enabled=True)
+        data = ask("ada alat yang rusak ga?").json()
+
+        assert called == []
+        assert data["meta"]["answered_by"] == "template"
+
+    def test_fs_gagal_jadi_error_dengan_fungsi(self, serve):
+        serve(AnomalyFs(status=503))
+        data = ask("ada alat yang rusak ga?").json()
+
+        assert (data["status"], data["meta"]["function"], data["answer"]) == (
+            "error", "kondisi_stok", answer.answer_error(),
+        )
+        assert data["data"] is None
+
+    def test_perintah_tulis_tetap_ditolak(self, serve):
+        data = ask("hapus alat yang rusak").json()
+
+        assert (data["status"], data["answer"]) == ("rejected", answer.answer_rejected(write_command=True))
+
+    def test_kode_pesanan_tetap_cari_pesanan(self, serve):
+        data = ask("ORD-202612-0001 ada alat yang rusak?").json()
+
+        assert data["meta"]["function"] == "cari_pesanan"
+
+    def test_frasa_anomali_tetap_daftar_anomali(self, serve):
+        serve(anomaly_fs(), now=lambda: NOW_DES_10)
+        data = ask("ada yang janggal, ada alat rusak ga").json()
+
+        assert data["meta"]["function"] == "daftar_anomali"
+
+
 class RouterMustNotRun:
     def route(self, question: str) -> RouteResult:
         raise AssertionError(f"router called for {question!r}")

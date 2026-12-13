@@ -6,12 +6,22 @@ import numpy as np
 import pytest
 
 from app.intent.features import INTENTS, OFF_SCOPE
-from app.intent.policy import decide, decided_by_rule, match_operational_request
+from app.intent.policy import (
+    decide,
+    decided_by_rule,
+    match_operational_request,
+    stock_conditions,
+)
 from app.intent.router import IntentRouter, get_router
 from app.schemas.assistant import AssistantFunction
+from app.schemas.assistant_internal import StockCondition
 
 BRIEFING = AssistantFunction.BRIEFING
 ANOMALI = AssistantFunction.DAFTAR_ANOMALI
+KONDISI = AssistantFunction.KONDISI_STOK
+KOTOR, DICUCI, RUSAK, DIPERBAIKI = (
+    StockCondition.KOTOR, StockCondition.DICUCI, StockCondition.RUSAK, StockCondition.DIPERBAIKI,
+)
 T_CLARIFY = 0.7
 
 
@@ -152,5 +162,145 @@ class TestRouter:
 
     def test_perintah_tulis_ditolak_walau_ada_frasa_briefing(self, router):
         result = router.route("hapus briefing pagi")
+
+        assert (result.decision, result.intent, result.confidence) == ("ditolak", None, None)
+
+
+class TestKondisiStok:
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "ada alat yang rusak ga?",
+            "ada alat yang dicuci ga?",
+            "tenda 4 orang ada yang diservis?",
+            "kondisi alat gimana",
+            "Kondisi barang hari ini",
+            "kondisi stok",
+            "ada yang kotor",
+            "dicuciin berapa",
+            "alat lagi di laundry",
+            "ada cucian",
+            "yang lagi cuci apa aja",
+            "servis apa aja",
+            "tenda yang diperbaiki",
+            "ada perbaikan",
+            "kompor udah dibenerin?",
+            "  ADA ALAT YANG RUSAK???  ",
+            "yg kotor apa aja",
+            "tenda malano ada yg rusak ga",
+            "sb tebal rusak brp",
+            "powerbank yg lagi diperbaiki brp",
+        ],
+    )
+    def test_kata_kondisi_menuju_kondisi_stok(self, text):
+        assert match_operational_request(text) == KONDISI
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "ada kotoran di tenda",
+            "dirusak",
+            "rusaknya",
+            "kondisi tenda",
+            "kondisi",
+            "cucianya",
+            "servisan",
+            "stok tenda 4 orang",
+            "rekap hari ini",
+            "kondisi cuaca",
+        ],
+    )
+    def test_kata_mirip_atau_tanpa_kata_kondisi_tidak_memicu(self, text):
+        assert match_operational_request(text) is None
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "alat yg sering rusak apa aja",
+            "barang paling sering rusak bulan ini",
+            "sop cuci sleeping bag gimana",
+            "sb harus dicuci pake apa",
+            "cara nyuci tenda yang kotor gimana",
+            "barang yang paling sering dicuci apa",
+            "tenda yang rusak dicuci pakai apa",
+            "caranya servis kompor",
+            "bagaimana cara cuci tenda",
+        ],
+    )
+    def test_pertanyaan_statistik_atau_cara_tidak_memicu_kondisi_stok(self, text):
+        assert match_operational_request(text) is None
+
+    @pytest.mark.parametrize(
+        ("text", "expected"),
+        [
+            ("ada alat yang rusak ga?", [RUSAK]),
+            ("yang kotor apa aja", [KOTOR]),
+            ("ada alat yang dicuci ga?", [DICUCI]),
+            ("dicuciin", [DICUCI]),
+            ("cucian", [DICUCI]),
+            ("laundry", [DICUCI]),
+            ("cuci", [DICUCI]),
+            ("diservis", [DIPERBAIKI]),
+            ("servis", [DIPERBAIKI]),
+            ("diperbaiki", [DIPERBAIKI]),
+            ("perbaikan", [DIPERBAIKI]),
+            ("dibenerin", [DIPERBAIKI]),
+            ("diservis atau diperbaiki", [DIPERBAIKI]),
+            ("yang rusak atau kotor", [KOTOR, RUSAK]),
+            ("rusak, dicuci, dan diservis", [DICUCI, RUSAK, DIPERBAIKI]),
+            ("kotor dicuci rusak diperbaiki", [KOTOR, DICUCI, RUSAK, DIPERBAIKI]),
+            ("kondisi alat gimana", []),
+            ("kondisi stok tenda", []),
+            ("ada kotoran", []),
+        ],
+    )
+    def test_pemetaan_kondisi(self, text, expected):
+        assert stock_conditions(text) == expected
+
+    @pytest.mark.parametrize(
+        ("text", "expected"),
+        [
+            ("ada yang janggal, rusak ga", ANOMALI),
+            ("ada alat rusak yang aneh", ANOMALI),
+            ("anomali alat kotor", ANOMALI),
+            ("ada masalah apa sama alat yang dicuci", ANOMALI),
+            ("briefing pagi, ada alat rusak?", BRIEFING),
+            ("briefing hari ini dan kondisi alat", BRIEFING),
+        ],
+    )
+    def test_frasa_anomali_dan_briefing_menang_atas_kata_kondisi(self, text, expected):
+        assert match_operational_request(text) == expected
+
+    def test_perintah_tulis_tetap_ditolak(self):
+        for question in ["hapus alat yang rusak", "tandai tenda kotor jadi dicuci", "ganti status alat rusak"]:
+            assert decide(question, proba("cari_stok"), T_CLARIFY) == ("ditolak", None)
+
+    def test_di_luar_cakupan_tetap_ditolak(self):
+        assert decide("denda alat yang rusak berapa", proba("cari_stok"), T_CLARIFY) == ("ditolak", None)
+
+    def test_kode_pesanan_lebih_spesifik(self):
+        result = decide("ORD-202612-0001 ada alat yang rusak?", proba("cari_pesanan"), T_CLARIFY)
+
+        assert result == ("dijawab", "cari_pesanan")
+
+    @pytest.mark.parametrize("question", ["ada alat yang rusak ga?", "kondisi alat gimana", "tenda 4 orang diservis?"])
+    def test_aturan_mengalahkan_model_apa_pun_keyakinannya(self, question):
+        for intent, value in [("cari_stok", 0.95), ("tidak_dikenal", 0.99), ("rekap_harian", 0.3)]:
+            assert decide(question, proba(intent, value), T_CLARIFY) == ("dijawab", "kondisi_stok")
+
+    def test_anomali_tetap_ke_daftar_anomali(self):
+        assert decide("ada yang janggal hari ini?", proba("cari_stok"), T_CLARIFY) == ("dijawab", "daftar_anomali")
+
+    @pytest.mark.parametrize("question", ["ada alat yang rusak ga?", "kondisi stok"])
+    def test_diputuskan_aturan(self, question):
+        assert decided_by_rule(question) is True
+
+    def test_router_tanpa_keyakinan_karena_aturan(self):
+        result = get_router().route("tenda 4 orang ada yang diservis?")
+
+        assert (result.decision, result.intent, result.confidence) == ("dijawab", KONDISI, None)
+
+    def test_router_perintah_tulis_ditolak(self):
+        result = get_router().route("hapus alat yang rusak")
 
         assert (result.decision, result.intent, result.confidence) == ("ditolak", None, None)

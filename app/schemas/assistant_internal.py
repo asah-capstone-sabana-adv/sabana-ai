@@ -10,7 +10,7 @@ These shapes never leave the AI service; the public response is `AskResponse` in
 
 from datetime import date
 from enum import StrEnum
-from typing import Protocol
+from typing import Any, Protocol
 
 from pydantic import BaseModel, Field
 
@@ -31,6 +31,15 @@ class RecapFocus(StrEnum):
     AMBIL = "ambil"
     KEMBALI = "kembali"
     DISIAPKAN = "disiapkan"
+
+
+class StockCondition(StrEnum):
+    """Unit condition a `kondisi_stok` question asks about; declaration order is the order of the answer."""
+
+    KOTOR = "kotor"
+    DICUCI = "dicuci"
+    RUSAK = "rusak"
+    DIPERBAIKI = "diperbaiki"
 
 
 class CollateralType(StrEnum):
@@ -65,7 +74,9 @@ class ItemMatch(BaseModel):
 class AssistantArgs(BaseModel):
     """Arguments extracted from the question; which fields are used depends on the function."""
 
-    items: list[ItemMatch] = Field(default_factory=list, description="cari_stok and info_alat.")
+    items: list[ItemMatch] = Field(
+        default_factory=list, description="cari_stok and info_alat; kondisi_stok when an item is named."
+    )
     date_from: date | None = Field(default=None, description="rekap_harian.")
     date_to: date | None = None
     date_unclear: bool = Field(
@@ -75,6 +86,9 @@ class AssistantArgs(BaseModel):
     order_code: str | None = Field(default=None, description="cari_pesanan, as typed.")
     order_status: OrderStatus | None = None
     customer_name: str | None = Field(default=None, description="Search text only; never shown in an answer.")
+    conditions: list[StockCondition] = Field(
+        default_factory=list, description="kondisi_stok; the conditions asked about, in `StockCondition` order."
+    )
 
 
 # Results: fs_client -> answer and answer_llm
@@ -203,9 +217,33 @@ class LlmReply(BaseModel):
     tokens_out: int
 
 
+class LlmToolCall(BaseModel):
+    """One tool call chosen by the model; `arguments` is the decoded JSON object it sent."""
+
+    name: str
+    arguments: dict[str, Any] = Field(default_factory=dict)
+
+
+class LlmToolReply(LlmReply):
+    """Reply to a request that offered tools. `tool_calls` is empty when the model chose no tool;
+    `text` is then its plain answer (it may also be empty next to tool calls).
+    """
+
+    tool_calls: list[LlmToolCall] = Field(default_factory=list)
+
+
 class LlmGate(Protocol):
     async def generate(
         self, feature: str, system: str, user: str, max_tokens: int, timeout_s: float
     ) -> LlmReply | None:
         """Returns None when the call is skipped or fails (empty bucket, quota, provider error, timeout)."""
+        ...
+
+    async def generate_with_tools(
+        self, feature: str, system: str, user: str, tools: list[dict], max_tokens: int, timeout_s: float
+    ) -> LlmToolReply | None:
+        """Like `generate`, with OpenAI-style `tools` offered to the model (`tool_choice` "auto").
+
+        A reply with no tool call is valid and comes back with an empty `tool_calls`.
+        """
         ...

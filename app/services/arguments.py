@@ -18,12 +18,14 @@ from typing import Literal, NamedTuple, Protocol
 
 from rapidfuzz import fuzz, process
 
+from app.intent.policy import CONDITION_RE, stock_conditions
 from app.schemas.assistant import AssistantFunction
 from app.schemas.assistant_internal import (
     AssistantArgs,
     ItemMatch,
     OrderStatus,
     RecapFocus,
+    StockCondition,
 )
 from app.schemas.extract import CatalogItem
 from app.services.rule_parser import _MONTHS as MONTHS
@@ -160,6 +162,11 @@ def extract_args(
             date_to=dates.date_to,
             date_unclear=dates.unclear,
         )
+    if function == AssistantFunction.KONDISI_STOK:
+        return AssistantArgs(
+            items=extract_items(_condition_item_text(question), entries, matcher),
+            conditions=stock_conditions(question) or list(StockCondition),
+        )
     if function == AssistantFunction.REKAP_HARIAN:
         dates = extract_dates(question, today)
         return AssistantArgs(
@@ -175,6 +182,34 @@ def extract_args(
             customer_name=extract_customer_name(question, entries),
         )
     return AssistantArgs()
+
+
+# Item of a stock condition question (kondisi_stok)
+# Words that only phrase the question about conditions; "alat" and "barang" are generic words only
+# when no item word follows them ("alat makan" stays).
+CONDITION_FILLER = frozenset({"kondisi", "gimana", "bagaimana", "gmn", "sedang", "semua", "lg", "atau"})
+CONDITION_GENERIC = frozenset({"alat", "barang"})
+
+
+def _condition_item_text(question: str) -> str:
+    """`question` without the condition words and phrases, the filler words, and the generic words
+    "alat" and "barang", so that only an item name is left: "tenda 4 orang ada yang diservis?" gives
+    "tenda 4 orang ada yang ?" and "kondisi alat gimana" gives "". Words in `STOP_WORDS` are left for
+    the item extraction to drop.
+    """
+    words = CONDITION_RE.sub(" ", question.lower()).split()
+    kept = []
+    for index, word in enumerate(words):
+        bare = word.strip("?!.,")
+        following = words[index + 1].strip("?!.,") if index + 1 < len(words) else None
+        if bare in CONDITION_FILLER:
+            continue
+        if bare in CONDITION_GENERIC and (
+            following is None or following in STOP_WORDS or following in CONDITION_FILLER
+        ):
+            continue
+        kept.append(word)
+    return " ".join(kept)
 
 
 # Order code, status, and customer name (cari_pesanan)

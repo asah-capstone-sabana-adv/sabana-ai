@@ -9,11 +9,17 @@ from datetime import date
 import pytest
 
 from app.schemas.assistant import AssistantFunction
-from app.schemas.assistant_internal import ItemMatch, OrderStatus, RecapFocus
+from app.schemas.assistant_internal import (
+    ItemMatch,
+    OrderStatus,
+    RecapFocus,
+    StockCondition,
+)
 from app.schemas.extract import CatalogItem
 from app.services.arguments import (
     WEAK_MIN,
     DateSlot,
+    _condition_item_text,
     _correct_spelling,
     _greedy_split,
     _match_segment,
@@ -649,3 +655,70 @@ class TestRangkaian:
         args = self.run("pesanan Dika yg lagi di luar", AssistantFunction.CARI_PESANAN)
         assert (args.order_status, args.customer_name, args.order_code) == (OrderStatus.DIAMBIL, "Dika", None)
         assert args.items == []
+
+
+class TestKondisiStok:
+    def run(self, question: str):
+        matcher = FakeMatcher({
+            "tenda dome 4p": [("TND-01", 0.99)],
+            "sleeping bag polar": [("TDR-01", 0.95)],
+            "alat makan": [("MSK-03", 0.95)],
+            "tenda": [("TND-01", 0.5), ("TND-02", 0.4)],
+        })
+        return extract_args(question, AssistantFunction.KONDISI_STOK, ITEMS, TODAY, matcher)
+
+    @pytest.mark.parametrize(
+        "question",
+        ["ada alat yang rusak ga?", "ada barang yang kotor apa aja", "kondisi alat gimana", "kondisi stok", "yang dicuci"],
+    )
+    def test_tanpa_alat_disebut(self, question):
+        assert self.run(question).items == []
+
+    @pytest.mark.parametrize(
+        ("question", "raw_name", "item_ids"),
+        [
+            ("tenda dome 4p ada yang diservis?", "tenda dome 4p", ["TND-01"]),
+            ("kondisi alat tenda dome 4p", "tenda dome 4p", ["TND-01"]),
+            ("sleeping bag polar yang kotor ada ga", "sleeping bag polar", ["TDR-01"]),
+            ("alat makan ada yang rusak", "alat makan", ["MSK-03"]),
+            ("tenda yang rusak", "tenda", ["TND-01", "TND-02"]),
+        ],
+    )
+    def test_alat_disebut(self, question, raw_name, item_ids):
+        args = self.run(question)
+
+        assert [(m.raw_name, m.item_ids) for m in args.items] == [(raw_name, item_ids)]
+
+    def test_alat_tak_dikenal_tetap_disebut_untuk_ditanyakan_balik(self):
+        args = self.run("golok ada yang rusak")
+
+        assert [(m.raw_name, m.item_ids) for m in args.items] == [("golok", [])]
+
+    @pytest.mark.parametrize(
+        ("question", "conditions"),
+        [
+            ("ada alat yang rusak ga?", [StockCondition.RUSAK]),
+            ("tenda dome 4p ada yang diservis?", [StockCondition.DIPERBAIKI]),
+            ("yang kotor atau dicuci", [StockCondition.KOTOR, StockCondition.DICUCI]),
+            ("kondisi alat gimana", list(StockCondition)),
+        ],
+    )
+    def test_kondisi(self, question, conditions):
+        assert self.run(question).conditions == conditions
+
+    def test_fungsi_lain_tidak_membaca_kondisi(self):
+        args = extract_args("stok kompor rusak", AssistantFunction.CARI_STOK, ITEMS, TODAY, FakeMatcher())
+
+        assert args.conditions == []
+
+    @pytest.mark.parametrize(
+        ("question", "text"),
+        [
+            ("kondisi alat gimana", ""),
+            ("tenda dome 4p ada yang diservis?", "tenda dome 4p ada yang ?"),
+            ("alat makan rusak", "alat makan"),
+            ("Kondisi stok tenda dome 4p", "tenda dome 4p"),
+        ],
+    )
+    def test_teks_alat(self, question, text):
+        assert _condition_item_text(question) == text
