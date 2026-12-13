@@ -228,3 +228,31 @@ def test_nomor_telepon_dibuang_dari_nama(name_line, expected):
     order = parse_order(f"{name_line}\n1. tenda", TODAY)
 
     assert order.customer_name == expected
+
+
+# ---------- nama di chat santai ----------
+@pytest.mark.parametrize(
+    ("name_line", "expected"),
+    [
+        ("nama saya dika terima kasih, ambilnya senin abis dzuhur", "dika"),
+        ("nama saya Indah Ramadhan", "Indah Ramadhan"),
+        ("nama saya Larasii ambilnya 21-09-2026 makasih kak 😁", "Larasii"),
+        ("nama saya wulan firmansyah", "wulan firmansyah"),
+        ("atas nama aku Siti Rahma ya kak", "Siti Rahma"),
+        ("nama gue Bagas mau ambil besok", "Bagas"),
+        ("Nama: gw Rio, 24 oktober", "Rio"),
+        ("nama sy Dewi 24 oktober", "Dewi"),
+        ("nama aq Tari!", "Tari"),
+        ("Nama: Rani Saputri", "Rani Saputri"),
+        ("Nama: Sari WA 0857-1234-5678", "Sari"),
+        ("atas nama Siti Rahma", "Siti Rahma"),
+        ("Nama: Kak Rani", "Kak Rani"),
+        ("nama saya", None),
+        ("nama saya 😁", None),
+        ("nama saya, ambil senin", None),
+    ],
+)
+def test_nama_chat_santai_berhenti_di_akhir_nama(name_line, expected):
+    order = parse_order(f"1. tenda\n{name_line}", TODAY)
+
+    assert order.customer_name == expected

@@ -10,6 +10,7 @@ Aturan mengikuti docs/chat_extraction/labeling_guide.md (4.1 sampai 4.4).
 """
 
 import re
+import unicodedata
 from dataclasses import dataclass
 from datetime import date, timedelta
 
@@ -66,6 +67,24 @@ _PHONE = re.compile(
     re.IGNORECASE,
 )
 _EMPTY_BRACKETS = re.compile(r"\(\s*\)|\[\s*\]")
+
+# ---------- pola nama di baris nama ----------
+# kata ganti diri di depan nama ("nama saya dika", "atas nama aku Sari")
+_SELF_REFERENCE = re.compile(r"^(?:saya|aku|gue|gw|sy|aq)\b\s*", re.IGNORECASE)
+# kata pembuka klausa berikutnya; nama berhenti sebelum kata ini (mulai dari kata kedua)
+_CLAUSE_WORD = re.compile(
+    r"\b(?:ambil\w*|diambil|mau|pengen|terima\s*kasih?|makasih|mksh|thanks?|thx|tks"
+    r"|untuk|buat|kak|kakak|ya|yaa|yah|dong|tgl|tanggal)\b",
+    re.IGNORECASE,
+)
+# tanda di dalam nama yang menandai akhir nama: koma, titik koma, tanda seru/tanya
+_NAME_BREAK = re.compile(r"[,;!?]")
+# tanggal numerik (21-09-2026) atau tanggal dengan nama bulan (24 oktober)
+_NAME_DATE = re.compile(
+    rf"(?<!\d)\d{{1,2}}\s*[-/.]\s*\d{{1,2}}\s*[-/.]\s*\d{{2,4}}(?!\d)"
+    rf"|\b\d{{1,2}}\s+(?:{'|'.join(sorted(_MONTHS, key=len, reverse=True))})\b",
+    re.IGNORECASE,
+)
 
 # ---------- pola jumlah dan ukuran ----------
 # ukuran dalam tanda kurung, mis. (3x3). Ukuran tanpa kurung (flyseet 3x4) dianggap
@@ -124,6 +143,31 @@ class ParsedOrder:
 def _clean(text: str) -> str:
     """Rapikan spasi, buang tanda pemisah di ujung."""
     return re.sub(r"\s+", " ", text).strip(" \t-–,;:.")
+
+
+def _clean_name(text: str) -> str:
+    """Ambil nama pelanggan dari sisa baris nama.
+
+    Membuang kata ganti diri di depan ("saya", "aku", "gue") lalu memotong teks di
+    penanda akhir nama: koma, emoji atau simbol lain, tanggal, atau kata pembuka
+    klausa berikutnya ("ambilnya", "terima kasih", "kak"). Kata pembuka klausa
+    hanya dipotong mulai kata kedua agar nama yang kebetulan sama tidak hilang.
+    Mengembalikan string kosong bila tidak ada nama tersisa.
+    """
+    text = _SELF_REFERENCE.sub("", text.strip())
+    end = len(text)
+    for pattern in (_NAME_BREAK, _NAME_DATE):
+        match = pattern.search(text)
+        if match:
+            end = min(end, match.start())
+    symbol = next((i for i, c in enumerate(text) if unicodedata.category(c).startswith("S")), None)
+    if symbol is not None:
+        end = min(end, symbol)
+    for match in _CLAUSE_WORD.finditer(text):
+        if text[: match.start()].strip():
+            end = min(end, match.start())
+            break
+    return _clean(text[:end])
 
 
 def _strip_phone(text: str) -> str:
@@ -281,7 +325,7 @@ def parse_order(text: str, today: date) -> ParsedOrder:
 
         name_match = _NAME_LINE.match(line)
         if name_match and customer_name is None:
-            customer_name = _clean(_strip_phone(name_match.group(1))) or None
+            customer_name = _clean_name(_strip_phone(name_match.group(1))) or None
             continue
 
         if _DATE_LINE.match(line) and pickup_date is None:
