@@ -1,6 +1,7 @@
 """Shared LLM gate: the only path from the AI service to LLM providers (implements LlmGate).
 
-One question tries the configured models in order, always starting with the first. Around each
+One question tries the configured models in order, always starting with the first; tool-calling
+questions try only the models marked `tools` in `models.json`. Around each
 call: quota buckets (`app/llm/quota.py`), a limit of concurrent calls, one retry within the
 caller's deadline (`app/llm/retry.py`), and a metering line.
 """
@@ -68,9 +69,11 @@ class Gate:
     ) -> LlmToolReply | None:
         """Like `generate`, offering `tools` (OpenAI function definitions) to the model.
 
-        Model order, fallback, quota, deadline, and metering are the same. The reply may hold no
-        tool call (the model chose none and answered in text); that is a valid reply, not None.
-        The reserved tokens include the serialized `tools`.
+        Quota, deadline, and metering are the same. Only models with `tools=True` are tried, in the
+        configured order; the other models are never called, even when those fail. Returns None
+        when no model has `tools=True`, so the caller falls back to the normal pipeline. The reply
+        may hold no tool call (the model chose none and answered in text); that is a valid reply,
+        not None. The reserved tokens include the serialized `tools`.
         """
         picked = await self._run(feature, system, user, tools, max_tokens, timeout_s)
         if picked is None:
@@ -84,11 +87,16 @@ class Gate:
     async def _run(
         self, feature: str, system: str, user: str, tools: list[dict] | None, max_tokens: int, timeout_s: float
     ) -> tuple[ModelConfig, ChatResult] | None:
-        """The model that answered and its result, trying the models in order; None when none did."""
+        """The model that answered and its result, trying the models in order; None when none did.
+
+        A tool-calling request (`tools` given) skips models without `tools=True`.
+        """
         if timeout_s <= 0:
             return None
         deadline = self._clock() + timeout_s
         for model in self._models:
+            if tools and not model.tools:
+                continue
             result = await self._ask(model, feature, system, user, tools, max_tokens, deadline)
             if result is not None:
                 return model, result

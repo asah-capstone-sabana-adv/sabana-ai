@@ -14,7 +14,6 @@ from app.llm.quota import estimate_tokens
 from app.schemas.assistant_internal import LlmToolCall, LlmToolReply
 from tests.fakes import FakeGate, text_reply, tool_reply
 from tests.test_llm_gate import (
-    TWO_MODELS,
     Clock,
     completion,
     empty_log,
@@ -57,6 +56,14 @@ def tool_handler(*calls: dict, content=None):
     return lambda request: httpx.Response(200, json=tool_completion(*calls, content=content))
 
 
+TWO_TOOLS_MODELS = [fake_model(model="m1", tools=True), fake_model(model="m2", tools=True)]
+
+
+def tools_gate(handler, tmp_path, models=None, **options):
+    """A gate whose default model is allowed to take tool calls (`tools=True`)."""
+    return make_gate(handler, tmp_path, models=[fake_model(tools=True)] if models is None else models, **options)
+
+
 async def ask_tools(gate, tools=TOOLS, feature="assistant", timeout_s: float = 4.0):
     return await gate.generate_with_tools(feature, "PESAN-SISTEM", "PESAN-PENGGUNA", tools, 120, timeout_s)
 
@@ -70,7 +77,7 @@ class TestRequestBody:
             seen.append(request)
             return tool_handler(call("cari_stok", {"alat": ["sb"]}))(request)
 
-        await ask_tools(make_gate(handler, tmp_path))
+        await ask_tools(tools_gate(handler, tmp_path))
         body = json.loads(seen[0].content)
 
         assert body["tools"] == TOOLS
@@ -179,7 +186,7 @@ class TestGenerateWithTools:
     @pytest.mark.asyncio
     async def test_dua_panggilan_menjadi_llm_tool_reply(self, tmp_path):
         handler = tool_handler(call("cari_stok", {"alat": ["tenda"]}), call("rekap_harian", {"fokus": "terlambat"}))
-        reply = await ask_tools(make_gate(handler, tmp_path))
+        reply = await ask_tools(tools_gate(handler, tmp_path))
 
         assert isinstance(reply, LlmToolReply)
         assert [(c.name, c.arguments) for c in reply.tool_calls] == [
@@ -188,7 +195,7 @@ class TestGenerateWithTools:
 
     @pytest.mark.asyncio
     async def test_nol_panggilan_dikembalikan_bukan_none(self, tmp_path):
-        reply = await ask_tools(make_gate(tool_handler(content="Cuaca di luar jangkauan."), tmp_path))
+        reply = await ask_tools(tools_gate(tool_handler(content="Cuaca di luar jangkauan."), tmp_path))
 
         assert reply is not None
         assert (reply.tool_calls, reply.text) == ([], "Cuaca di luar jangkauan.")
@@ -204,7 +211,7 @@ class TestGenerateWithTools:
                 return httpx.Response(200, json=tool_completion(call("cari_stok", "{rusak")))
             return httpx.Response(200, json=tool_completion(call("cari_stok", {"alat": ["sb"]})))
 
-        reply = await ask_tools(make_gate(handler, tmp_path, models=TWO_MODELS))
+        reply = await ask_tools(tools_gate(handler, tmp_path, models=TWO_TOOLS_MODELS))
 
         assert reply.model == "m2"
         assert reply.tool_calls == [LlmToolCall(name="cari_stok", arguments={"alat": ["sb"]})]
@@ -216,13 +223,13 @@ class TestGenerateWithTools:
             httpx.Response(400, json={}) if json.loads(request.content)["model"] == "m1"
             else tool_handler(call("cari_stok", {}))(request)))
 
-        reply = await ask_tools(make_gate(handler, tmp_path, models=TWO_MODELS))
+        reply = await ask_tools(tools_gate(handler, tmp_path, models=TWO_TOOLS_MODELS))
 
         assert (reply.model, seen) == ("m2", ["m1", "m2"])
 
     @pytest.mark.asyncio
     async def test_semua_gagal_mengembalikan_none(self, tmp_path):
-        gate = make_gate(lambda r: httpx.Response(500, json={}), tmp_path)
+        gate = tools_gate(lambda r: httpx.Response(500, json={}), tmp_path)
 
         assert await ask_tools(gate) is None
 
@@ -230,19 +237,84 @@ class TestGenerateWithTools:
     async def test_tanpa_waktu_tidak_memanggil(self, tmp_path):
         handler, seen = recording()
 
-        assert await ask_tools(make_gate(handler, tmp_path), timeout_s=0.0) is None
+        assert await ask_tools(tools_gate(handler, tmp_path), timeout_s=0.0) is None
         assert seen == []
 
     @pytest.mark.asyncio
     async def test_metering_mencatat_fitur_dan_tanpa_isi_panggilan(self, tmp_path):
         handler = tool_handler(call("cari_stok", {"alat": ["RAHASIA-ARGUMEN"]}))
-        await ask_tools(make_gate(handler, tmp_path))
+        await ask_tools(tools_gate(handler, tmp_path))
         lines = log_lines(tmp_path)
 
         assert len(lines) == 1
         assert (lines[0]["feature"], lines[0]["outcome"]) == ("assistant", "ok")
         assert (lines[0]["tokens_in"], lines[0]["tokens_out"]) == (40, 7)
         assert "RAHASIA-ARGUMEN" not in json.dumps(lines)
+
+
+def tool_models_only(seen: list[str], failing: tuple[str, ...] = ()):
+    """A handler that records the model of each request, fails those in `failing`, answers the rest."""
+
+    def handler(request):
+        model = json.loads(request.content)["model"]
+        seen.append(model)
+        if model in failing:
+            return httpx.Response(400, json={})
+        return tool_handler(call("cari_stok", {"alat": ["sb"]}))(request)
+
+    return handler
+
+
+MIXED_MODELS = [fake_model(model="qwen"), fake_model(model="gemma", tools=True), fake_model(model="glm")]
+
+
+def only_ok(working: str):
+    """Records every request's model; only the model `working` answers, the others fail."""
+    handler, seen = recording(lambda request: (
+        ok_handler(request) if json.loads(request.content)["model"] == working else httpx.Response(400, json={})))
+    return handler, seen
+
+
+class TestOnlyToolsModels:
+    @pytest.mark.asyncio
+    async def test_model_tanpa_flag_tools_dilewati(self, tmp_path):
+        seen = []
+        reply = await ask_tools(make_gate(tool_models_only(seen), tmp_path, models=MIXED_MODELS))
+
+        assert (reply.model, seen) == ("gemma", ["gemma"])
+
+    @pytest.mark.asyncio
+    async def test_model_tools_dicoba_sesuai_urutan(self, tmp_path):
+        seen = []
+        models = [fake_model(model="a", tools=True), fake_model(model="x"), fake_model(model="b", tools=True)]
+        reply = await ask_tools(make_gate(tool_models_only(seen, failing=("a",)), tmp_path, models=models))
+
+        assert (reply.model, seen) == ("b", ["a", "b"])
+
+    @pytest.mark.asyncio
+    async def test_satu_model_tools_gagal_mengembalikan_none_tanpa_cadangan(self, tmp_path):
+        seen = []
+        gate = make_gate(tool_models_only(seen, failing=("gemma",)), tmp_path, models=MIXED_MODELS)
+
+        assert await ask_tools(gate) is None
+        assert seen == ["gemma"]  # qwen and glm accept requests but are never called
+
+    @pytest.mark.asyncio
+    async def test_tanpa_model_tools_tidak_memanggil_apa_pun(self, tmp_path):
+        seen = []
+        models = [fake_model(model="qwen"), fake_model(model="glm")]
+
+        assert await ask_tools(make_gate(tool_models_only(seen), tmp_path, models=models)) is None
+        assert seen == []
+        assert not (tmp_path / "llm" / "metering.jsonl").exists()
+
+    @pytest.mark.asyncio
+    async def test_generate_tetap_memakai_semua_model(self, tmp_path):
+        handler, seen = only_ok("glm")
+
+        reply = await make_gate(handler, tmp_path, models=MIXED_MODELS).generate("assistant", "s", "u", 120, 4.0)
+
+        assert (reply.model, seen) == ("glm", ["qwen", "gemma", "glm"])
 
 
 class TestQuotaWithTools:
@@ -260,7 +332,7 @@ class TestQuotaWithTools:
         assert estimate_tokens("PESAN-SISTEM", "PESAN-PENGGUNA", 120, TOOLS) > plain
         handler, seen = recording(tool_handler(call("cari_stok", {})))
         # room for the plain estimate but not for the one with the tools schema
-        gate = make_gate(handler, tmp_path, models=[fake_model(limits={"tpm": plain})], clock=Clock(0.0))
+        gate = tools_gate(handler, tmp_path, models=[fake_model(tools=True, limits={"tpm": plain})], clock=Clock(0.0))
 
         assert await ask_tools(gate) is None
         assert seen == []
@@ -271,17 +343,17 @@ class TestQuotaWithTools:
         full = estimate_tokens("PESAN-SISTEM", "PESAN-PENGGUNA", 120, TOOLS)
         handler, seen = recording(tool_handler(call("cari_stok", {})))
 
-        too_small = make_gate(handler, tmp_path, models=[fake_model(limits={"tpd": full - 1})])
+        too_small = tools_gate(handler, tmp_path, models=[fake_model(tools=True, limits={"tpd": full - 1})])
         assert await ask_tools(too_small) is None
         assert seen == []
 
-        enough = make_gate(handler, tmp_path, models=[fake_model(limits={"tpd": full})])
+        enough = tools_gate(handler, tmp_path, models=[fake_model(tools=True, limits={"tpd": full})])
         assert await ask_tools(enough) is not None
 
     @pytest.mark.asyncio
     async def test_jatah_harian_per_fitur_dipakai(self, tmp_path):
         empty_log(tmp_path)
-        gate = make_gate(tool_handler(call("cari_stok", {})), tmp_path, models=[fake_model(limits={"rpd": 10})])
+        gate = tools_gate(tool_handler(call("cari_stok", {})), tmp_path, models=[fake_model(tools=True, limits={"rpd": 10})])
         results = [await ask_tools(gate, feature="assistant") is not None for _ in range(5)]
 
         assert results == [True] * 4 + [False]  # assistant may use 40% of 10 calls a day

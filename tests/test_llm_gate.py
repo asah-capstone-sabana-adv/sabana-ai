@@ -310,6 +310,25 @@ class TestLoadModels:
         assert "accounts/akun1/ai/v1" in models[0].base_url
         assert "rahasia" not in repr(models)
 
+    def test_flag_tools_dibaca_dari_berkas(self):
+        models = load_models(self.settings(
+            CLOUDFLARE_ACCOUNT_ID="akun1", CLOUDFLARE_API_TOKEN="cf", GROQ_API_KEY="g"))
+
+        assert {m.model: m.tools for m in models} == {
+            "@cf/google/gemma-4-26b-a4b-it": True, "qwen/qwen3.8-27b": False, "@cf/zai-org/glm-4.7-flash": False}
+
+    def test_tanpa_flag_tools_default_false(self, tmp_path):
+        path = tmp_path / "models.json"
+        path.write_text(json.dumps({"models": [
+            {"provider": "groq", "model": "a", "base_url": "http://x/v1"},
+            {"provider": "groq", "model": "b", "base_url": "http://x/v1", "tools": True},
+        ]}), encoding="utf-8")
+
+        models = load_models(self.settings(GROQ_API_KEY="g"), path)
+
+        assert [(m.model, m.tools) for m in models] == [("a", False), ("b", True)]
+        assert fake_model().tools is False
+
     def test_penyedia_tanpa_kunci_dilewati(self):
         models = load_models(self.settings(GROQ_API_KEY="g", CLOUDFLARE_API_TOKEN=""))
 
