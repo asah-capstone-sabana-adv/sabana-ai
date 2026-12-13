@@ -186,6 +186,10 @@ class TestKondisiStok:
             "ada perbaikan",
             "kompor udah dibenerin?",
             "  ADA ALAT YANG RUSAK???  ",
+            "yg kotor apa aja",
+            "tenda malano ada yg rusak ga",
+            "sb tebal rusak brp",
+            "powerbank yg lagi diperbaiki brp",
         ],
     )
     def test_kata_kondisi_menuju_kondisi_stok(self, text):
@@ -207,6 +211,23 @@ class TestKondisiStok:
         ],
     )
     def test_kata_mirip_atau_tanpa_kata_kondisi_tidak_memicu(self, text):
+        assert match_operational_request(text) is None
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "alat yg sering rusak apa aja",
+            "barang paling sering rusak bulan ini",
+            "sop cuci sleeping bag gimana",
+            "sb harus dicuci pake apa",
+            "cara nyuci tenda yang kotor gimana",
+            "barang yang paling sering dicuci apa",
+            "tenda yang rusak dicuci pakai apa",
+            "caranya servis kompor",
+            "bagaimana cara cuci tenda",
+        ],
+    )
+    def test_pertanyaan_statistik_atau_cara_tidak_memicu_kondisi_stok(self, text):
         assert match_operational_request(text) is None
 
     @pytest.mark.parametrize(

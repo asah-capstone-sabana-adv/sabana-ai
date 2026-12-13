@@ -19,7 +19,7 @@ from app.routers.assistant import get_assistant_deps
 from app.schemas.assistant import AskResponse
 from app.services import answer
 from app.services.answer import ClarifyReason
-from app.services.assistant import AssistantDeps, router_options
+from app.services.assistant import SPLIT_MAX_S, AssistantDeps, router_options
 from app.services.fs_client import FsClient
 from app.services.multi_request import MAX_PARTS, TOOLS, dropped_text
 from tests.fakes import FakeGate, tool_reply
@@ -142,7 +142,7 @@ class TestPesananGandaKasusA:
         assert (call["method"], call["feature"], call["user"]) == ("generate_with_tools", "assistant", MULTI)
         assert call["tools"] == TOOLS
         assert call["max_tokens"] == 300
-        assert 0 < call["timeout_s"] < 9.0
+        assert 0 < call["timeout_s"] <= SPLIT_MAX_S  # capped so the normal path keeps time
 
     def test_kode_pesanan_di_depan_tidak_menelan_seluruh_pesan(self, serve):
         question = "ORD-202612-0007 udah diambil belum? sekalian yang telat siapa aja"
@@ -392,3 +392,4 @@ class TestSpanSplit:
         recorded = repr(tracer.spans)
         for text in ("tenda", "telat", "stok tenda 4 orang berapa"):
             assert text not in recorded
+

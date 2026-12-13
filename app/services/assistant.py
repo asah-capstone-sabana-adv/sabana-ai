@@ -63,6 +63,7 @@ WIB = ZoneInfo("Asia/Jakarta")
 MAX_QUERY_CHARS = 500
 LLM_MARGIN_S = 0.5  # part of the deadline kept back to send the template answer
 SPLIT_MIN_BUDGET_S = 1.0  # the split call is skipped when less time than this is left for it
+SPLIT_MAX_S = 4.0  # longest the split call may take, so the normal path still has time when it fails
 SPLIT_MAX_TOKENS = 300
 # Policy reasons asked back with a sentence of the answer templates (ASST-09).
 CLARIFY_REASON = {
@@ -310,13 +311,13 @@ async def _request_split(
     split (no parts when the LLM chose no tool), or None when it is skipped for lack of time, the
     call fails or times out, or the answer is not valid.
 
-    The time given to the call is what is left of the deadline minus LLM_MARGIN_S; below
-    SPLIT_MIN_BUDGET_S the call is skipped. The span `split` holds the reason, the tool names, the
+    The time given to the call is what is left of the deadline minus LLM_MARGIN_S, at most
+    SPLIT_MAX_S; below SPLIT_MIN_BUDGET_S the call is skipped. The span `split` holds the reason, the tool names, the
     outcome, the chosen functions, and the count of dropped parts, never the question or the parts.
     """
     with get_tracer().span("split", input={"reason": reason, "tools": [tool["function"]["name"] for tool in tools]}) as span:
         split: Split | None = None
-        budget = deps.deadline_s - (time.monotonic() - started) - LLM_MARGIN_S
+        budget = min(SPLIT_MAX_S, deps.deadline_s - (time.monotonic() - started) - LLM_MARGIN_S)
         if budget < SPLIT_MIN_BUDGET_S:
             outcome = "skipped_time"
         else:

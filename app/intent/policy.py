@@ -34,10 +34,17 @@ CONDITION_WORDS: dict[StockCondition, tuple[str, ...]] = {
     StockCondition.DIPERBAIKI: ("diservis", "servis", "diperbaiki", "perbaikan", "dibenerin"),
 }
 CONDITION_PHRASES: tuple[str, ...] = ("kondisi alat", "kondisi barang", "kondisi stok")
+# Words that mark a statistics question ("paling sering rusak") or a how-to ("cara mencuci tenda");
+# a condition word beside one of them is not a question about the current condition of the stock.
+CONDITION_EXCEPTIONS: tuple[str, ...] = (
+    "sering", "paling", "sop", "cara", "caranya", "pake apa", "pakai apa", "harus", "gimana cara",
+    "bagaimana cara",
+)
 
 BRIEFING_RE = _rx(BRIEFING_PHRASES)
 ANOMALY_RE = _rx(ANOMALY_PHRASES)
 CONDITION_RE = _rx([*(word for words in CONDITION_WORDS.values() for word in words), *CONDITION_PHRASES])
+CONDITION_EXCEPTION_RE = _rx(CONDITION_EXCEPTIONS)
 CONDITION_RES = {condition: _rx(words) for condition, words in CONDITION_WORDS.items()}
 
 # Words of the messages that ask nothing and are answered without the router: greetings, thanks
@@ -157,6 +164,9 @@ def match_operational_request(text: str) -> AssistantFunction | None:
 
     Matching ignores case, extra spaces and punctuation, and looks for whole words or phrases
     from `BRIEFING_PHRASES`, `ANOMALY_PHRASES`, and `CONDITION_WORDS` and `CONDITION_PHRASES`.
+    The stock condition rule does not fire when the text also has a word of `CONDITION_EXCEPTIONS`
+    ("alat yang sering rusak apa aja", "sop cuci sleeping bag gimana"): those are statistics or
+    how-to questions, and go to the router.
     A text with phrases of several functions takes the first in the order briefing, anomaly list,
     stock condition: the briefing already contains the anomaly list, and an anomaly phrase is a
     more specific request than a condition word ("ada stok rusak yang janggal" is an anomaly
@@ -168,7 +178,7 @@ def match_operational_request(text: str) -> AssistantFunction | None:
         return AssistantFunction.BRIEFING
     if ANOMALY_RE.search(tidy):
         return AssistantFunction.DAFTAR_ANOMALI
-    if CONDITION_RE.search(tidy):
+    if CONDITION_RE.search(tidy) and not CONDITION_EXCEPTION_RE.search(tidy):
         return AssistantFunction.KONDISI_STOK
 
 
