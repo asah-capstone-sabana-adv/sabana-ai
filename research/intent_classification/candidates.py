@@ -17,6 +17,22 @@ Candidates owned by AI 2:
 - R5 lightweight sentence embedding + logistic regression: also record RAM and latency.
 """
 
+from sklearn.calibration import CalibratedClassifierCV
+from sklearn.naive_bayes import MultinomialNB
+from sklearn.pipeline import Pipeline
+from sklearn.svm import LinearSVC
+
+
+def _r1c_with(classifier):
+    """R1c's feature stack (normalised text, char+word TF-IDF, R0 cue flags) with another classifier.
+
+    Reusing `make_r1` keeps the features identical to R1c, so R2 and R3 differ from it only in
+    the classifier. The import is inside the function because `models` imports this module.
+    """
+    from research.intent_classification.models import make_r1
+
+    return Pipeline(make_r1("hybrid").steps[:-1] + [("clf", classifier)])
+
 
 def make_fasttext_supervised():
     """R6: fastText supervised classifier (AI 1, ASST-05a F2)."""
@@ -29,11 +45,21 @@ def make_fasttext_vectors_lr():
 
 
 def make_svm():
-    raise NotImplementedError
+    """R2: R1c features + LinearSVC, with sigmoid calibration so `predict_proba` exists.
+
+    Sigmoid rather than isotonic because the training set is small (isotonic overfits below
+    roughly 1000 rows). The inner 3 folds ignore `group_id` (see module docstring).
+    """
+    return _r1c_with(CalibratedClassifierCV(LinearSVC(C=1.0), method="sigmoid", cv=3))
 
 
 def make_naive_bayes():
-    raise NotImplementedError
+    """R3: R1c features + multinomial Naive Bayes (all features are non-negative).
+
+    Naive Bayes probabilities tend to be extreme, so the 0.70 threshold will separate fewer
+    cases than for R1c; compare `clarify` and `salah` rather than `benar` alone.
+    """
+    return _r1c_with(MultinomialNB(alpha=0.1))
 
 
 def make_word2vec_lr():
@@ -45,4 +71,7 @@ def make_embedding_lr():
 
 
 # Display name -> factory. Add an entry only once its factory works.
-CANDIDATES = {}
+CANDIDATES = {
+    "R2 TF-IDF + SVM terkalibrasi": make_svm,
+    "R3 TF-IDF + Naive Bayes": make_naive_bayes,
+}
