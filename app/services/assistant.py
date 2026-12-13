@@ -102,6 +102,7 @@ class AssistantDeps:
     llm_enabled: bool
     deadline_s: float
     now: Callable[[], datetime]
+    split_enabled: bool = False  # ASSISTANT_SPLIT_ENABLED; read by the multi-request path
 
 
 @dataclass(frozen=True)

@@ -10,7 +10,7 @@ These shapes never leave the AI service; the public response is `AskResponse` in
 
 from datetime import date
 from enum import StrEnum
-from typing import Protocol
+from typing import Any, Protocol
 
 from pydantic import BaseModel, Field
 
@@ -217,9 +217,33 @@ class LlmReply(BaseModel):
     tokens_out: int
 
 
+class LlmToolCall(BaseModel):
+    """One tool call chosen by the model; `arguments` is the decoded JSON object it sent."""
+
+    name: str
+    arguments: dict[str, Any] = Field(default_factory=dict)
+
+
+class LlmToolReply(LlmReply):
+    """Reply to a request that offered tools. `tool_calls` is empty when the model chose no tool;
+    `text` is then its plain answer (it may also be empty next to tool calls).
+    """
+
+    tool_calls: list[LlmToolCall] = Field(default_factory=list)
+
+
 class LlmGate(Protocol):
     async def generate(
         self, feature: str, system: str, user: str, max_tokens: int, timeout_s: float
     ) -> LlmReply | None:
         """Returns None when the call is skipped or fails (empty bucket, quota, provider error, timeout)."""
+        ...
+
+    async def generate_with_tools(
+        self, feature: str, system: str, user: str, tools: list[dict], max_tokens: int, timeout_s: float
+    ) -> LlmToolReply | None:
+        """Like `generate`, with OpenAI-style `tools` offered to the model (`tool_choice` "auto").
+
+        A reply with no tool call is valid and comes back with an empty `tool_calls`.
+        """
         ...

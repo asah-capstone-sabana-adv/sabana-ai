@@ -5,6 +5,7 @@ Models that share a daily quota (the Cloudflare models share one account allowan
 same `rpd_group` in `models.json`. A model without a `tpd` limit has no daily token budget.
 """
 
+import json
 from collections.abc import Callable
 from datetime import datetime
 from functools import partial
@@ -22,9 +23,13 @@ DAY_START_UTC_HOUR = 0
 CHARS_PER_TOKEN = 3.5  # rough, and on the generous side for Indonesian
 
 
-def estimate_tokens(system: str, user: str, max_tokens: int) -> int:
-    """Tokens reserved before a call: the prompt estimate plus the whole reply allowance."""
-    return ceil(len(system + user) / CHARS_PER_TOKEN) + max_tokens
+def estimate_tokens(system: str, user: str, max_tokens: int, tools: list[dict] | None = None) -> int:
+    """Tokens reserved before a call: the prompt estimate plus the whole reply allowance.
+
+    The serialized `tools` schema is sent with the prompt, so its length counts as prompt text.
+    """
+    schema = json.dumps(tools, ensure_ascii=False) if tools else ""
+    return ceil(len(system + user + schema) / CHARS_PER_TOKEN) + max_tokens
 
 
 def group_of(model: ModelConfig) -> str:

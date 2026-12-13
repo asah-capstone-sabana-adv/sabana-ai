@@ -20,7 +20,7 @@ from app.llm.quota import Quota, estimate_tokens
 from app.llm.retry import retry_wait
 from app.logger import logger
 from app.request_context import request_id_var
-from app.schemas.assistant_internal import LlmReply
+from app.schemas.assistant_internal import LlmReply, LlmToolReply
 
 MAX_CONCURRENT = 3
 MAX_ATTEMPTS = 2  # the call and one retry, per model
@@ -55,24 +55,52 @@ class Gate:
         fails. Every call that was made is recorded with the request id from
         `app.request_context`, whatever its outcome.
         """
+        picked = await self._run(feature, system, user, None, max_tokens, timeout_s)
+        if picked is None:
+            return None
+        model, result = picked
+        return LlmReply(
+            text=result.text, model=model.model, tokens_in=result.tokens_in, tokens_out=result.tokens_out,
+        )
+
+    async def generate_with_tools(
+        self, feature: str, system: str, user: str, tools: list[dict], max_tokens: int, timeout_s: float
+    ) -> LlmToolReply | None:
+        """Like `generate`, offering `tools` (OpenAI function definitions) to the model.
+
+        Model order, fallback, quota, deadline, and metering are the same. The reply may hold no
+        tool call (the model chose none and answered in text); that is a valid reply, not None.
+        The reserved tokens include the serialized `tools`.
+        """
+        picked = await self._run(feature, system, user, tools, max_tokens, timeout_s)
+        if picked is None:
+            return None
+        model, result = picked
+        return LlmToolReply(
+            text=result.text, model=model.model, tokens_in=result.tokens_in, tokens_out=result.tokens_out,
+            tool_calls=list(result.tool_calls),
+        )
+
+    async def _run(
+        self, feature: str, system: str, user: str, tools: list[dict] | None, max_tokens: int, timeout_s: float
+    ) -> tuple[ModelConfig, ChatResult] | None:
+        """The model that answered and its result, trying the models in order; None when none did."""
         if timeout_s <= 0:
             return None
         deadline = self._clock() + timeout_s
         for model in self._models:
-            result = await self._ask(model, feature, system, user, max_tokens, deadline)
+            result = await self._ask(model, feature, system, user, tools, max_tokens, deadline)
             if result is not None:
-                return LlmReply(
-                    text=result.text, model=model.model,
-                    tokens_in=result.tokens_in, tokens_out=result.tokens_out,
-                )
+                return model, result
         return None
 
     async def _ask(
-        self, model: ModelConfig, feature: str, system: str, user: str, max_tokens: int, deadline: float
+        self, model: ModelConfig, feature: str, system: str, user: str, tools: list[dict] | None,
+        max_tokens: int, deadline: float,
     ) -> ChatResult | None:
         """The successful result of `model`, retried at most once, or None."""
         for attempt in range(1, MAX_ATTEMPTS + 1):
-            result = await self._call(model, feature, system, user, max_tokens, deadline)
+            result = await self._call(model, feature, system, user, tools, max_tokens, deadline)
             if result is None:
                 return None
             if result.outcome == Outcome.OK:
@@ -89,7 +117,8 @@ class Gate:
         return None
 
     async def _call(
-        self, model: ModelConfig, feature: str, system: str, user: str, max_tokens: int, deadline: float
+        self, model: ModelConfig, feature: str, system: str, user: str, tools: list[dict] | None,
+        max_tokens: int, deadline: float,
     ) -> ChatResult | None:
         """One recorded provider call, or None when no slot, time, or quota is left."""
         try:
@@ -98,10 +127,13 @@ class Gate:
             return None
         try:
             remaining = deadline - self._clock()
-            estimate = estimate_tokens(system, user, max_tokens)
+            estimate = estimate_tokens(system, user, max_tokens, tools)
             if remaining <= 0 or not self._quota.try_take(model, feature, estimate):
                 return None
-            result = await self._client.complete(model, system, user, max_tokens, remaining)
+            if tools:
+                result = await self._client.complete_with_tools(model, system, user, tools, max_tokens, remaining)
+            else:
+                result = await self._client.complete(model, system, user, max_tokens, remaining)
         finally:
             self._slots.release()
         self._quota.settle(model, estimate, result)
