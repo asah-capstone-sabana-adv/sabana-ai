@@ -1,4 +1,4 @@
-"""Quota buckets for the LLM gate (ASST-10b).
+"""Quota buckets for the LLM gate.
 
 `TokenBucket` limits calls or tokens per minute and refills continuously; an empty bucket
 refuses without waiting. `DailyCounter` counts calls or tokens per provider day, which starts at
