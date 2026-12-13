@@ -47,7 +47,7 @@ from app.services.multi_request import (
     Split,
     looks_multi,
     merge_answers,
-    tools_for,
+    split_tools,
     valid_parts,
 )
 from app.services.policy import (
@@ -153,14 +153,6 @@ async def _answer(body: AskRequest, token: str, request_id: str, deps: Assistant
     # The write and off-scope guards come first: the router rejects such a message, so the LLM never sees it.
     guarded = bool(WRITE.search(body.question) or OFF_SCOPE.search(body.question))
 
-    if split_on and not guarded and looks_multi(body.question):
-        # Before the router: its order-code rule would otherwise answer the whole message as one order.
-        response = await _answer_split(
-            body, token, request_id, deps, today, as_of, started, reason="multi", tools=tools_for(None)
-        )
-        if response is not None:
-            return response
-
     with get_tracer().span("router", input={"question_chars": len(body.question)}) as span:
         route = deps.router.route(body.question)
         span.update(output={
@@ -170,12 +162,24 @@ async def _answer(body: AskRequest, token: str, request_id: str, deps: Assistant
             "decided_by_rule": route.confidence is None,
             "top_intents": route.top_intents,
         })
+    top_names = [name for name, _ in route.top_intents]
+
+    if split_on and not guarded and looks_multi(body.question):
+        # Before the routing decision is used: its order-code rule would otherwise answer the whole
+        # message as one order.
+        response = await _answer_split(
+            body, token, request_id, deps, today, as_of, started,
+            reason="multi", tools=split_tools(top_names, body.question),
+        )
+        if response is not None:
+            return response
+
     if route.decision == "ditolak":
         text = answer.answer_rejected(write_command=bool(WRITE.search(body.question)))
         return _response(AssistantStatus.REJECTED, text, request_id, confidence=route.confidence)
     if route.decision == "clarify":
         if split_on:
-            tools = tools_for([name for name, _ in route.top_intents[:3]])
+            tools = split_tools(top_names, body.question)
             if tools:
                 response = await _answer_split(
                     body, token, request_id, deps, today, as_of, started,

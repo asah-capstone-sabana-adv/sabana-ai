@@ -35,6 +35,11 @@ from app.services.multi_request import (
 @pytest.mark.parametrize(
     "question",
     [
+        "stok tenda 4 orang berapa yang telat siapa",  # no connector: two function cues are enough
+        "rekap hari ini pesanan atas nama Dimas",
+        "harga sleeping bag polar brp stoknya masih ada ga",
+        "stok kompor mini sisa brp sekalian cek yg rusak",  # stock + condition
+        "ada alat yang rusak ga, terus harga carrier berapa",  # condition + info
         "stok tenda 4 orang berapa, terus yang telat siapa aja",
         "yg telat siapa aja trus stok kompor brp",
         "yg telat siapa aja trs stok kompor brp",
@@ -56,7 +61,11 @@ def test_looks_multi_true(question):
         "stok tenda 4 orang berapa",  # one request
         "tenda sama flysheet ada ga",  # two items of one request; "sama" is not a connector
         "stok tenda dan carrier ada ga",  # "dan" is not a connector
-        "stok sleeping bag lusa masih ada?",  # two cues but no connector and one question mark
+        "stok sleeping bag lusa masih ada?",  # date words are not a recap cue
+        "stok tenda besok ada ga",
+        "harga carrier berapa",  # "berapa" is not a stock cue
+        "ada alat yang rusak ga",  # condition only
+        "alat yg sering rusak apa aja",  # statistics: no condition cue
         "stok tenda terus kosong ya?",  # connector but one function only
         "stok tenda? stok carrier?",  # two question marks but one function only
         "tenda terusan ada ga",  # "terusan" is not the connector "terus"
@@ -171,11 +180,25 @@ def test_parts_are_sorted_by_message_order():
     assert [p.function for p in split.parts] == [F.CARI_PESANAN, F.REKAP_HARIAN]
 
 
-def test_ties_keep_llm_order():
+def test_borrowed_words_do_not_decide_order():
     message = "stok tenda 4 orang ada ga, kalau yang 6 orang?"
     calls = [call("cari_stok", "stok tenda 6 orang ada ga"), call("cari_stok", "stok tenda 4 orang ada ga")]
     split = valid_parts(message, calls, TOOLS)
-    assert [p.text for p in split.parts] == ["stok tenda 6 orang ada ga", "stok tenda 4 orang ada ga"]
+    assert [p.text for p in split.parts] == ["stok tenda 4 orang ada ga", "stok tenda 6 orang ada ga"]
+
+
+def test_borrowed_item_name_keeps_message_order():
+    message = "harga carrier 60L berapa trus stoknya ada ga"
+    calls = [call("cari_stok", "stok carrier 60L ada ga"), call("info_alat", "harga carrier 60L berapa")]
+    split = valid_parts(message, calls, TOOLS)
+    assert [p.function for p in split.parts] == [F.INFO_ALAT, F.CARI_STOK]
+
+
+def test_ties_keep_llm_order():
+    message = "tenda tenda"
+    calls = [call("cari_stok", "stok tenda"), call("info_alat", "harga tenda")]
+    split = valid_parts(message, calls, TOOLS)
+    assert [p.function for p in split.parts] == [F.CARI_STOK, F.INFO_ALAT]
 
 
 def test_more_than_max_parts_is_cut_and_counted():

@@ -21,7 +21,7 @@ from app.services import answer
 from app.services.answer import ClarifyReason
 from app.services.assistant import SPLIT_MAX_S, AssistantDeps, router_options
 from app.services.fs_client import FsClient
-from app.services.multi_request import MAX_PARTS, TOOLS, dropped_text
+from app.services.multi_request import MAX_PARTS, dropped_text, split_tools
 from tests.fakes import FakeGate, tool_reply
 from tests.test_assistant_api import HEADERS, NOW, URL, FakeFs, FixedRouter, body
 
@@ -58,6 +58,11 @@ class RecordingTracer(NullTracer):
                 record["updates"].append(fields)
 
         return contextlib.nullcontext(Observation())
+
+
+def expected_tools(question: str) -> list[dict]:
+    """The tools the split offers for `question` with the real router."""
+    return split_tools([name for name, _ in get_router().route(question).top_intents], question)
 
 
 @pytest.fixture
@@ -132,7 +137,7 @@ class TestPesananGandaKasusA:
         assert data["meta"]["router_confidence"] is None
         assert {"/items/TND-03", "/recaps/daily"} <= {r.url.path.removeprefix("/api/v1") for r in fs.requests}
 
-    def test_satu_panggilan_dengan_semua_tool(self, serve):
+    def test_satu_panggilan_dengan_tool_kandidat(self, serve):
         gate = FakeGate(tool_reply(STOCK_PART, RECAP_PART))
         serve(gate=gate)
         ask(MULTI)
@@ -140,7 +145,8 @@ class TestPesananGandaKasusA:
         assert len(gate.calls) == 1
         call = gate.calls[0]
         assert (call["method"], call["feature"], call["user"]) == ("generate_with_tools", "assistant", MULTI)
-        assert call["tools"] == TOOLS
+        assert call["tools"] == expected_tools(MULTI)  # router top-3 plus the message's cue functions
+        assert {"cari_stok", "rekap_harian"} <= set(tool_names(call))
         assert call["max_tokens"] == 300
         assert 0 < call["timeout_s"] <= SPLIT_MAX_S  # capped so the normal path keeps time
 
@@ -319,15 +325,16 @@ class TestRouterRaguKasusB:
         assert gate.calls == []
 
     def test_router_asli_pesan_ragu(self, serve):
-        """The real router is unsure about this question (stock 0.56, orders 0.36); the LLM picks stock."""
+        """The real router is unsure about this question (stock 0.56, orders 0.36). Its stock cue ("bisa
+        disewa") and order cue ("diambil") also make it look multi-request, so it reaches the LLM by
+        trigger A; the tools offered are the router's top three plus the cue functions."""
         question = "Sleeping bag untuk diambil lusa masih bisa disewa gak?"
         gate = FakeGate(tool_reply(("cari_stok", {"potongan": "Sleeping bag untuk diambil lusa masih bisa disewa gak"})))
         serve(gate=gate)
         data = ask(question)
 
-        assert tool_names(gate.calls[0]) == ["cari_stok", "cari_pesanan"]
+        assert gate.calls[0]["tools"] == expected_tools(question)
         assert data["meta"]["function"] == "cari_stok"
-        assert 0 < data["meta"]["router_confidence"] < get_router().t_clarify
 
 
 class TestSpanSplit:
@@ -348,7 +355,7 @@ class TestSpanSplit:
         ask(MULTI)
 
         assert tracer.spans["split"]["input"] == {
-            "reason": "multi", "tools": [tool["function"]["name"] for tool in TOOLS],
+            "reason": "multi", "tools": [tool["function"]["name"] for tool in expected_tools(MULTI)],
         }
         update = self.output(tracer)
         assert update["output"] == {"outcome": "used", "functions": ["cari_stok", "rekap_harian"], "dropped": 0}
