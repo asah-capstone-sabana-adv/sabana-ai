@@ -127,6 +127,9 @@ class StockOnDate(BaseModel):
 class OrderLine(BaseModel):
     item_name: str
     quantity: int
+    item_id: str | None = Field(
+        default=None, exclude=True, description="Catalog id, used only to check the stock of an order's items; not serialised."
+    )
 
 
 class OrderResult(BaseModel):
