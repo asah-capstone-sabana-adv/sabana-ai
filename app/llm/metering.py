@@ -1,7 +1,8 @@
 """Metering log: one JSON line per provider call, without prompt text, reply text, or keys.
 
 Fields: ts, request_id, feature, provider, model, outcome, status_code, latency_ms,
-tokens_in, tokens_out. The gate rebuilds daily quota counters from this file on start.
+tokens_in, tokens_out, neurons (null for a provider that has no neuron rates or reported no usage;
+lines written before the field existed lack it). The gate rebuilds daily quota counters from this file on start.
 """
 
 import json
@@ -9,7 +10,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 
-from app.llm.client import ChatResult
+from app.llm.client import ChatResult, settled_neurons
 from app.llm.config import ModelConfig
 
 
@@ -28,7 +29,7 @@ class MeteringLog:
         """Appends one JSON line for this call and creates the folder when missing.
 
         Keys: ts (self._now() in ISO 8601), request_id, feature, provider, model, outcome,
-        status_code, latency_ms, tokens_in, tokens_out.
+        status_code, latency_ms, tokens_in, tokens_out, neurons (`settled_neurons`).
         """
         dict = {
             "ts": self._now().isoformat(),
@@ -41,6 +42,7 @@ class MeteringLog:
             "latency_ms": result.latency_ms,
             "tokens_in": result.tokens_in,
             "tokens_out": result.tokens_out,
+            "neurons": settled_neurons(model, result),
         }
         self._path.parent.mkdir(parents=True, exist_ok=True)
         with self._path.open("a", encoding="utf-8") as f:

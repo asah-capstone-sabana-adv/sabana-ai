@@ -39,6 +39,7 @@ class ChatResult:
     latency_ms: int
     daily_limit: bool = False  # the provider says the daily quota is spent
     tool_calls: tuple[LlmToolCall, ...] = ()  # only for requests that offered tools
+    neurons: float | None = None  # usage.neurons, which Cloudflare reports and other providers do not
 
 
 # Cloudflare answers 429 with error 3036 when the daily free allocation is used up. Its body
@@ -64,12 +65,33 @@ def failure(
     retry_after_s: float | None = None,
     tokens_in: int = 0,
     tokens_out: int = 0,
+    neurons: float | None = None,
 ) -> ChatResult:
     """ChatResult for a call that produced no usable reply."""
     return ChatResult(
         outcome=outcome, text=None, tokens_in=tokens_in, tokens_out=tokens_out,
-        status_code=status_code, retry_after_s=retry_after_s, latency_ms=latency_ms,
+        status_code=status_code, retry_after_s=retry_after_s, latency_ms=latency_ms, neurons=neurons,
     )
+
+
+def parse_neurons(usage: object) -> float | None:
+    """`neurons` of a response's usage object, or None when it is absent or not a number."""
+    neurons = usage.get("neurons") if isinstance(usage, dict) else None
+    if isinstance(neurons, bool) or not isinstance(neurons, int | float):
+        return None
+    return float(neurons)
+
+
+def settled_neurons(model: ModelConfig, result: ChatResult) -> float | None:
+    """Neurons that a finished call used: `usage.neurons` when the response had it, otherwise the
+    reported token counts priced at the model's neuron rates. None when neither is available:
+    the model has no neuron rates, or the response reported no usage.
+    """
+    if result.neurons:
+        return result.neurons
+    if model.bills_neurons and (result.tokens_in or result.tokens_out):
+        return model.neuron_cost(result.tokens_in, result.tokens_out)
+    return None
 
 
 def parse_tool_calls(raw: object) -> tuple[LlmToolCall, ...]:
@@ -103,7 +125,8 @@ def parse_response(response: httpx.Response, latency_ms: int, with_tools: bool =
     choices[0].message.content holds non-blank text (returned stripped), otherwise
     "invalid_response" (broken JSON, missing or null content, blank text). Tokens come from
     usage.prompt_tokens and usage.completion_tokens, 0 when absent, and are kept for
-    "invalid_response" too because the call still used quota.
+    "invalid_response" too because the call still used quota. `neurons` comes from usage.neurons,
+    None when absent or not a number.
 
     With `with_tools` (the request offered tools) the content may be null or blank, and 200 is
     "ok" when the message holds at least one tool call or non-blank text. A message with neither,
@@ -113,6 +136,7 @@ def parse_response(response: httpx.Response, latency_ms: int, with_tools: bool =
     status_code = response.status_code
     retry_after_s = None
     tokens_in = tokens_out = 0
+    neurons = None
     if status_code == 429:
         outcome = Outcome.RATE_LIMITED
         try:
@@ -128,6 +152,7 @@ def parse_response(response: httpx.Response, latency_ms: int, with_tools: bool =
             data = response.json()
             tokens_in = (data.get("usage") or {}).get("prompt_tokens") or 0
             tokens_out = (data.get("usage") or {}).get("completion_tokens") or 0
+            neurons = parse_neurons(data.get("usage"))
             message = data["choices"][0]["message"]
             tool_calls = parse_tool_calls(message.get("tool_calls")) if with_tools else ()
             text = ((message.get("content") or "") if with_tools else message["content"]).strip()
@@ -135,7 +160,7 @@ def parse_response(response: httpx.Response, latency_ms: int, with_tools: bool =
                 return ChatResult(
                     outcome=Outcome.OK, text=text, tokens_in=tokens_in, tokens_out=tokens_out,
                     status_code=status_code, retry_after_s=None, latency_ms=latency_ms,
-                    tool_calls=tool_calls,
+                    tool_calls=tool_calls, neurons=neurons,
                 )
             else:
                 outcome = Outcome.INVALID_RESPONSE
@@ -143,7 +168,7 @@ def parse_response(response: httpx.Response, latency_ms: int, with_tools: bool =
             outcome = Outcome.INVALID_RESPONSE
     return failure(
         outcome=outcome, latency_ms=latency_ms, status_code=status_code,
-        tokens_in=tokens_in, tokens_out=tokens_out,
+        tokens_in=tokens_in, tokens_out=tokens_out, neurons=neurons,
         retry_after_s=retry_after_s,
     )
 

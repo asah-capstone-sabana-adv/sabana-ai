@@ -1,9 +1,9 @@
 """Shared LLM gate: the only path from the AI service to LLM providers (implements LlmGate).
 
 One question tries the configured models in order, always starting with the first; tool-calling
-questions try only the models marked `tools` in `models.json`. Around each
-call: quota buckets (`app/llm/quota.py`), a limit of concurrent calls, one retry within the
-caller's deadline (`app/llm/retry.py`), and a metering line.
+questions try only the models marked `tools` in `models.json`. Around each call: quota buckets
+and daily counters of calls, tokens, and neurons (`app/llm/quota.py`), a limit of concurrent
+calls, one retry within the caller's deadline (`app/llm/retry.py`), and a metering line.
 """
 
 import asyncio
@@ -17,7 +17,7 @@ from app.config import Settings
 from app.llm.client import ChatClient, ChatResult, Outcome
 from app.llm.config import ModelConfig, load_models
 from app.llm.metering import MeteringLog, utcnow
-from app.llm.quota import Quota, estimate_tokens
+from app.llm.quota import Quota, estimate_neurons, estimate_prompt_tokens
 from app.llm.retry import retry_wait
 from app.logger import logger
 from app.request_context import request_id_var
@@ -135,8 +135,10 @@ class Gate:
             return None
         try:
             remaining = deadline - self._clock()
-            estimate = estimate_tokens(system, user, max_tokens, tools)
-            if remaining <= 0 or not self._quota.try_take(model, feature, estimate):
+            prompt_tokens = estimate_prompt_tokens(system, user, tools)
+            estimate = prompt_tokens + max_tokens
+            neurons = estimate_neurons(model, prompt_tokens, max_tokens)
+            if remaining <= 0 or not self._quota.try_take(model, feature, estimate, neurons):
                 return None
             if tools:
                 result = await self._client.complete_with_tools(model, system, user, tools, max_tokens, remaining)
@@ -144,7 +146,7 @@ class Gate:
                 result = await self._client.complete(model, system, user, max_tokens, remaining)
         finally:
             self._slots.release()
-        self._quota.settle(model, estimate, result)
+        self._quota.settle(model, feature, estimate, result, neurons)
         self._record(feature, model, result)
         return result
 

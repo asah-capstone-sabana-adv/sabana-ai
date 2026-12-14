@@ -31,7 +31,7 @@ from app.request_context import request_id_var
 NOW = datetime(2026, 12, 5, 3, 0, tzinfo=UTC)
 API_KEY = "kunci-rahasia-uji-123"
 LOG_KEYS = {"ts", "request_id", "feature", "provider", "model", "outcome", "status_code",
-            "latency_ms", "tokens_in", "tokens_out"}
+            "latency_ms", "tokens_in", "tokens_out", "neurons"}
 
 
 def fake_model(**override) -> ModelConfig:
