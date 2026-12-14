@@ -1,6 +1,6 @@
 """Chain from an order to the stock of its items (rantai pesanan -> stok alat, decisions R1-R3).
 
-"pesanan Rudi alatnya ready semua ga?" first finds the order, then checks whether its items are
+The question "pesanan Rudi alatnya ready semua ga?" first finds the order, then checks whether its items are
 available for the rental dates. Pure functions here; fetching and wording live in the assistant.
 
 What "ready" means depends on the order status (R3), consistent with the stock rule agreed with
@@ -14,16 +14,17 @@ FS (ready = stock on hand minus units in DIAMBIL and DISIAPKAN orders; DIAJUKAN 
 from dataclasses import dataclass
 from enum import StrEnum
 
+from app.intent.features import READINESS_CUE
 from app.schemas.assistant_internal import (
     OrderResult,
     OrderSearchResult,
     OrderStatus,
     StockOnDate,
 )
+from app.services.multi_request import STOCK_CUE
 
 MAX_ORDERS_SHOWN = 2
 ACTIVE = frozenset({OrderStatus.DIAJUKAN, OrderStatus.DISIAPKAN, OrderStatus.DIAMBIL})
-
 
 class ReadinessKind(StrEnum):
     CHECK = "check"        # DIAJUKAN: compare stock with the quantities
@@ -54,6 +55,9 @@ class OrderPick:
     main: OrderResult | None
     others: list[OrderResult]
 
+def wants_readiness(question: str) -> bool:
+    """True when an order question asks whether its item are ready"""
+    return bool(READINESS_CUE.search(question) or STOCK_CUE.search(question))
 
 def readiness_kind(order: OrderResult) -> ReadinessKind:
     """What "ready" means for `order`, from its status (R3)."""
@@ -61,6 +65,7 @@ def readiness_kind(order: OrderResult) -> ReadinessKind:
             OrderStatus.DIAJUKAN: ReadinessKind.CHECK,
             OrderStatus.DISIAPKAN: ReadinessKind.PREPARED,
             OrderStatus.DIAMBIL: ReadinessKind.TAKEN,
+            OrderStatus.DIKEMBALIKAN: ReadinessKind.CLOSED,
         }
     return kind.get(order.status, ReadinessKind.CLOSED)
 

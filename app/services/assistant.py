@@ -10,7 +10,7 @@ import asyncio
 import re
 import time
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -41,14 +41,23 @@ from app.services.anomalies import find_anomalies
 from app.services.answer import ClarifyReason
 from app.services.answer_llm import compose_llm_answer
 from app.services.arguments import ItemMatcher, extract_args
-from app.services.fs_client import FsClient, FsError
+from app.services.fs_client import MAX_ITEMS, FsClient, FsError
 from app.services.multi_request import (
     SYSTEM_PROMPT,
+    Part,
     Split,
     looks_multi,
     merge_answers,
     split_tools,
     valid_parts,
+)
+from app.services.order_chain import (
+    ItemReadiness,
+    ReadinessKind,
+    order_readiness,
+    pick_orders,
+    readiness_kind,
+    wants_readiness,
 )
 from app.services.policy import (
     MAX_RANGE_DAYS,
@@ -125,6 +134,8 @@ class Reply:
     text: str
     card: DataCard
     facts: RecapResult | OrderSearchResult | None = None
+    extra: str = "" # template paragraph added after any LLM phrasing, the LLM never sees it
+    options: list[Option] = field(default_factory=list)
 
 
 async def answer_question(body: AskRequest, token: str, request_id: str, deps: AssistantDeps) -> AskResponse:
@@ -244,7 +255,8 @@ async def _answer_part(
     with get_tracer().span("reply", input={"function": function}) as span:
         reply = None
         try:
-            reply = await REPLY[function](checked, body, token, deps, today, as_of)
+            part_body = body.model_copy(update={"question": question})
+            reply = await REPLY[function](checked, part_body, token, deps, today, as_of)
         except FsError as error:
             logger.warning(f"FS read failed: kind={error.kind}, fs_status={error.status_code}, request_id={request_id}")
             span.update(level="ERROR", status_message=f"FS {error.kind}", output={"fs_status": error.status_code})            
@@ -268,10 +280,22 @@ async def _answer_part(
             )
         if phrased is not None:
             text, answered_by = phrased, AnsweredBy.LLM
+    if reply.extra:
+        text = f"{text}\n\n{reply.extra}"
     return _response(
-        AssistantStatus.ANSWERED, text, request_id, data=reply.card, answered_by=answered_by, **shared
+        AssistantStatus.ANSWERED, text, request_id, data=reply.card, options=reply.options, answered_by=answered_by, **shared
     )
 
+def _merge_bare_stock(parts, body, deps, today):
+    """A stock part without item names next to an order part asks about that order's items (R1b):
+    drop the stock part and let the order part run the readiness chain."""
+    orders = [p for p in parts if p.function == AssistantFunction.CARI_PESANAN]
+    bare = [p for p in parts if p.function == AssistantFunction.CARI_STOK
+            and not extract_args(p.text, p.function, body.catalog, today, deps.matcher).items]
+    if not orders or not bare:
+        return parts
+    return [Part(p.function, f"{p.text} alatnya ready") if p is orders[0] else p
+            for p in parts if p not in bare]
 
 async def _answer_split(
     body: AskRequest,
@@ -301,9 +325,10 @@ async def _answer_split(
         return None
     if not split.parts:
         return _response(AssistantStatus.REJECTED, answer.answer_rejected(), request_id, confidence=confidence)
+    parts = _merge_bare_stock(split.parts, body, deps, today)
     responses = await asyncio.gather(*(
         _answer_part(part.text, part.function, None, body, token, request_id, deps, today, as_of, started)
-        for part in split.parts
+        for part in parts
     ))
     return merge_answers(list(responses), split.dropped, request_id, confidence)
 
@@ -513,6 +538,26 @@ async def reply_recap(
     text, card = answer.answer_recap(recap, as_of=as_of, focus=checked.args.recap_focus)
     return Reply(text=text, card=card, facts=recap)
 
+async def _order_readiness(
+    result: OrderSearchResult, token: str, deps: AssistantDeps, today: date
+) -> tuple[str, list[Option]] | None:
+    """Paragraph and buttons on whether the found order's items are ready (R1a-R3); None when no
+    active order was found. Only a DIAJUKAN order reads stock, over its rental dates from today on."""
+    pick = pick_orders(result)
+    if pick.main is None:
+        return None
+    kind = readiness_kind(pick.main)
+    items: list[ItemReadiness] = []
+    if kind == ReadinessKind.CHECK:
+        item_ids = sorted({line.item_id for line in pick.main.lines if line.item_id})[:MAX_ITEMS]
+        stocks = {}
+        if item_ids and pick.main.return_date >= today:
+            start = max(pick.main.pickup_date, today)
+            stocks = await deps.fs.get_stock_on(item_ids, start, pick.main.return_date, token=token, today=today)
+        items = order_readiness(pick.main, stocks)
+    options = [Option(label=o.order_id, query=f"{o.order_id} alatnya ready ga") for o in pick.others]
+    return answer.answer_readiness(pick.main, kind, items, pick.others), options
+
 async def reply_orders(
     checked: PolicyResult, body: AskRequest, token: str, deps: AssistantDeps, today: date, as_of: datetime
 ) -> Reply:
@@ -524,7 +569,12 @@ async def reply_orders(
             token=token, today=today, status=checked.args.order_status, customer_name=checked.args.customer_name
         )
     text, card = answer.answer_orders(result, as_of=as_of)
-    return Reply(text=text, card=card, facts=result)
+    paragraph, options = "", []
+    if wants_readiness(body.question):
+        readiness = await _order_readiness(result, token, deps, today)
+        if readiness is not None:
+            paragraph, options = readiness
+    return Reply(text=text, card=card, facts=result, extra=paragraph, options=options)
 
 async def reply_anomalies(
     checked: PolicyResult, body: AskRequest, token: str, deps: AssistantDeps, today: date, as_of: datetime

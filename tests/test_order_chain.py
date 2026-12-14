@@ -19,6 +19,7 @@ from app.services.order_chain import (
     order_readiness,
     pick_orders,
     readiness_kind,
+    wants_readiness,
 )
 
 PICKUP, RETURN = date(2026, 12, 20), date(2026, 12, 22)
@@ -112,3 +113,31 @@ def test_no_active_order():
     done = order(OrderStatus.BATAL, order_id="ORD-0")
     assert pick_orders(result(done)) == OrderPick(main=None, others=[])
     assert pick_orders(result()) == OrderPick(main=None, others=[])
+
+
+# ---------- wants_readiness (R1a) ----------
+@pytest.mark.parametrize(
+    "question",
+    [
+        "pesanan Rudi alatnya ready semua ga?",
+        "pesanan saya atas nama pria solo apakah sudah siap?",
+        "ORD-202612-0007 stoknya cukup ga",
+        "alat pesanan Sari masih ada?",
+        "pesanan Dimas barangnya tersedia semua?",
+    ],
+)
+def test_wants_readiness_true(question):
+    assert wants_readiness(question) is True
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "pesanan Rudi gimana",
+        "ORD-202612-0007 udah diambil belum",
+        "status pesanan atas nama Sari",
+        "Rudi jaminannya apa",
+    ],
+)
+def test_wants_readiness_false(question):
+    assert wants_readiness(question) is False
