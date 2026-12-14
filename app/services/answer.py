@@ -677,3 +677,7 @@ def answer_rejected(write_command: bool = False) -> str:
 def answer_error() -> str:
     """One sentence for when backend data could not be read."""
     return "Data belum bisa diambil, coba lagi."
+
+def answer_name_shortened(asked: str, used: str) -> str:
+    """Notice that no order matched the asked name and the orders shown are for a shorter one."""
+    return f'Tidak ada pesanan atas nama "{asked}"; yang ditampilkan pesanan atas nama "{used}".'

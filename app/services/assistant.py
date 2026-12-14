@@ -52,11 +52,13 @@ from app.services.multi_request import (
     valid_parts,
 )
 from app.services.order_chain import (
+    GENERIC_ITEM_WORDS,
     ItemReadiness,
     ReadinessKind,
     order_readiness,
     pick_orders,
     readiness_kind,
+    search_with_shorter_name,
     wants_readiness,
 )
 from app.services.policy import (
@@ -290,8 +292,16 @@ def _merge_bare_stock(parts, body, deps, today):
     """A stock part without item names next to an order part asks about that order's items (R1b):
     drop the stock part and let the order part run the readiness chain."""
     orders = [p for p in parts if p.function == AssistantFunction.CARI_PESANAN]
+
+    def is_bare(part):
+        items = extract_args(part.text, part.function, body.catalog, today, deps.matcher).items
+        no_catalog_item = not any(match.item_ids for match in items)
+        only_generic = all(match.raw_name.lower() in GENERIC_ITEM_WORDS for match in items)
+        return no_catalog_item or only_generic
+
     bare = [p for p in parts if p.function == AssistantFunction.CARI_STOK
-            and not extract_args(p.text, p.function, body.catalog, today, deps.matcher).items]
+            and is_bare(p)]
+    
     if not orders or not bare:
         return parts
     return [Part(p.function, f"{p.text} alatnya ready") if p is orders[0] else p
@@ -562,8 +572,16 @@ async def reply_orders(
     checked: PolicyResult, body: AskRequest, token: str, deps: AssistantDeps, today: date, as_of: datetime
 ) -> Reply:
     """One order by code, otherwise a search by status and customer name; the result goes into `Reply.facts`."""
+    notice = ""
     if checked.args.order_code:
         result = await deps.fs.get_order(checked.args.order_code, token=token, today=today)
+    elif checked.args.customer_name:
+        asked = checked.args.customer_name
+        result, used = await search_with_shorter_name(
+            deps.fs, token, today, status=checked.args.order_status, customer_name=asked
+        )
+        if used != asked:
+            notice = answer.answer_name_shortened(asked, used)
     else:
         result = await deps.fs.search_orders(
             token=token, today=today, status=checked.args.order_status, customer_name=checked.args.customer_name
@@ -574,7 +592,8 @@ async def reply_orders(
         readiness = await _order_readiness(result, token, deps, today)
         if readiness is not None:
             paragraph, options = readiness
-    return Reply(text=text, card=card, facts=result, extra=paragraph, options=options)
+    extra = "\n\n".join(p for p in (notice, paragraph) if p)
+    return Reply(text=text, card=card, facts=result, extra=extra, options=options)
 
 async def reply_anomalies(
     checked: PolicyResult, body: AskRequest, token: str, deps: AssistantDeps, today: date, as_of: datetime

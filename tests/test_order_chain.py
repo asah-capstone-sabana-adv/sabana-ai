@@ -1,5 +1,7 @@
-"""Chain from an order to the stock of its items (decisions R1-R3)."""
+"""Chain from an order to the stock of its items (decisions R1-R3), and the name search that
+drops trailing words when nothing matches (option c, part b)."""
 
+import asyncio
 from datetime import date
 
 import pytest
@@ -12,6 +14,7 @@ from app.schemas.assistant_internal import (
     StockOnDate,
 )
 from app.services.order_chain import (
+    MAX_NAME_RETRIES,
     MAX_ORDERS_SHOWN,
     ItemReadiness,
     OrderPick,
@@ -19,6 +22,7 @@ from app.services.order_chain import (
     order_readiness,
     pick_orders,
     readiness_kind,
+    search_with_shorter_name,
     wants_readiness,
 )
 
@@ -141,3 +145,74 @@ def test_wants_readiness_true(question):
 )
 def test_wants_readiness_false(question):
     assert wants_readiness(question) is False
+
+
+# ---------- name search that drops trailing words (option c, part b) ----------
+TODAY = date(2026, 12, 2)
+
+
+class NameFs:
+    """`search_orders` that finds one order for each name in `known` only; every call is kept."""
+
+    def __init__(self, *known):
+        self.known = known
+        self.calls: list[tuple[str | None, OrderStatus | None]] = []
+
+    async def search_orders(self, token, today, *, status=None, customer_name=None):
+        self.calls.append((customer_name, status))
+        found = [order(name=customer_name)] if customer_name in self.known else []
+        return OrderSearchResult(orders=found, total=len(found))
+
+
+def search(fs, name, status=None):
+    return asyncio.run(search_with_shorter_name(fs, "token", TODAY, status=status, customer_name=name))
+
+
+def test_name_found_at_once_is_kept():
+    fs = NameFs("Rudi")
+    result, used = search(fs, "Rudi")
+    assert (result.total, used) == (1, "Rudi")
+    assert fs.calls == [("Rudi", None)]
+
+
+def test_empty_search_drops_the_last_word():
+    fs = NameFs("rudi")
+    result, used = search(fs, "rudi alatnya")
+    assert (result.total, used) == (1, "rudi")
+    assert [name for name, _ in fs.calls] == ["rudi alatnya", "rudi"]
+
+
+def test_two_trailing_words_can_be_dropped():
+    fs = NameFs("siti")
+    _, used = search(fs, "siti alatnya ready")
+    assert used == "siti"
+    assert [name for name, _ in fs.calls] == ["siti alatnya ready", "siti alatnya", "siti"]
+
+
+def test_retries_stop_at_the_limit():
+    fs = NameFs("a")
+    result, used = search(fs, "a b c d")
+    assert MAX_NAME_RETRIES == 2
+    assert [name for name, _ in fs.calls] == ["a b c d", "a b c", "a b"]
+    assert (result.total, used) == (0, "a b c d")  # nothing found: the asked name is kept
+
+
+def test_nothing_found_keeps_the_asked_name():
+    fs = NameFs()
+    result, used = search(fs, "Rudi Ganteng")
+    assert (result.total, used) == (0, "Rudi Ganteng")
+    assert len(fs.calls) == 2
+
+
+def test_status_filter_never_shortens():
+    # an empty result with a status usually means "no such order", not a misread name
+    fs = NameFs("Rudi")
+    result, used = search(fs, "Rudi Ganteng", OrderStatus.BATAL)
+    assert (result.total, used) == (0, "Rudi Ganteng")
+    assert fs.calls == [("Rudi Ganteng", OrderStatus.BATAL)]
+
+
+def test_single_word_is_not_shortened():
+    fs = NameFs()
+    search(fs, "Rudy")
+    assert fs.calls == [("Rudy", None)]

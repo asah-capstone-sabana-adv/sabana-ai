@@ -12,6 +12,7 @@ FS (ready = stock on hand minus units in DIAMBIL and DISIAPKAN orders; DIAJUKAN 
 """
 
 from dataclasses import dataclass
+from datetime import date
 from enum import StrEnum
 
 from app.intent.features import READINESS_CUE
@@ -21,9 +22,12 @@ from app.schemas.assistant_internal import (
     OrderStatus,
     StockOnDate,
 )
+from app.services.fs_client import FsClient
 from app.services.multi_request import STOCK_CUE
 
 MAX_ORDERS_SHOWN = 2
+MAX_NAME_RETRIES = 2
+GENERIC_ITEM_WORDS = frozenset({"alat", "alatnya", "barang", "barangnya", "semua", "semuanya"})
 ACTIVE = frozenset({OrderStatus.DIAJUKAN, OrderStatus.DISIAPKAN, OrderStatus.DIAMBIL})
 
 class ReadinessKind(StrEnum):
@@ -112,4 +116,27 @@ def pick_orders(result: OrderSearchResult) -> OrderPick:
     main_order = active[0]
     other_orders = active[1:MAX_ORDERS_SHOWN]
     return OrderPick(main=main_order, others=other_orders)
-    
+
+
+async def search_with_shorter_name(
+    fs: FsClient, token: str, today: date, *, status: OrderStatus | None, customer_name: str
+) -> tuple[OrderSearchResult, str]:
+    """Orders by customer name, and the name that found them.
+
+    When nothing matches and no status is given, the last word is dropped and the search is
+    repeated, at most MAX_NAME_RETRIES times. With a status an empty result is kept: it usually
+    means there is no such order, not that the name was misread. When nothing is found at all,
+    the asked name is returned.
+    """
+    result = await fs.search_orders(token, today, status=status, customer_name=customer_name)
+    if status is not None:
+        return result, customer_name
+    words = customer_name.split()
+    for _ in range(MAX_NAME_RETRIES):
+        if result.orders or len(words) == 1:
+            break
+        words.pop()
+        result = await fs.search_orders(token, today, customer_name=" ".join(words))
+    if not result.orders:
+        return result, customer_name
+    return result, " ".join(words)

@@ -229,7 +229,7 @@ def extract_order_status(question: str) -> OrderStatus | None:
     (OrderStatus.DISIAPKAN, r"disiapkan|disiapin|(?:udah|sudah) siap"),
     (OrderStatus.DIAMBIL, r"diambil|(?:udah|sudah) ambil|ngambil|(?:udah|sudah|masih|lagi) dibawa|lagi di luar|belum balik(?:in)?|masih bawa"),
     (OrderStatus.DIKEMBALIKAN, r"(?:udah|sudah) balik(?:in)?|dikembalikan|dikembaliin|balikin|(?:udah|sudah) kembali"),
-    (OrderStatus.BATAL, r"batal|dibatalin|cancel|dicancel|gak jadi"),
+    (OrderStatus.BATAL, r"batal|dibatalin|cancel|dicancel|gak jadi|dibatalkan"),
 ]   
     if re.search(r"\b(?:kapan|(?:tgl|tanggal|jam) (?:brp|berapa))\b", question, flags=re.IGNORECASE):
         return None

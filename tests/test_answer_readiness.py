@@ -5,7 +5,7 @@ from datetime import date
 import pytest
 
 from app.schemas.assistant_internal import OrderResult, OrderStatus
-from app.services.answer import answer_readiness
+from app.services.answer import answer_name_shortened, answer_readiness
 from app.services.order_chain import ItemReadiness, ReadinessKind
 
 HEAD = "pesanan ORD-202612-0007 atas nama Rudi H."
@@ -57,4 +57,10 @@ def test_other_orders_with_the_same_name_are_mentioned():
     assert sentence == (
         f"Alat {HEAD} sudah disiapkan. Ada juga pesanan aktif lain atas nama Rudi H. "
         "(ORD-202612-0009, ORD-202612-0011); pilih untuk cek kesiapannya."
+    )
+
+
+def test_shortened_name_notice():
+    assert answer_name_shortened("rudi alatnya", "rudi") == (
+        'Tidak ada pesanan atas nama "rudi alatnya"; yang ditampilkan pesanan atas nama "rudi".'
     )
