@@ -48,6 +48,7 @@ from app.schemas.assistant_internal import (
     StockResult,
 )
 from app.schemas.extract import CatalogItem
+from app.services.alternatives import Alternative
 from app.services.order_chain import ItemReadiness, ReadinessKind
 from app.services.selection import RecapSelection, select_recap
 
@@ -618,6 +619,43 @@ def answer_stock_condition(
         if units > 0
     ]
     return " ".join(sentences), _card(function, as_of, rows)
+
+
+# alternatives (POST-06)
+_SAME_KIND = "jenis sama"
+_SMALLER_CAPACITY = "kapasitas lebih kecil"
+
+
+def answer_alternatives(alternatives: list[Alternative]) -> str:
+    """One sentence offering the alternatives, or "" when there are none.
+
+    "Alternatif: Tenda Borneo 4 tersedia 3 unit, Tenda Monodome 2 tersedia 1 unit (kapasitas
+    lebih kecil)." A smaller capacity is said so, because the customer may not fit. The units
+    are those passed in `Alternative.ready`: ready now, or available on the asked date.
+    """
+    if not alternatives:
+        return ""
+    parts = []
+    for alternative in alternatives:
+        part = f"{alternative.name} tersedia {alternative.ready} unit"
+        if _SMALLER_CAPACITY in alternative.reasons:
+            part += f" ({_SMALLER_CAPACITY})"
+        parts.append(part)
+    return "Alternatif: " + ", ".join(parts) + "."
+
+
+def alternative_rows(alternatives: list[Alternative]) -> list[DataRow]:
+    """Card rows for the alternatives, to append to the rows of the card they belong to.
+
+    Label "Alternatif: <name>"; value the units and the reasons ("tersedia 3 unit · kapasitas
+    sama · lebih murah"), without the always-true "jenis sama".
+    """
+    rows = []
+    for alternative in alternatives:
+        reasons = [r for r in alternative.reasons if r != _SAME_KIND]
+        value = " · ".join([f"tersedia {alternative.ready} unit", *reasons])
+        rows.append(DataRow(label=f"Alternatif: {alternative.name}", value=value))
+    return rows
 
 
 # clarify, rejected, error: one sentence each
