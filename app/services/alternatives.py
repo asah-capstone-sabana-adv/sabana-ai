@@ -7,7 +7,10 @@ An item is a candidate alternative of the requested item when ALL of these hold:
 1. it is a different item in the same category;
 2. it is the same kind of thing: the first significant word of one name appears in the other
    name (parentheses, digits, and generic words are ignored), so "Tenda Keluarga Malano" and
-   "Tenda Tendaki Borneo" match, while "Raincover Tas Carrier" does not match "Carrier 60L";
+   "Tenda Tendaki Borneo" match, while "Raincover Tas Carrier" does not match "Carrier 60L".
+   Reading a name stops after a complement word ("cover", "pelindung", "raincover", "tiang"):
+   the words after it name the protected or held item, so "Gaiter Cover Pelindung Sepatu" is
+   not an alternative to "Sepatu Hiking";
 3. capacity agrees: both have a comparable capacity (same unit, for example orang or liter) or
    neither has one. A tent never stands in for a lantern, and a carrier never for its raincover.
    (Rules 2 and 3 are an addition to the ticket; without them an item with no capacity would
@@ -28,6 +31,7 @@ import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
+from app.schemas.assistant_internal import StockOnDate, StockResult
 from app.schemas.extract import CatalogItem
 
 MAX_ALTERNATIVES = 2
@@ -35,6 +39,10 @@ SHORTLIST_SIZE = 4
 PRICE_NEAR = 0.20  # relative price difference still called "harga mirip" (explanation only)
 
 _GENERIC = frozenset({"dan", "dengan", "set", "outdoor", "portabel", "portable", "pro", "alat"})
+# Words of an accessory that protects or holds another item ("Gaiter Cover Pelindung Sepatu",
+# "Raincover Tas Carrier", "Tiang Flysheet"); the words after them name the other item, not the
+# accessory's own kind, so they are not used to match kinds.
+_COMPLEMENT = frozenset({"cover", "pelindung", "raincover", "tiang"})
 _PARENS = re.compile(r"\([^)]*\)")
 _TOKEN = re.compile(r"[a-z0-9]+")
 _DIMENSION = re.compile(r"(\d+(?:[.,]\d+)?)\s*[x\u00d7]\s*(\d+(?:[.,]\d+)?)", re.IGNORECASE)
@@ -98,8 +106,16 @@ def parse_measure(text: str | None) -> Capacity | None:
 
 
 def _tokens(name: str) -> list[str]:
+    """Words that say what kind of item `name` is; reading stops after a complement word."""
     words = _TOKEN.findall(_PARENS.sub(" ", name.lower()))
-    return [w for w in words if w not in _GENERIC and not any(ch.isdigit() for ch in w)]
+    kept: list[str] = []
+    for word in words:
+        if word in _GENERIC or any(ch.isdigit() for ch in word):
+            continue
+        kept.append(word)
+        if word in _COMPLEMENT:
+            break
+    return kept
 
 
 def _same_kind(a: list[str], b: list[str]) -> bool:
@@ -225,11 +241,11 @@ def recommend_alternatives(
 
 
 # FsClient results -> availability
-def availability_from_stock(stocks: Mapping[str, object]) -> dict[str, int]:
+def availability_from_stock(stocks: Mapping[str, StockResult]) -> dict[str, int]:
     """Result of `FsClient.get_stock` -> {item_id: ready}."""
-    return {item_id: stock.ready for item_id, stock in stocks.items()}  # type: ignore[attr-defined]
+    return {item_id: stock.ready for item_id, stock in stocks.items()}
 
 
-def availability_on_date(stocks: Mapping[str, object]) -> dict[str, int]:
+def availability_on_date(stocks: Mapping[str, StockOnDate]) -> dict[str, int]:
     """Result of `FsClient.get_stock_on` -> {item_id: units available on that date}."""
-    return {item_id: stock.available for item_id, stock in stocks.items()}  # type: ignore[attr-defined]
+    return {item_id: stock.available for item_id, stock in stocks.items()}

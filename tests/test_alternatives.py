@@ -247,6 +247,20 @@ class TestJenisSama:
         assert pick_alternatives(catalog["MSK-04"], catalog.values(), ready) == ["MSK-05"]
 
 
+class TestComplementWords:
+    """An accessory is not an alternative to the item it protects or holds."""
+
+    def test_gaiter_dan_sepatu_bukan_alternatif(self, catalog):
+        items = list(catalog.values())
+        assert "SPT-01" not in shortlist_candidates(catalog["PKN-04"], items)
+        assert "PKN-04" not in shortlist_candidates(catalog["SPT-01"], items)
+
+    def test_jenis_dari_kata_di_nama_lain_tetap_cocok(self, catalog):
+        items = list(catalog.values())
+        assert "MSK-11" in shortlist_candidates(catalog["MSK-10"], items)  # refill gas -> gas baru
+        assert "MSK-07" in shortlist_candidates(catalog["MSK-06"], items)  # grill pan -> paket grill
+
+
 class TestAntarmuka:
     def test_batas_rekomendasi(self, catalog):
         ready = everything_ready(catalog)
