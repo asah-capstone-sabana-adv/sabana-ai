@@ -91,7 +91,7 @@ class TestStatus:
             ("yg masih diajukan ada brp", OrderStatus.DIAJUKAN),
             ("pesanan Bayu yg masih disiapin", OrderStatus.DISIAPKAN),
             ("orderan yg statusnya disiapkan", OrderStatus.DISIAPKAN),
-            ("pesanan Rani udah siap?", OrderStatus.DISIAPKAN),
+            ("pesanan Rani udah disiapkan?", OrderStatus.DISIAPKAN),  # "udah siap?" is a readiness question (R1), not a status filter
             ("Cari pesanan status diambil & jaminannya", OrderStatus.DIAMBIL),
             ("ORD-202612-007 udah diambil belum", OrderStatus.DIAMBIL),
             ("Citra sudah ambil alatnya belum", OrderStatus.DIAMBIL),
@@ -119,6 +119,7 @@ class TestStatus:
         "question",
         [
             "pesanan Rani gimana",
+            "pesanan Rani udah siap?",  # readiness question (R1): no status filter
             "barang yg dibawa Rendra apa",
             "kapan Yoga balikin",
             "Yoga ngambilnya tgl brp",
@@ -304,6 +305,10 @@ class TestNama:
             ("Gilang yg udah balik apa aja", "Gilang"),
             ("Ayu ngambil alat tgl brp", "Ayu"),
             ("Salsabila pernah pesen?", "Salsabila"),
+            # self-reference before the name is skipped; the next lead phrase gives the name
+            ("pesanan saya atas nama pria solo apakah sudah siap?", "pria solo"),
+            ("aku mau cek pesanan atas nama Dimas", "Dimas"),
+            ("pesanan gue atas nama Rani Saputri", "Rani Saputri"),
         ],
     )
     def test_nama(self, question, name):

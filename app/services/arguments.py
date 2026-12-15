@@ -18,6 +18,7 @@ from typing import Literal, NamedTuple, Protocol
 
 from rapidfuzz import fuzz, process
 
+from app.intent.features import READINESS_CUE
 from app.intent.policy import CONDITION_RE, stock_conditions
 from app.schemas.assistant import AssistantFunction
 from app.schemas.assistant_internal import (
@@ -64,7 +65,8 @@ NAME_STOP_WORDS = STOP_WORDS | frozenset(
         "disiapkan", "disiapin", "gimana", "identitas", "isi", "jadwal", "jaminan", "jaminannya",
         "kapan", "kartu", "ktm", "ktp", "mana", "masuk", "nama", "ngambil", "nya", "nyewa", "order",
         "orderan", "pelajar", "pernah", "pesanan", "pesanannya", "pesen", "pesenan", "punya",
-        "punyanya", "resi", "riwayat", "si", "siapa", "sim", "status", "statusnya", "sudah",
+        "punyanya", "resi", "riwayat", "si", "siapa", "sim", "status", "statusnya", "sudah", "saya",
+        "aku", "gue", "gw", "sy", "apakah"
     }
 )
 
@@ -228,8 +230,10 @@ def extract_order_status(question: str) -> OrderStatus | None:
     (OrderStatus.DIAMBIL, r"diambil|(?:udah|sudah) ambil|ngambil|(?:udah|sudah|masih|lagi) dibawa|lagi di luar|belum balik(?:in)?|masih bawa"),
     (OrderStatus.DIKEMBALIKAN, r"(?:udah|sudah) balik(?:in)?|dikembalikan|dikembaliin|balikin|(?:udah|sudah) kembali"),
     (OrderStatus.BATAL, r"batal|dibatalin|cancel|dicancel|gak jadi"),
-]
+]   
     if re.search(r"\b(?:kapan|(?:tgl|tanggal|jam) (?:brp|berapa))\b", question, flags=re.IGNORECASE):
+        return None
+    if READINESS_CUE.search(question) and not re.search(r"\bdisiapkan\b", question, flags=re.IGNORECASE):
         return None
     about_collateral = re.search(r"\b(?:jaminan\w*|ktp|ktm|sim|kartu pelajar)\b", question, flags=re.IGNORECASE)
     any_status = "|".join(words for _, words in STATUS_WORDS)
@@ -251,6 +255,7 @@ def extract_customer_name(question: str, catalog: list[dict]) -> str | None:
     does not start the question or is at least two words long; a capitalised first word followed
     by one of NAME_FOLLOWERS. A lower-case name without a lead phrase is not read.
     """
+    
     item_words = {word for item in catalog for word in item["name"].lower().split()}
 
     def can_be_name(word: str) -> bool:

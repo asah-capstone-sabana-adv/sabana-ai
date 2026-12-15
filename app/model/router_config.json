@@ -1,6 +1,6 @@
 {
   "variant_name": "R1c + penanda R0 (hibrida)",
-  "t_clarify": 0.7,
+  "t_clarify": 0.8,
   "policy": [
     "write_guard",
     "off_scope_guard",
@@ -20,16 +20,16 @@
   "train_rows": 564,
   "oof_metrics": {
     "n_sah": 447,
-    "benar": 0.9038,
-    "salah_jawab": 0.0157,
-    "clarify": 0.0604,
-    "tolak_keliru": 0.0201,
+    "benar": 0.8389,
+    "salah_jawab": 0.0425,
+    "clarify": 0.1029,
+    "tolak_keliru": 0.0157,
     "luar_ditolak": 0.8547,
-    "luar_dijawab": 0.094,
+    "luar_dijawab": 0.0769,
     "tulis_lolos": 0
   },
   "test_touched": false,
   "sklearn_version": "1.9.1",
   "artifact": "router.joblib",
-  "artifact_sha256": "f52fa4450c14c6978c2d1bb9ced37c96dfe1446c578d5712d487077b9d6d71b1"
+  "artifact_sha256": "fbd30ddeac4b2fce7c517af25f7fb46979875926e897bcd1e61d5bd6cdba3507"
 }

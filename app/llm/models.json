@@ -5,21 +5,26 @@
       "model": "@cf/google/gemma-4-26b-a4b-it",
       "base_url": "https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1",
       "extra_body": {"chat_template_kwargs": {"enable_thinking": false}},
-      "limits": {"rpm": null, "tpm": null, "rpd": 3000, "rpd_group": "cloudflare"}
+      "limits": {"rpm": null, "tpm": null, "npd": 10000, "npd_group": "cloudflare",
+                 "neurons_per_m_in": 9091, "neurons_per_m_out": 27273},
+      "tools": true
     },
     {
       "provider": "groq",
       "model": "qwen/qwen3.8-27b",
       "base_url": "https://api.groq.com/openai/v1",
       "extra_body": {"reasoning_effort": "none"},
-      "limits": {"rpm": 30, "tpm": 8000, "rpd": 1000, "tpd": 200000}
+      "limits": {"rpm": 30, "tpm": 8000, "rpd": 1000, "tpd": 200000},
+      "tools": false
     },
     {
       "provider": "cloudflare",
       "model": "@cf/zai-org/glm-4.7-flash",
       "base_url": "https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1",
       "extra_body": {"chat_template_kwargs": {"enable_thinking": false}},
-      "limits": {"rpm": null, "tpm": null, "rpd": 3000, "rpd_group": "cloudflare"}
+      "limits": {"rpm": null, "tpm": null, "npd": 10000, "npd_group": "cloudflare",
+                 "neurons_per_m_in": 5500, "neurons_per_m_out": 36400},
+      "tools": false
     }
   ]
 }

@@ -22,6 +22,8 @@ from app.intent.policy import decide, decided_by_rule
 from app.logger import logger
 from app.schemas.assistant import AssistantFunction
 
+TOP_INTENTS = 3  # candidates kept for the LLM split; clarify buttons use the first two
+
 
 @dataclass(frozen=True)
 class RouteResult:
@@ -46,7 +48,7 @@ class IntentRouter:
         top_intents = sorted(
                     ((name, float(p)) for name, p in zip (INTENTS, proba) if name!="tidak_dikenal"),
                     key=lambda pair: pair[1], reverse=True
-                    )[:2]
+                    )[:TOP_INTENTS]
         kind, intent = decide(question, proba, self.t_clarify)
 
         confidence = None if decided_by_rule(question) else float(proba.max())

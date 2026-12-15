@@ -48,6 +48,7 @@ from app.schemas.assistant_internal import (
     StockResult,
 )
 from app.schemas.extract import CatalogItem
+from app.services.order_chain import ItemReadiness, ReadinessKind
 from app.services.selection import RecapSelection, select_recap
 
 MAX_ITEMS = 5
@@ -424,6 +425,43 @@ def answer_orders(result: OrderSearchResult, as_of: datetime) -> tuple[str, Data
     ]
     return " ".join(sentences), _card(function, as_of, rows, total_rows=result.total)
 
+# readiness of an order's items (rantai pesanan -> stok alat)
+_CLOSED_WORDS = {
+    OrderStatus.DIKEMBALIKAN: "sudah dikembalikan",
+    OrderStatus.BATAL: "dibatalkan",
+}
+
+def answer_readiness(order: OrderResult, kind: ReadinessKind, items: list[ItemReadiness], others: list[OrderResult]) -> str:
+    """One paragraph on whether the items of `order` are ready (decisions R2, R3).
+
+    CHECK compares each item with the stock over the rental dates; the other kinds answer from the
+    status. `others` are active orders with the same name, mentioned so the staff can ask for them.
+    """
+    head = f"pesanan {order.order_id} atas nama {order.customer_short}"
+    sentences = {
+        ReadinessKind.PREPARED: lambda: f"Alat {head} sudah disiapkan.",
+        ReadinessKind.TAKEN: lambda:f"Alat {head} sudah diambil oleh pelanggan.",
+        ReadinessKind.CHECK: lambda: _readiness_check(head, order, items),
+        ReadinessKind.CLOSED: lambda: f"{head[0].upper()}{head[1:]} {_CLOSED_WORDS.get(order.status, 'sudah selesai')}, tidak perlu cek kesiapan alat.",
+    }
+    sentence = sentences[kind]()    
+    if others:
+        codes = ", ".join(o.order_id for o in others)
+        sentence += f" Ada juga pesanan aktif lain atas nama {order.customer_short} ({codes}); pilih untuk cek kesiapannya."
+    return sentence
+
+def _readiness_check(head: str, order: OrderResult, items: list[ItemReadiness]) -> str:
+    """Sentence for a DIAJUKAN order: enough, short by N, or not checkable, per item."""
+    if not items:
+        return f"{head[0].upper()}{head[1:]} tidak punya daftar alat untuk dicek."
+    span = _range_label(order.pickup_date, order.return_date)
+    short = [i for i in items if i.available is not None and not i.enough]
+    unknown = [i for i in items if i.available is None]
+    if not short and not unknown:
+        return f"Alat {head} cukup untuk {span}."
+    parts = [f"{i.item_name} kurang {i.needed - i.available} (butuh {i.needed}, tersedia {i.available})" for i in short]
+    parts += [f"stok {i.item_name} belum bisa dicek" for i in unknown]
+    return f"Alat {head} untuk {span} belum semua aman: " + "; ".join(parts) + "."
 
 # anomalies
 _ANOMALY_WORDS = {

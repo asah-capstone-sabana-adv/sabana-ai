@@ -10,7 +10,7 @@ from app.intent.policy import decide
 from research.intent_classification.data import REJECT_TAGS
 from research.intent_classification.models import VARIANTS
 
-T_CLARIFY = 0.70
+T_CLARIFY = 0.80
 MAX_FALSE_REJECT = 0.05
 MAX_CLARIFY = 0.25
 CHECK_THRESHOLDS = (0.50, 0.60, 0.70, 0.80, 0.90)

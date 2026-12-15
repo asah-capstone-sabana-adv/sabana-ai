@@ -47,6 +47,8 @@ INFO = _rx(["harga", "hrg", "tarif", "sewa", "sewanya", "kapasitas", "kategori",
 STOCK = _rx(["stok", "stock", "stoknya", "ready", "sisa", "ada berapa", "berapa", "brp",
              "masih ada", "kotor", "rusak", "dicuci", "kosong", "ada ga", "ada gak"])
 CUES = [WRITE, ORDER_CODE, RECAP, ORDER, INFO, STOCK, OFF_SCOPE]
+READINESS_CUE = re.compile(r"\b(?:ready|siap|cukup|tersedia|bisa disewa)\b", re.IGNORECASE)
+
 
 # Colloquial forms mapped to the written word. An empty value drops the word.
 SLANG = {"brp": "berapa", "yg": "yang", "udh": "sudah", "udah": "sudah", "msh": "masih",

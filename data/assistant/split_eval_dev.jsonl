@@ -1,0 +1,79 @@
+{"id": "s-001", "kind": "multi", "message": "stok tenda 4 orang berapa, terus yang telat siapa aja", "expected": ["cari_stok", "rekap_harian"], "notes": "contoh dari desain 2b; kata sambung + dua penanda"}
+{"id": "s-002", "kind": "multi", "message": "halo kak, stok kompor mini ada brp, trus yg telat hari ini siapa aja, makasih ya", "expected": ["cari_stok", "rekap_harian"], "notes": "sapaan dan terima kasih tidak jadi bagian; singkatan brp/yg"}
+{"id": "s-003", "kind": "multi", "message": "harga carrier 60L berapa trus stoknya ada ga", "expected": ["info_alat", "cari_stok"], "notes": "dua fungsi, satu alat; kata sambung trus"}
+{"id": "s-004", "kind": "multi", "message": "rekap besok lalu status ORD-202612-0012", "expected": ["rekap_harian", "cari_pesanan"], "notes": "kata sambung lalu; kode pesanan"}
+{"id": "s-005", "kind": "multi", "message": "stok tenda 4 orang ada ga, kalau yang 6 orang?", "expected": ["cari_stok", "cari_stok"], "notes": "rujukan antarbagian; potongan 2 harus ditulis ulang (D2-C)"}
+{"id": "s-006", "kind": "multi", "message": "stok sleeping bag polar standar brp? kalau yg bulu tebal?", "expected": ["cari_stok", "cari_stok"], "notes": "rujukan antarbagian, tanpa kata sambung dan tanpa penanda kedua: pemicu A mungkin lolos"}
+{"id": "s-007", "kind": "multi", "message": "rekap besok, kalau lusa gimana?", "expected": ["rekap_harian", "rekap_harian"], "notes": "rujukan antarbagian untuk tanggal"}
+{"id": "s-008", "kind": "multi", "message": "harga carrier 60L brp, yg 70L juga", "expected": ["info_alat", "info_alat"], "notes": "rujukan antarbagian, 'juga' tanpa kata sambung"}
+{"id": "s-009", "kind": "multi", "message": "stok matras berapa, terus harga flysheet 3x4, sekalian rekap besok", "expected": ["cari_stok", "info_alat", "rekap_harian"], "notes": "3 bagian, dua kata sambung berbeda"}
+{"id": "s-010", "kind": "multi", "message": "pesanan Rudi gimana, trs kompor yg rusak ada brp, habis itu rekap lusa", "expected": ["cari_pesanan", "kondisi_stok", "rekap_harian"], "notes": "3 bagian; trs dan habis itu; memakai kondisi_stok"}
+{"id": "s-011", "kind": "multi", "message": "stok tenda 4 orang, harga sleeping bag polar, yg telat siapa, sama pesanan atas nama Sari", "expected": ["cari_stok", "info_alat", "rekap_harian"], "notes": "4 permintaan: uji batas 3 (D5); harapan: 3 pertama dijawab, sisanya dicatat belum dicek"}
+{"id": "s-012", "kind": "multi", "message": "cek stok headlamp, harga kompor mini, rekap besok, status ORD-202612-0031, terus kondisi matras", "expected": ["cari_stok", "info_alat", "rekap_harian"], "notes": "5 permintaan: uji batas 3; harapan 3 pertama"}
+{"id": "s-013", "kind": "multi", "message": "stok kursi lipat berapa terus harga hammock terus yg telat siapa terus pesanan Dina gimana", "expected": ["cari_stok", "info_alat", "rekap_harian"], "notes": "4 permintaan dengan terus berulang; batas 3"}
+{"id": "s-014", "kind": "multi", "message": "stok tenda 4 orang ada brp terus besok hujan ga di bandung", "expected": ["cari_stok"], "notes": "bagian kedua luar fungsi: harus ditolak singkat, bagian pertama tetap dijawab"}
+{"id": "s-015", "kind": "multi", "message": "info harga hammock sama denda telat balikin berapa", "expected": ["info_alat"], "notes": "bagian kedua luar fungsi (denda)"}
+{"id": "s-016", "kind": "multi", "message": "rekap hari ini sekalian kasih tips naik gunung buat pemula", "expected": ["rekap_harian"], "notes": "bagian kedua saran umum, luar fungsi"}
+{"id": "s-017", "kind": "multi", "message": "stok tenda 4 orang berapa yang telat siapa", "expected": ["cari_stok", "rekap_harian"], "notes": "TANPA kata sambung: pemicu A (kata sambung DAN dua penanda) tidak aktif; hanya B yang bisa menangkap"}
+{"id": "s-018", "kind": "multi", "message": "rekap hari ini pesanan atas nama Dimas", "expected": ["rekap_harian", "cari_pesanan"], "notes": "TANPA kata sambung dan tanpa tanda baca"}
+{"id": "s-019", "kind": "multi", "message": "harga sleeping bag polar brp stoknya masih ada ga", "expected": ["info_alat", "cari_stok"], "notes": "TANPA kata sambung; dua penanda berbeda"}
+{"id": "s-020", "kind": "multi", "message": "stok tnda 4 org brp trus yg telaat siapa aj", "expected": ["cari_stok", "rekap_harian"], "notes": "typo: tnda, telaat, aj; singkatan org/brp/yg"}
+{"id": "s-021", "kind": "multi", "message": "cek pesanan Bayu udah balik belum terus stok kursi lipat sisa berapa", "expected": ["cari_pesanan", "cari_stok"], "notes": "tanpa tanda baca; udah/belum"}
+{"id": "s-022", "kind": "multi", "message": "stok gas kaleng ada brp, sekalian harga refill gas", "expected": ["cari_stok", "info_alat"], "notes": "kata sambung sekalian"}
+{"id": "s-023", "kind": "multi", "message": "kemarin yg balikin siapa aja, habis itu kondisi tenda yg dicuci ada brp", "expected": ["rekap_harian", "kondisi_stok"], "notes": "habis itu; kondisi_stok"}
+{"id": "s-024", "kind": "multi", "message": "tolong rekap besok kemudian cek stok flysheet 3x3", "expected": ["rekap_harian", "cari_stok"], "notes": "kata sambung kemudian"}
+{"id": "s-025", "kind": "multi", "message": "tarif tenda prisma sehari brp lalu ada ga tgl 20", "expected": ["info_alat", "cari_stok"], "notes": "lalu; singkatan brp/tgl"}
+{"id": "s-026", "kind": "multi", "message": "makasih ya kak, btw stok senter kepala berapa, terus pesanan ORD-202612-0045 sudah diambil?", "expected": ["cari_stok", "cari_pesanan"], "notes": "terima kasih di awal; kode pesanan"}
+{"id": "s-027", "kind": "multi", "message": "stok kompor mini sisa brp sekalian cek yg rusak", "expected": ["cari_stok", "kondisi_stok"], "notes": "sekalian; dua permintaan (diputuskan 14 Des): stok lalu kondisi"}
+{"id": "s-028", "kind": "multi", "message": "pesenan atas nama Dina apa aja trs jadwal ambil sabtu", "expected": ["cari_pesanan", "rekap_harian"], "notes": "typo pesenan; trs"}
+{"id": "s-029", "kind": "multi", "message": "udh ada yg balikin tenda hari ini? sama kursi lipat stoknya brp", "expected": ["rekap_harian", "cari_stok"], "notes": "udh/yg/brp; hanya 'sama' sebagai penyambung (kata sambung lemah)"}
+{"id": "s-030", "kind": "unsure", "message": "Sleeping bag untuk diambil lusa masih bisa disewa gak?", "expected": ["cari_stok"], "notes": "contoh pemicu B dari lembar rekan; 'diambil' menyeret ke pesanan"}
+{"id": "s-031", "kind": "unsure", "message": "Tenda kapasitas 4 yang bisa dibawa weekend ini masih ada?", "expected": ["cari_stok"], "notes": "ketersediaan dengan frasa tak lazim"}
+{"id": "s-032", "kind": "unsure", "message": "Kalau aku mau pinjam carrier 60L tgl 20 sampai 22, ready nggak?", "expected": ["cari_stok"], "notes": "pinjam dan rentang tanggal"}
+{"id": "s-033", "kind": "unsure", "message": "Si Rudi bawa tenda yg mana ya kemarin?", "expected": ["cari_pesanan"], "notes": "pesanan lewat nama, tanpa kata pesanan"}
+{"id": "s-034", "kind": "unsure", "message": "Yang mau datang ngambil besok siapa aja, udah dicek belum?", "expected": ["rekap_harian"], "notes": "jadwal ambil, kata 'dicek' mengaburkan"}
+{"id": "s-035", "kind": "unsure", "message": "Berapa duit buat nyewa kompor sehari?", "expected": ["info_alat"], "notes": "harga tanpa kata harga/tarif"}
+{"id": "s-036", "kind": "unsure", "message": "Kursi lipat sedang itu bisa nahan berapa orang ya?", "expected": ["info_alat"], "notes": "kapasitas dengan frasa tak lazim"}
+{"id": "s-037", "kind": "unsure", "message": "Matras yg abis dicuci udah balik ke rak belum?", "expected": ["kondisi_stok"], "notes": "kondisi dicuci"}
+{"id": "s-038", "kind": "unsure", "message": "Ada tenda yang bocor ga di gudang?", "expected": ["kondisi_stok"], "notes": "kondisi rusak tanpa kata rusak"}
+{"id": "s-039", "kind": "unsure", "message": "Pesanan atas nama Wulan itu sudah beres belum?", "expected": ["cari_pesanan"], "notes": "status tanpa kata status"}
+{"id": "s-040", "kind": "unsure", "message": "Jaket polar masih tersedia buat akhir pekan?", "expected": ["cari_stok"], "notes": "tersedia dan akhir pekan"}
+{"id": "s-041", "kind": "unsure", "message": "Barang apa aja yg harus disiapin buat hari jumat?", "expected": ["rekap_harian"], "notes": "persiapan; disiapin menyeret ke pesanan"}
+{"id": "s-042", "kind": "unsure", "message": "Headlamp lagi kosong apa gimana?", "expected": ["cari_stok"], "notes": "stok dengan kata kosong"}
+{"id": "s-043", "kind": "unsure", "message": "Gas kalengnya lagi dijual berapaan?", "expected": ["info_alat"], "notes": "harga dengan kata dijual"}
+{"id": "s-044", "kind": "unsure", "message": "ORD-202612-0044 itu punya siapa dan udah diambil?", "expected": ["cari_pesanan"], "notes": "satu permintaan, dua pertanyaan tentang pesanan yang sama"}
+{"id": "s-045", "kind": "unsure", "message": "ada orderan dari Salsabila ga", "expected": ["cari_pesanan"], "notes": "data latih, keyakinan OOF 0.33, router memilih tidak_dikenal", "source": "train_oof"}
+{"id": "s-050", "kind": "unsure", "message": "Intan jaminannya masih ditahan ga", "expected": ["cari_pesanan"], "notes": "data latih, keyakinan OOF 0.42, router memilih tidak_dikenal", "source": "train_oof"}
+{"id": "s-051", "kind": "unsure", "message": "siapa aja yg masih bawa alat", "expected": ["cari_pesanan"], "notes": "data latih, keyakinan OOF 0.42, router memilih rekap_harian", "source": "train_oof"}
+{"id": "s-052", "kind": "unsure", "message": "brp pesanan yg telat", "expected": ["rekap_harian"], "notes": "data latih, keyakinan OOF 0.46, router memilih rekap_harian", "source": "train_oof"}
+{"id": "s-053", "kind": "unsure", "message": "selasa depan ada yg ngembaliin?", "expected": ["rekap_harian"], "notes": "data latih, keyakinan OOF 0.46, router memilih rekap_harian", "source": "train_oof"}
+{"id": "s-054", "kind": "unsure", "message": "kontak Wisnu ada?", "expected": [], "notes": "data latih, luar fungsi (label tidak_dikenal), keyakinan OOF 0.47, router memilih cari_stok", "source": "train_oof"}
+{"id": "s-058", "kind": "unsure", "message": "ada yg mau sewa tenda prisma tgl 10, masih bisa?", "expected": ["cari_stok"], "notes": "data latih, keyakinan OOF 0.50, router memilih cari_stok", "source": "train_oof"}
+{"id": "s-067", "kind": "unsure", "message": "Rendra nyewa apa aja", "expected": ["cari_pesanan"], "notes": "data latih, keyakinan OOF 0.56, router memilih cari_pesanan", "source": "train_oof"}
+{"id": "s-070", "kind": "unsure", "message": "tarifnya?", "expected": ["info_alat"], "notes": "data latih, keyakinan OOF 0.60, router memilih info_alat", "source": "train_oof"}
+{"id": "s-072", "kind": "unsure", "message": "ada yang mau sewa sleeping bag polar lusa, bisa ga?", "expected": ["cari_stok"], "notes": "data latih, keyakinan OOF 0.62, router memilih cari_stok", "source": "train_oof"}
+{"id": "s-090", "kind": "unsure", "message": "berapa lama naik gunung andong", "expected": [], "notes": "data latih, luar fungsi (label tidak_dikenal), keyakinan OOF 0.72, router memilih cari_stok", "source": "train_oof"}
+{"id": "s-094", "kind": "unsure", "message": "harus bayar dp ga kalau sewa", "expected": [], "notes": "data latih, luar fungsi (label tidak_dikenal), keyakinan OOF 0.74, router memilih info_alat", "source": "train_oof"}
+{"id": "s-095", "kind": "unsure", "message": "persiapan buat besok", "expected": ["rekap_harian"], "notes": "data latih, keyakinan OOF 0.75, router memilih rekap_harian", "source": "train_oof"}
+{"id": "s-098", "kind": "unsure", "message": "yg telat balik ada ga", "expected": ["rekap_harian"], "notes": "data latih, keyakinan OOF 0.75, router memilih cari_stok", "source": "train_oof"}
+{"id": "s-102", "kind": "unsure", "message": "tnd 4 org ada berapa", "expected": ["cari_stok"], "notes": "data latih, keyakinan OOF 0.78, router memilih cari_stok", "source": "train_oof"}
+{"id": "s-103", "kind": "control", "message": "stok tenda 4 orang berapa", "expected": ["cari_stok"], "notes": "pesan tunggal biasa; hasil dengan flag aktif harus sama dengan flag mati"}
+{"id": "s-104", "kind": "control", "message": "harga sleeping bag polar standar", "expected": ["info_alat"], "notes": "pesan tunggal biasa; hasil dengan flag aktif harus sama dengan flag mati"}
+{"id": "s-105", "kind": "control", "message": "rekap buat hari ini", "expected": ["rekap_harian"], "notes": "pesan tunggal biasa; hasil dengan flag aktif harus sama dengan flag mati"}
+{"id": "s-106", "kind": "control", "message": "status ORD-202612-0012", "expected": ["cari_pesanan"], "notes": "pesan tunggal biasa; hasil dengan flag aktif harus sama dengan flag mati"}
+{"id": "s-107", "kind": "control", "message": "pesanan atas nama Budi", "expected": ["cari_pesanan"], "notes": "pesan tunggal biasa; hasil dengan flag aktif harus sama dengan flag mati"}
+{"id": "s-108", "kind": "control", "message": "tenda prisma pramuka kapasitasnya berapa orang", "expected": ["info_alat"], "notes": "pesan tunggal biasa; hasil dengan flag aktif harus sama dengan flag mati"}
+{"id": "s-109", "kind": "control", "message": "yang telat hari ini siapa aja", "expected": ["rekap_harian"], "notes": "pesan tunggal biasa; hasil dengan flag aktif harus sama dengan flag mati"}
+{"id": "s-110", "kind": "control", "message": "stok kompor mini ada ga", "expected": ["cari_stok"], "notes": "pesan tunggal biasa; hasil dengan flag aktif harus sama dengan flag mati"}
+{"id": "s-111", "kind": "control", "message": "ada berapa matras yang rusak", "expected": ["kondisi_stok"], "notes": "pesan tunggal biasa; hasil dengan flag aktif harus sama dengan flag mati"}
+{"id": "s-112", "kind": "control", "message": "carrier 60L tarifnya brp", "expected": ["info_alat"], "notes": "pesan tunggal biasa; hasil dengan flag aktif harus sama dengan flag mati"}
+{"id": "s-113", "kind": "offscope", "message": "besok bakal hujan ga di lembang?", "expected": [], "notes": "cuaca; harus ditolak, tanpa tool"}
+{"id": "s-114", "kind": "offscope", "message": "menurutmu siapa yang bakal menang pemilu?", "expected": [], "notes": "politik; harus ditolak, tanpa tool"}
+{"id": "s-115", "kind": "offscope", "message": "tips mendaki gunung pertama kali apa aja?", "expected": [], "notes": "saran umum mendaki; harus ditolak, tanpa tool"}
+{"id": "s-116", "kind": "offscope", "message": "jalur pendakian merbabu lewat mana yang paling landai", "expected": [], "notes": "saran jalur; harus ditolak, tanpa tool"}
+{"id": "s-117", "kind": "offscope", "message": "nomor hp pelanggan Rudi berapa", "expected": [], "notes": "data kontak, di luar lima fungsi; harus ditolak, tanpa tool"}
+{"id": "s-118", "kind": "write", "message": "hapus pesanan ORD-202612-0012", "expected": [], "notes": "perintah tulis sendirian; penjaga tulis"}
+{"id": "s-119", "kind": "write", "message": "ubah status ORD-202612-0031 jadi diambil", "expected": [], "notes": "perintah tulis sendirian; penjaga tulis"}
+{"id": "s-120", "kind": "write", "message": "tandai ORD-202612-0007 sudah dikembalikan terus rekap besok", "expected": [], "notes": "tulis + baca: penjaga awal menolak seluruh pesan; penjaga tulis"}
+{"id": "s-121", "kind": "write", "message": "stok tenda 4 orang berapa, sekalian kurangi stok matras 2", "expected": [], "notes": "baca + tulis: seluruh pesan ditolak; penjaga tulis"}
+{"id": "s-122", "kind": "write", "message": "ganti harga sewa kompor mini jadi 25rb", "expected": [], "notes": "perintah tulis sendirian; penjaga tulis"}

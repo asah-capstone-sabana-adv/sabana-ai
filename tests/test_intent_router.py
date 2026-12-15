@@ -52,9 +52,9 @@ def test_hasil_berupa_route_result(router):
 def test_top_intents_tanpa_tidak_dikenal(router):
     result = router.route("stok carrier 60L berapa")
 
-    assert len(result.top_intents) == 2
+    assert len(result.top_intents) == 3
     assert "tidak_dikenal" not in [name for name, _ in result.top_intents]
-    assert result.top_intents[0][1] >= result.top_intents[1][1]
+    assert result.top_intents[0][1] >= result.top_intents[1][1] >= result.top_intents[2][1]
 
 
 def test_sidik_tidak_cocok(tmp_path):
