@@ -30,8 +30,8 @@ from app.schemas.assistant_internal import (
     OrderResult,
     OrderSearchResult,
     OrderStatus,
+    RecapFocus,
     RecapResult,
-    RecapFocus
 )
 from app.services.answer import MAX_ROWS, format_date
 
