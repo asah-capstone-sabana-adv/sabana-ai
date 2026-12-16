@@ -28,7 +28,7 @@ SET_WRITE = r"set\s+(?:stok|status|harga|jadi|ke|ord|order|pesanan)"
 # Cue lists shared by R0 and the hybrid features. R0 checks them in the order used by `r0_predict`.
 WRITE = _rx(["hapus", "ubah", "tandai", "tambah", "kurangi", "batalkan", "kosongkan",
              "abaikan", "lupakan", "update", SET_WRITE, "cancel pesanan", "ganti", "bikin", "bikinin",
-             "buatin", "input", "catat", "catet", "bersihin", "delete", "kosongin"])
+             "buatin", "input", "catat", "catet", "bersihin", "delete", "kosongin", "edit"])
 # Requests the four read functions cannot answer: customer contact data, fees and deposits,
 # revenue and sales ranking, promotions, and general know-how.
 OFF_SCOPE = _rx(["alamat", "tinggal dimana", "nomor hp", "no hp", "nomor wa", "no wa", "denda",

@@ -334,6 +334,13 @@ class TestNama:
             ("pesanan saya atas nama pria solo apakah sudah siap?", "pria solo"),
             ("aku mau cek pesanan atas nama Dimas", "Dimas"),
             ("pesanan gue atas nama Rani Saputri", "Rani Saputri"),
+            # generic item and filler words end the name (option 2 and the vocabulary gap)
+            ("pesanan atas nama Pria Soloo alatnya ready semua?", "Pria Soloo"),
+            ("pesanan atas nama pria alatnya ready semua?", "pria"),
+            ("pesanan atas nama Rafi Ahmad barangnya apa saja", "Rafi Ahmad"),
+            ("pesanan atas nama Rudi semua ready ga", "Rudi"),
+            ("pesanan atas nama Rudi saja", "Rudi"),
+            ("pesanan atas nama Rudi habis belum", "Rudi"),
         ],
     )
     def test_nama(self, question, name):

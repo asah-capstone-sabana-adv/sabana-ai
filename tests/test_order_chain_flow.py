@@ -93,9 +93,10 @@ def ask(question: str, **extra) -> dict:
     return response.json()
 
 
-READY_Q = "pesanan atas nama Rudi alatnya ready semua?"
-# READY_Q reads the name "Rudi alatnya"; FS has no such customer, so the search is retried as "Rudi"
-SHORTENED = 'Tidak ada pesanan atas nama "Rudi alatnya"; yang ditampilkan pesanan atas nama "Rudi".'
+READY_Q = "pesanan atas nama Rudi alatnya ready semua?"  # "alatnya" ends the name: the name read is "Rudi"
+# SHORT_READY_Q reads the name "Rudi Ganteng"; FS has no such customer, so the search is retried as "Rudi"
+SHORT_READY_Q = "pesanan atas nama Rudi Ganteng alatnya ready semua?"
+SHORTENED = 'Tidak ada pesanan atas nama "Rudi Ganteng"; yang ditampilkan pesanan atas nama "Rudi".'
 
 
 # ---------- R1a + R3 ----------
@@ -230,7 +231,7 @@ def test_one_trimmed_part_keeps_the_readiness_cue(serve):
 # ---------- option c, part b: shortened customer name ----------
 def test_shortened_name_is_told_before_the_readiness_paragraph(serve):
     serve(ChainFs([fs_order("ORD-202612-0007", "DIAJUKAN", items=[TENT])], {"TND-03": 5}))
-    paragraphs = ask(READY_Q)["answer"].split("\n\n")
+    paragraphs = ask(SHORT_READY_Q)["answer"].split("\n\n")
     assert paragraphs[-2] == SHORTENED
     assert paragraphs[-1] == "Alat pesanan ORD-202612-0007 atas nama Rudi H. cukup untuk 5-7 Des."
 
@@ -246,7 +247,7 @@ def test_shortened_name_notice_survives_llm_phrasing(serve):
     gate = FakeGate(text_reply("Pesanan Rudi sudah tercatat dan menunggu disiapkan."))
     serve(ChainFs([fs_order("ORD-202612-0007", "DIAJUKAN", items=[TENT])], {"TND-03": 5}),
           gate=gate, llm_enabled=True)
-    data = ask(READY_Q)
+    data = ask(SHORT_READY_Q)
     assert SHORTENED in data["answer"]
     assert SHORTENED not in gate.calls[0]["user"]  # added after phrasing, like the readiness paragraph
 
@@ -263,3 +264,13 @@ def test_name_with_a_status_filter_is_not_shortened(serve):
 def test_name_found_at_once_gets_no_notice(serve):
     serve(ChainFs([fs_order("ORD-202612-0007", "DIAJUKAN", items=[TENT])], {"TND-03": 5}))
     assert "yang ditampilkan" not in ask("pesanan atas nama Rudi gimana")["answer"]
+
+
+def test_generic_word_after_the_name_is_not_part_of_it(serve):
+    # "alatnya" ends the customer name, so the order is found at once, with no shortening notice
+    fs = serve(ChainFs([fs_order("ORD-202612-0007", "DIAJUKAN", items=[TENT])], {"TND-03": 5}))
+    answer = ask(READY_Q)["answer"]
+    # name searches only; the readiness chain also reads orders by status, without a name
+    searches = [r.url.params.get("q") for r in fs.requests if r.url.path == "/api/v1/orders" and r.url.params.get("q")]
+    assert searches == ["Rudi"]
+    assert "yang ditampilkan" not in answer

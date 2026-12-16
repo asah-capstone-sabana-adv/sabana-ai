@@ -66,7 +66,10 @@ NAME_STOP_WORDS = STOP_WORDS | frozenset(
         "kapan", "kartu", "ktm", "ktp", "mana", "masuk", "nama", "ngambil", "nya", "nyewa", "order",
         "orderan", "pelajar", "pernah", "pesanan", "pesanannya", "pesen", "pesenan", "punya",
         "punyanya", "resi", "riwayat", "si", "siapa", "sim", "status", "statusnya", "sudah", "saya",
-        "aku", "gue", "gw", "sy", "apakah"
+        "aku", "gue", "gw", "sy", "apakah",
+        # generic item and filler words: "atas nama Rudi alatnya ready" names Rudi, not "Rudi alatnya"
+        "alatnya", "barangnya", "semua", "semuanya", "seluruh", "saja", "jenis", "macam", "list",
+        "toko", "habis", "hampir", "kosong", "menipis", "tipis",
     }
 )
 
