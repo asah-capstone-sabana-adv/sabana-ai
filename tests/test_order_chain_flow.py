@@ -1,4 +1,4 @@
-"""The order-to-stock chain through the whole assistant (decisions R1-R3, option i, R1b), and
+"""The order-to-stock chain through the whole assistant (decisions R1-R3, option i, R1b, P-a), and
 the notice when the customer name was shortened (option c, part b).
 
 FS is an in-memory fake that serves orders (searched by name and status) and items (stock), so a
@@ -212,6 +212,19 @@ def test_item_outside_the_catalog_is_not_merged(serve):
     serve(ChainFs([fs_order("ORD-202612-0007", "DIAJUKAN", items=[TENT])], {"TND-03": 5}),
           router=get_router(), gate=gate, split_enabled=True)
     assert "drone" in ask(message)["answer"].lower()
+
+
+# ---------- P-a: a one-part split is answered from the whole message ----------
+def test_one_trimmed_part_keeps_the_readiness_cue(serve):
+    # the LLM returns one part and trims it, dropping "alatnya ready semua?" (seen in 9 of 9 probe
+    # replies); the part is answered from the whole message, so the readiness chain still runs
+    message = "pesanan atas nama Rudi alatnya ready semua?"
+    gate = FakeGate(tool_reply(("cari_pesanan", {"potongan": "pesanan atas nama Rudi"})))
+    serve(ChainFs([fs_order("ORD-202612-0007", "DIAJUKAN", items=[TENT])], {"TND-03": 5}),
+          router=get_router(), gate=gate, split_enabled=True)
+    data = ask(message)
+    assert len(gate.calls) == 1  # the message did go through the split
+    assert data["answer"].endswith("Alat pesanan ORD-202612-0007 atas nama Rudi H. cukup untuk 5-7 Des.")
 
 
 # ---------- option c, part b: shortened customer name ----------

@@ -288,7 +288,7 @@ async def _answer_part(
         AssistantStatus.ANSWERED, text, request_id, data=reply.card, options=reply.options, answered_by=answered_by, **shared
     )
 
-def _merge_bare_stock(parts, body, deps, today):
+def _merge_bare_stock(parts, body, deps, today) -> list[Part]:
     """A stock part without item names next to an order part asks about that order's items (R1b):
     drop the stock part and let the order part run the readiness chain."""
     orders = [p for p in parts if p.function == AssistantFunction.CARI_PESANAN]
@@ -306,6 +306,14 @@ def _merge_bare_stock(parts, body, deps, today):
         return parts
     return [Part(p.function, f"{p.text} alatnya ready") if p is orders[0] else p
             for p in parts if p not in bare]
+
+def _whole_message_part(parts: list[Part], question: str) -> list[Part]:
+    """One part gets the whole message as its text (P-a): the LLM trims the part ("pesanan atas
+    nama Pria Soloo" from "... alatnya ready semua?") and loses cues such as the readiness one.
+    Several parts are kept as the LLM wrote them."""
+    if len(parts) == 1:
+        return [Part(parts[0].function, question)]
+    return parts
 
 async def _answer_split(
     body: AskRequest,
@@ -335,7 +343,8 @@ async def _answer_split(
         return None
     if not split.parts:
         return _response(AssistantStatus.REJECTED, answer.answer_rejected(), request_id, confidence=confidence)
-    parts = _merge_bare_stock(split.parts, body, deps, today)
+    parts = _whole_message_part(split.parts, body.question)
+    parts = _merge_bare_stock(parts, body, deps, today)
     responses = await asyncio.gather(*(
         _answer_part(part.text, part.function, None, body, token, request_id, deps, today, as_of, started)
         for part in parts
