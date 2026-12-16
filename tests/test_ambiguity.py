@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from app.matching.ambiguity import capacity_hint, find_twins, settle
+from app.matching.ambiguity import _kind_words, capacity_hint, find_twins, settle
 
 SNAPSHOT = Path(__file__).resolve().parents[1] / "data" / "catalog" / "catalog_snapshot.json"
 T_AUTO, T_REVIEW = 0.90, 0.30
@@ -30,14 +30,24 @@ class TestFindTwins:
             ("tenda kapasitas 2", "TND-06", "TND-05"),
             ("tenda kapasitas 6", "TND-01", "TND-02"),
             ("tnd 6 org tenda", "TND-02", "TND-01"),
-            ("tabung gas", "MSK-10", "MSK-11"),
-            ("carrier", "CAR-01", "CAR-02"),
-            ("sleeping bag polar", "TDR-01", "TDR-02"),
-            ("kompor", "MSK-04", "MSK-05"),
         ],
     )
     def test_kembaran_ditemukan(self, catalog, raw, top, twin):
         assert twin in find_twins(raw, top, catalog)
+
+    @pytest.mark.parametrize(
+        ("raw", "top"),
+        [
+            ("tabung gas", "MSK-10"),
+            ("carrier", "CAR-01"),
+            ("sleeping bag polar", "TDR-01"),
+            ("sleepingbag polar 3", "TDR-01"),  # 3 is a quantity: the top does not explain it
+            ("kompor", "MSK-04"),
+            ("meja lipat", "FNT-03"),
+        ],
+    )
+    def test_tanpa_angka_kapasitas_tidak_ada_kembaran(self, catalog, raw, top):
+        assert find_twins(raw, top, catalog) == []
 
     @pytest.mark.parametrize(
         ("raw", "top"),
@@ -76,17 +86,17 @@ class TestKembaranTidakBocor:
         assert find_twins("sepatu uk 43", "SPT-01", catalog) == []
 
     def test_isi_kurung_bukan_jenis(self, catalog):
-        twins = find_twins("tabung gas", "MSK-10", catalog)
+        name = next(item["name"] for item in catalog if item["item_id"] == "MSK-07")
 
-        assert twins == ["MSK-11"]  # "Gas" inside "Paket Grill Pan (Kompor + Pan + Gas)" is a content
-        assert "MSK-07" not in find_twins("kompor", "MSK-04", catalog)
+        assert "gas" not in _kind_words(name)  # "Gas" inside "Paket Grill Pan (Kompor + Pan + Gas)"
+        assert "kompor" not in _kind_words(name)
 
     def test_pelengkap_bukan_kembaran_barang_induknya(self, catalog):
         assert "CAR-04" not in find_twins("carrier", "CAR-01", catalog)  # raincover
         assert "SLT-04" not in find_twins("flysheet", "SLT-01", catalog)  # tiang
 
-    def test_flysheet_tanpa_ukuran_tetap_ambigu(self, catalog):
-        assert find_twins("flysheet", "SLT-01", catalog) == ["SLT-02", "SLT-03"]
+    def test_flysheet_tanpa_ukuran_tanpa_kembaran(self, catalog):
+        assert find_twins("flysheet", "SLT-01", catalog) == []  # the shop default decides, see aliases
 
     @pytest.mark.parametrize("raw", ["flysheet 3 x 3", "flysheet 3x3", "Flysheet 3 X 3 meter"])
     def test_ukuran_lengkap_membedakan(self, catalog, raw):
@@ -188,12 +198,17 @@ class TestSettle:
         assert out[0][1] < T_AUTO and out[1][1] >= T_REVIEW
 
     def test_urutan_menurun(self, catalog):
-        out = self.run(catalog, "tabung gas", [("MSK-10", 0.93), ("MSK-07", 0.03), ("MSK-11", 0.01)])
+        out = self.run(catalog, "tenda kapasitas 2", [("TND-06", 0.93), ("TND-03", 0.03), ("TND-05", 0.01)])
 
         scores = [s for _, s in out]
         assert scores == sorted(scores, reverse=True)
-        assert out[0][0] == "MSK-10" and out[0][1] < T_AUTO
-        assert "MSK-11" in [i for i, _ in out[:3]]
+        assert out[0][0] == "TND-06" and out[0][1] < T_AUTO
+        assert "TND-05" in [i for i, _ in out[:3]]
+
+    def test_nama_umum_tanpa_angka_tidak_dipaksa_review(self, catalog):
+        scored = [("MSK-10", 0.93), ("MSK-07", 0.03), ("MSK-11", 0.01)]
+
+        assert self.run(catalog, "tabung gas", scored) == scored
 
     def test_daftar_kosong(self, catalog):
         assert self.run(catalog, "tenda", []) == []

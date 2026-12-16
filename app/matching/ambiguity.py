@@ -4,9 +4,12 @@ Classifier menilai tiap pasangan (nama mentah, kandidat) sendiri-sendiri, jadi d
 (mis. "Tenda 4-5 Orang" dan "Tenda 4-5 Orang" lain) bisa mendapat skor 0,98 dan 0,02 padahal nama
 mentahnya cocok dengan keduanya. Dua pemeriksaan di sini membaca nama dan kapasitas, bukan skor:
 
-- `find_twins`: alat lain sekategori yang cocok dengan nama mentah sama baiknya dengan top-1.
-  Bila ada, top-1 tidak boleh auto: skornya dibatasi di bawah ambang auto dan kembarannya
-  dinaikkan ke posisi berikutnya supaya pegawai melihat dan memilih.
+- `find_twins`: kembaran kapasitas, yaitu alat lain sekategori yang cocok dengan nama mentah sama
+  baiknya dengan top-1 dan sama-sama menjelaskan angka di nama mentah ("tenda kapasitas 2" ->
+  dua tenda 2 orang). Bila ada, top-1 tidak boleh auto: skornya dibatasi di bawah ambang auto dan
+  kembarannya dinaikkan ke posisi berikutnya supaya pegawai melihat dan memilih. Nama tanpa angka
+  yang menjelaskan top-1 ("meja lipat", "flysheet") tidak punya kembaran; keputusannya diserahkan ke
+  classifier dan kamus alias (termasuk default toko di `aliases.py`).
 - `capacity_hint`: top-1 tidak cocok dengan angka di nama mentah, tetapi tepat satu alat
   sekategori cocok ("carrier 60 liter" -> Carrier 60L). Alat itu menjadi top-1, tetap review.
 
@@ -68,7 +71,7 @@ def _explains_pair(item: dict, pair: tuple[float, float]) -> bool:
     )
 
 
-def _dimensions_and_numbers(raw_name: str) -> tuple[list[tuple[float, float]], list[float]]:
+def dimensions_and_numbers(raw_name: str) -> tuple[list[tuple[float, float]], list[float]]:
     """Pairs written "a x b" and the other numbers of the name."""
     dims = [
         (float(a.replace(",", ".")), float(b.replace(",", ".")))
@@ -84,7 +87,7 @@ def _same_group(a: dict, b: dict) -> bool:
     return normalize(a["name"]).split()[:1] == normalize(b["name"]).split()[:1]
 
 
-def _explains(item: dict, n: float) -> bool:
+def explains(item: dict, n: float) -> bool:
     """True bila angka n ada di nama alat atau cocok dengan kapasitasnya."""
     return n in numbers_in(item["name"]) or fits(n, item.get("capacity"))
 
@@ -93,8 +96,8 @@ def find_twins(raw_name: str, top_id: str, catalog: list[dict]) -> list[str]:
     """item_id sekategori yang cocok dengan nama mentah sama baiknya dengan `top_id`.
 
     Kata nama mentah yang ada di nama top-1 (kata jangkar) harus ada juga di nama kembaran, dan
-    angka yang dijelaskan top-1 harus dijelaskan juga oleh kembaran. Tanpa kata jangkar tidak ada
-    kembaran.
+    angka yang dijelaskan top-1 harus dijelaskan juga oleh kembaran. Tanpa kata jangkar, atau tanpa
+    angka di nama mentah yang dijelaskan top-1, tidak ada kembaran.
     """
     top = next((i for i in catalog if i["item_id"] == top_id), None)
     if top is None:
@@ -102,18 +105,20 @@ def find_twins(raw_name: str, top_id: str, catalog: list[dict]) -> list[str]:
     anchors = _anchors(_words(raw_name), _words(top["name"]))
     if not anchors:
         return []
-    dims, singles = _dimensions_and_numbers(raw_name)
+    dims, singles = dimensions_and_numbers(raw_name)
     pairs = [d for d in dims if _explains_pair(top, d)]
     # a pair the top does not explain ("x4" meaning four pieces) counts as plain numbers
     singles += [n for d in dims if d not in pairs for n in d]
-    numbers = [n for n in singles if _explains(top, n)]
+    numbers = [n for n in singles if explains(top, n)]
+    if not numbers:
+        return []  # hanya kembaran kapasitas: tanpa angka yang sama, nama umum tidak dipaksa review
     return [
         item["item_id"]
         for item in catalog
         if item["item_id"] != top_id
         and _same_group(item, top)
         and anchors <= _kind_words(item["name"])
-        and all(_explains(item, n) for n in numbers)
+        and all(explains(item, n) for n in numbers)
         and all(_explains_pair(item, d) for d in pairs)
     ]
 
@@ -126,7 +131,7 @@ def capacity_hint(raw_name: str, top_id: str, catalog: list[dict]) -> str | None
     """
     top = next((i for i in catalog if i["item_id"] == top_id), None)
     numbers = numbers_in(raw_name)
-    if top is None or not numbers or any(_explains(top, n) for n in numbers):
+    if top is None or not numbers or any(explains(top, n) for n in numbers):
         return None
     words = _words(raw_name)
     fitting = [

@@ -10,10 +10,13 @@ Skor kandidat adalah probabilitas cocok dari classifier (0..1). Keputusan memaka
 
 Sebelum dan sesudah classifier ada tiga langkah yang tidak mengubah model maupun ambang:
 1. angka dieja diubah menjadi angka ("tenda empat orang" -> "tenda 4 orang"), `numbers.py`;
-2. kamus alias (sinonim, singkatan, salah ketik) mengisi kandidat teratas, `aliases.py`;
-   alias yang menunjuk satu alat dipakai apa adanya;
-3. kembaran dan petunjuk kapasitas: nama yang cocok dengan dua alat sama baiknya tidak boleh
-   auto, `ambiguity.py`.
+2. kamus alias (sinonim, singkatan, salah ketik, dan default toko untuk nama umum tanpa ukuran)
+   mengisi kandidat teratas, `aliases.py`; alias yang menunjuk beberapa alat disaring dengan angka
+   di nama mentah; alias yang menunjuk satu alat dipakai apa adanya dan kandidat lainnya dibatasi di
+   bawah ambang auto;
+3. kembaran dan petunjuk kapasitas, `ambiguity.py`: nama yang angkanya dijelaskan dua alat sama
+   baiknya ("tenda kapasitas 2") tidak boleh auto, dan angka yang hanya cocok dengan satu alat lain
+   menjadikan alat itu top-1 dengan review.
 """
 
 import json
@@ -26,7 +29,7 @@ import joblib
 
 from app import config
 from app.matching.aliases import HIT_SCORE, apply_aliases
-from app.matching.ambiguity import settle
+from app.matching.ambiguity import MARGIN, settle
 from app.matching.features import FEATURE_NAMES, build_pairs, featurize
 from app.matching.numbers import spelled_to_digits
 
@@ -59,7 +62,9 @@ class Ranker:
         scored = self._model_scores(name, catalog)
         aliased = apply_aliases(name, scored, catalog)
         if aliased is not scored and aliased[0][1] >= HIT_SCORE:
-            return aliased  # satu alias pasti: sudah menyebut alat itu, tidak ada yang perlu dibatasi
+            # satu alias pasti: alat itu saja yang auto, kandidat lain menjadi alternatif di bawahnya
+            ceiling = min(HIT_SCORE, self.t_auto) - MARGIN
+            return aliased[:1] + [(i, min(s, ceiling)) for i, s in aliased[1:]]
         return settle(name, aliased, catalog, self.t_auto, self.t_review)
 
     def decide(self, top_score: float) -> Decision:
