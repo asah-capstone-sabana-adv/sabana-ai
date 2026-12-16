@@ -295,8 +295,8 @@ def extract_recap_focus(question: str) -> RecapFocus | None:
 
     - TERLAMBAT: "telat", "terlambat", "molor", "lewat" (jadwal), "belum balik" / "belum balikin" /
       "belum kembali". Checked first, so "yg telat balikin" is TERLAMBAT, not KEMBALI.
-    - KEMBALI: "kembali", "balik", "balikin", "ngembaliin", "pengembalian", "dikembalikan".
-    - AMBIL: "ambil", "ngambil", "diambil", "pengambilan".
+    - KEMBALI: "kembali", "balik", "balikin", "ngembaliin", "pengembalian", "dikembalikan, mengembalikan, kembaliin".
+    - AMBIL: "ambil", "ngambil", "diambil", "pengambilan, mengambil, pengambilan, pengambilannya".
     - DISIAPKAN: "disiapkan", "disiapin", "siapin", "persiapan", "perlu disiapkan".
 
     Returns None when no focus word appears, or when two different focuses other than TERLAMBAT
@@ -311,10 +311,10 @@ def extract_recap_focus(question: str) -> RecapFocus | None:
     if re.search(r"\b(telat|terlambat|molor|lewat|belum balik(?:in)?|belum kembali)\b", query):
         return RecapFocus.TERLAMBAT
     # check for KEMBALI
-    if re.search(r"\b(kembali|balik(?:in)?|ngembaliin|pengembalian|dikembalikan)\b", query):
+    if re.search(r"\b(kembali|balik(?:in)?|ngembaliin|pengembalian|dikembalikan|mengembalikan|kembaliin)\b", query):
         found.append(RecapFocus.KEMBALI)
     # check for AMBIL
-    if re.search(r"\b(ambil|ngambil|diambil|pengambilan)\b", query):
+    if re.search(r"\b(ambil|ngambil|diambil|pengambilan|mengambil|pengambilan|pengambilannya)\b", query):
         found.append(RecapFocus.AMBIL)
     # check for DISIAPKAN
     if re.search(r"\b(disiapkan|disiapin|siapin|persiapan|perlu disiapkan)\b", query):

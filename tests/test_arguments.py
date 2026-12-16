@@ -170,6 +170,12 @@ class TestFokusRekap:
             ("persiapan buat besok", RecapFocus.DISIAPKAN),
             ("besok harus siapin apa aja", RecapFocus.DISIAPKAN),
             ("pesanan yg perlu disiapkan besok", RecapFocus.DISIAPKAN),
+            # formal verb forms seen in the 15 Des peer test (U07, U15)
+            ("siapa yang akan mengambil sewaan hari ini", RecapFocus.AMBIL),
+            ("jadwal pengambilannya kapan", RecapFocus.AMBIL),
+            ("yang mengembalikan alat hari ini siapa", RecapFocus.KEMBALI),
+            ("kapan dia kembaliin", RecapFocus.KEMBALI),
+            ("siapa yang belum balikin", RecapFocus.TERLAMBAT),
         ],
     )
     def test_fokus(self, question, focus):
@@ -186,6 +192,8 @@ class TestFokusRekap:
             "siapa aja hari ini",
             "jadwal ambil dan kembali besok",
             "yg ambil sama yg balikin hari ini",
+            # two focuses stay unfocused until several focuses are supported (S31)
+            "Siapa saja pelanggan yang jadwal ambil dan mengembalikan alat hari ini?",
         ],
     )
     def test_tanpa_fokus(self, question):
