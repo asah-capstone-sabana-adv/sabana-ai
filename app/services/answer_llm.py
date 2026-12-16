@@ -31,6 +31,7 @@ from app.schemas.assistant_internal import (
     OrderSearchResult,
     OrderStatus,
     RecapResult,
+    RecapFocus
 )
 from app.services.answer import MAX_ROWS, format_date
 
@@ -115,8 +116,14 @@ def _order_line(
         parts.append(f"jaminan {collateral}")
     return ", ".join(parts)
 
+_FOCUS_GROUPS = {
+    RecapFocus.TERLAMBAT: ("terlambat",),
+    RecapFocus.AMBIL: ("perlu disiapkan", "sudah diambil"),
+    RecapFocus.DISIAPKAN: ("perlu disiapkan",),
+    RecapFocus.KEMBALI: ("dijadwalkan kembali",),
+}
 
-def _recap_facts(recap: RecapResult, today: date | None) -> Facts:
+def _recap_facts(recap: RecapResult, today: date | None, focuses: list[RecapFocus] | None = None) -> Facts:
     when = "hari ini" if today == recap.recap_date else f"pada {format_date(recap.recap_date)}"
     # `dikembalikan` from the backend holds orders whose return date is the recap date and that
     # are NOT back yet, so it is named "dijadwalkan kembali" (scheduled to return).
@@ -126,6 +133,8 @@ def _recap_facts(recap: RecapResult, today: date | None) -> Facts:
         ("sudah diambil", recap.diambil),
         ("dijadwalkan kembali", recap.dikembalikan),
     ]
+    focused = {name for focus in focuses or [] for name in _FOCUS_GROUPS.get(focus, ())}
+    groups.sort(key=lambda group: (group[0] not in focused))
     seen: set[str] = set()
     detailed: list[tuple[str, OrderResult]] = []
     unique = 0
@@ -135,7 +144,7 @@ def _recap_facts(recap: RecapResult, today: date | None) -> Facts:
                 continue
             seen.add(order.order_id)
             unique += 1
-            if len(detailed) < MAX_ROWS:
+            if name in focused or len(detailed) < MAX_ROWS:
                 detailed.append((name, order))
 
     totals = (recap.total_disiapkan, recap.total_diambil, recap.total_dikembalikan,
@@ -193,13 +202,15 @@ def build_facts(
     result: RecapResult | OrderSearchResult,
     *,
     today: date | None = None,
+    focuses: list[RecapFocus] | None = None,
 ) -> Facts:
     """Facts sent to the LLM, derived only from the whitelisted result fields.
 
     `today` (WIB) decides whether recap labels say "hari ini" or name the date.
+    `focuses` is a list of RecapFocus values that determine which aspects of the recap are emphasized.
     """
     if function == AssistantFunction.REKAP_HARIAN and isinstance(result, RecapResult):
-        return _recap_facts(result, today)
+        return _recap_facts(result, today, focuses=focuses)
     if function == AssistantFunction.CARI_PESANAN and isinstance(result, OrderSearchResult):
         return _orders_facts(result)
     raise ValueError(f"No LLM facts for {function} with {type(result).__name__}")
@@ -294,6 +305,7 @@ async def compose_llm_answer(
     remaining_s: float,
     *,
     today: date | None = None,
+    focuses: list[RecapFocus] | None = None,
 ) -> tuple[str, LlmReply] | None:
     """LLM answer and its reply metadata, or None when skipped or when a check fails.
 
@@ -306,7 +318,7 @@ async def compose_llm_answer(
     if remaining_s < MIN_REMAINING_S:
         return _skip("not enough time left")
 
-    facts = build_facts(function, result, today=today)
+    facts = build_facts(function, result, today=today, focuses=focuses)
     system, user = build_prompt(question, facts)
     reply = await gate.generate(FEATURE, system, user, MAX_TOKENS, remaining_s)
     if reply is None:

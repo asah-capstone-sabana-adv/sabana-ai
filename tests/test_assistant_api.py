@@ -21,7 +21,7 @@ from app.main import app
 from app.matching.ranker import get_ranker
 from app.routers.assistant import get_assistant_deps
 from app.schemas.assistant import AskResponse, AssistantFunction
-from app.schemas.assistant_internal import LlmReply
+from app.schemas.assistant_internal import LlmReply, RecapFocus
 from app.services import answer
 from app.services.assistant import (
     GREETING_OPTIONS,
@@ -712,7 +712,7 @@ class TestRequestId:
 class TestLlm:
     @staticmethod
     def phrasing(monkeypatch, result):
-        async def compose(question, function, facts, gate, remaining_s, *, today=None):
+        async def compose(question, function, facts, gate, remaining_s, *, today=None, focuses=None):
             return result
 
         monkeypatch.setattr("app.services.assistant.compose_llm_answer", compose)
@@ -729,7 +729,7 @@ class TestLlm:
     def test_hari_ini_sampai_ke_llm(self, serve, monkeypatch):
         seen = {}
 
-        async def compose(question, function, facts, gate, remaining_s, *, today=None):
+        async def compose(question, function, facts, gate, remaining_s, *, today=None, focuses=None):
             seen["today"] = today
 
         monkeypatch.setattr("app.services.assistant.compose_llm_answer", compose)
@@ -741,7 +741,7 @@ class TestLlm:
     def test_hari_ini_dari_klien_dipakai(self, serve, monkeypatch):
         seen = {}
 
-        async def compose(question, function, facts, gate, remaining_s, *, today=None):
+        async def compose(question, function, facts, gate, remaining_s, *, today=None, focuses=None):
             seen["today"] = today
 
         monkeypatch.setattr("app.services.assistant.compose_llm_answer", compose)
@@ -749,6 +749,23 @@ class TestLlm:
         ask("rekap hari ini", today="2026-12-05")
 
         assert seen["today"] == date(2026, 12, 5)
+
+    @pytest.mark.parametrize(("question", "expected"), [
+        ("yang kembali hari ini siapa", [RecapFocus.KEMBALI]),
+        ("rekap hari ini", []),
+    ])
+    def test_fokus_dari_argumen_sampai_ke_llm(self, serve, monkeypatch, question, expected):
+        # A1 = Y: the focus read by the argument extractor is passed down as a list, not read again
+        seen = {}
+
+        async def compose(question, function, facts, gate, remaining_s, *, today=None, focuses=None):
+            seen["focuses"] = focuses
+
+        monkeypatch.setattr("app.services.assistant.compose_llm_answer", compose)
+        serve(gate=FakeGate(), llm_enabled=True)
+        ask(question)
+
+        assert seen["focuses"] == expected
 
     def test_llm_gagal_tetap_templat(self, serve, monkeypatch):
         self.phrasing(monkeypatch, None)

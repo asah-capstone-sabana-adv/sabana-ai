@@ -34,6 +34,7 @@ from app.schemas.assistant_internal import (
     AssistantArgs,
     LlmGate,
     OrderSearchResult,
+    RecapFocus,
     RecapResult,
 )
 from app.services import answer
@@ -273,7 +274,8 @@ async def _answer_part(
     if reply.facts is not None and deps.llm_enabled and deps.gate is not None:
         remaining = deps.deadline_s - (time.monotonic() - started)
         with get_tracer().span("llm_phrasing", input={"remaining_s": remaining, "function": function}) as span:
-            phrased = await _phrase_with_llm(question, function, reply.facts, deps.gate, remaining, request_id, today)
+            focuses = [checked.args.recap_focus] if checked.args.recap_focus else []
+            phrased = await _phrase_with_llm(question, function, reply.facts, deps.gate, remaining, request_id, today, focuses=focuses)
             if phrased is not None:
                 text, answered_by = phrased, AnsweredBy.LLM
             span.update(
@@ -401,6 +403,7 @@ async def _phrase_with_llm(
     remaining_s: float,
     request_id: str,
     today: date,
+    focuses: list[RecapFocus] | None = None
 ) -> str | None:
     """The LLM sentence, or None when it is skipped, fails, or runs too long; the template
     answer then stands. `today` is the WIB date of the request, so the facts can say "hari ini".
@@ -411,7 +414,7 @@ async def _phrase_with_llm(
         return None
     try:
         async with asyncio.timeout(budget):
-            phrased = await compose_llm_answer(question, function, facts, gate, budget, today=today)
+            phrased = await compose_llm_answer(question, function, facts, gate, budget, today=today, focuses=focuses)
     except Exception as error:  # noqa: BLE001 - a ready template answer must survive any LLM fault
         logger.warning(f"LLM answer failed: {type(error).__name__}, request_id={request_id}")
         return None
