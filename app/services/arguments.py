@@ -296,7 +296,7 @@ def extract_recap_focus(question: str) -> RecapFocus | None:
     - TERLAMBAT: "telat", "terlambat", "molor", "lewat" (jadwal), "belum balik" / "belum balikin" /
       "belum kembali". Checked first, so "yg telat balikin" is TERLAMBAT, not KEMBALI.
     - KEMBALI: "kembali", "balik", "balikin", "ngembaliin", "pengembalian", "dikembalikan, mengembalikan, kembaliin".
-    - AMBIL: "ambil", "ngambil", "diambil", "pengambilan, mengambil, pengambilan, pengambilannya".
+    - AMBIL: "ambil", "ngambil", "diambil", "pengambilan, mengambil, pengambilannya".
     - DISIAPKAN: "disiapkan", "disiapin", "siapin", "persiapan", "perlu disiapkan".
 
     Returns None when no focus word appears, or when two different focuses other than TERLAMBAT
