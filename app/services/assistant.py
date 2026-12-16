@@ -85,10 +85,11 @@ CLARIFY_REASON = {
     PolicyReason.DATE_RANGE_TOO_WIDE: ClarifyReason.TANGGAL_TIDAK_JELAS,
 }
 # Reasons the templates have no sentence for. ITEM_NOT_FOUND is worded in `clarify_text`,
-# because its button asks again for the other items rather than offering similar ones.
+# because it names the unknown item as typed.
 OWN_CLARIFY_TEXT = {
     PolicyReason.NO_ORDER_KEY: "Sebutkan kode pesanan, nama pelanggan, atau status pesanannya.",
     PolicyReason.DATE_RANGE_MULTI_DAY: "Rekap bisa per hari. Mau hari ini atau besok?",
+    PolicyReason.DATE_MISSING: "Untuk kapan? Pilih tanggalnya.",
     PolicyReason.STOCK_DATE_UNAVAILABLE: (
         f"Stok bisa dicek untuk hari ini sampai {MAX_STOCK_DAYS_AHEAD} hari ke depan, "
         f"paling lama {MAX_RANGE_DAYS} hari per pertanyaan. Tanggal berapa?"
@@ -444,11 +445,25 @@ def clarify_text(checked: PolicyResult) -> str:
     """The sentence asking back for a policy reason; an unknown item is named as typed."""
     if checked.reason == PolicyReason.ITEM_NOT_FOUND:
         missing = next((m.raw_name for m in checked.args.items if not m.item_ids), "Alat itu")
-        sentence = f"{missing.capitalize()} tidak ada di katalog."
-        return f"{sentence} Mau cek yang lain saja?" if checked.options else sentence
+        return f"{missing.capitalize()} tidak ada di katalog."
     if checked.reason in CLARIFY_REASON:
         return answer.answer_clarify(CLARIFY_REASON[checked.reason], checked.options)
     return OWN_CLARIFY_TEXT[checked.reason]
+
+
+def with_not_found(text: str, checked: PolicyResult, body: AskRequest) -> str:
+    """`text`, plus one sentence per mention that was not found next to found ones (S40a), worded
+    like the clarify: "Carrier 45l tidak ada di katalog." and, when it has weak candidates,
+    "Yang mirip: Carrier Rei 70L - 85L." (the first MAX_SUGGESTIONS are also buttons).
+    """
+    names = {item.item_id: item.name for item in body.catalog}
+    sentences = [text]
+    for mention in checked.not_found:
+        sentences.append(f"{mention.raw_name.capitalize()} tidak ada di katalog.")
+        similar = [names[item_id] for item_id in mention.weak_candidates if item_id in names]
+        if similar:
+            sentences.append(f"Yang mirip: {', '.join(similar)}.")
+    return " ".join(sentences)
 
 
 def with_unchecked(text: str, unchecked: list[str]) -> str:
@@ -530,7 +545,8 @@ def router_options(route: RouteResult, question: str) -> list[Option]:
 async def reply_stock(
     checked: PolicyResult, body: AskRequest, token: str, deps: AssistantDeps, today: date, as_of: datetime
 ) -> Reply:
-    """Stock of every item id in `checked.args.items`, phrased by the template, with `with_unchecked`."""
+    """Stock of every item id in `checked.args.items`, phrased by the template, with `with_not_found`
+    and `with_unchecked`."""
     item_ids = [item_id for mention in checked.args.items for item_id in mention.item_ids]
     args = checked.args
     if args.date_from is not None and (args.date_from, args.date_to) != (today, today):
@@ -539,27 +555,43 @@ async def reply_stock(
     else:
         stock = await deps.fs.get_stock(item_ids, token=token)
         text, card = answer.answer_stock(args.items, stock, as_of=as_of)
-    text = with_unchecked(text, checked.unchecked_items)
-    return Reply(text=text, card=card)
+    text = with_unchecked(with_not_found(text, checked, body), checked.unchecked_items)
+    return Reply(text=text, card=card, options=checked.options)
 
 async def reply_info(
     checked: PolicyResult, body: AskRequest, token: str, deps: AssistantDeps, today: date, as_of: datetime
 ) -> Reply:
-    """Price and capacity from the request catalog, without calling FS; also uses `with_unchecked`."""
+    """Price and capacity from the request catalog, without calling FS; also uses `with_not_found`
+    and `with_unchecked`."""
     dict_catalog = {item.item_id: item for item in body.catalog}
     text, card = answer.answer_item_info(mentions=checked.args.items, catalog=dict_catalog, as_of=as_of)
-    text = with_unchecked(text, checked.unchecked_items)
-    return Reply(text=text, card=card)
+    text = with_unchecked(with_not_found(text, checked, body), checked.unchecked_items)
+    return Reply(text=text, card=card, options=checked.options)
 
 
 async def reply_recap(
     checked: PolicyResult, body: AskRequest, token: str, deps: AssistantDeps, today: date, as_of: datetime
 ) -> Reply:
-    """The recap of `checked.args.date_from`; the result goes into `Reply.facts` for the LLM."""
+    """The recap of `checked.args.date_from`; the result goes into `Reply.facts` for the LLM.
+    The orders created that day (focus MASUK alone) are answered by `reply_orders_created`."""
     focuses = checked.args.recap_focuses
+    if focuses == [RecapFocus.MASUK]:
+        return await reply_orders_created(checked, body, token, deps, today, as_of)
     recap = await deps.fs.get_recap(checked.args.date_from, token=token, today=today)
     text, card = answer.answer_recap(recap, as_of=as_of, focuses=focuses)
     return Reply(text=text, card=card, facts=recap)
+
+
+async def reply_orders_created(
+    checked: PolicyResult, body: AskRequest, token: str, deps: AssistantDeps, today: date, as_of: datetime
+) -> Reply:
+    """The orders created on `checked.args.date_from` (K5); template only, so no `Reply.facts`.
+    The customer names are remembered here, because without facts `customer_names` cannot see them."""
+    day = checked.args.date_from
+    orders = await deps.fs.get_orders_created_on(day, token=token, today=today)
+    remember_names(*(order.customer_short for order in orders))
+    text, card = answer.answer_orders_created(orders, day, as_of=as_of)
+    return Reply(text=text, card=card)
 
 async def _order_readiness(
     result: OrderSearchResult, token: str, deps: AssistantDeps, today: date
@@ -636,7 +668,8 @@ async def reply_stock_condition(
     """The active items with units in `checked.args.conditions`, template only (no `Reply.facts`).
 
     Reads the item list of FS only. When the question named items, only those are listed;
-    `with_unchecked` adds the sentence for the mentions that were over the five-item limit.
+    `with_not_found` names the mentions missing from the catalog, `with_unchecked` the mentions that
+    were over the five-item limit.
     """
     stocks = await deps.fs.get_item_stocks(token)
     item_ids = list(dict.fromkeys(item_id for mention in checked.args.items for item_id in mention.item_ids))
@@ -646,7 +679,8 @@ async def reply_stock_condition(
         asked = [names[item_id] for item_id in item_ids if item_id in names]
         stocks = [item for item in stocks if item.item_id in item_ids]
     text, card = answer.answer_stock_condition(stocks, checked.args.conditions, as_of=as_of, asked=asked)
-    return Reply(text=with_unchecked(text, checked.unchecked_items), card=card)
+    text = with_unchecked(with_not_found(text, checked, body), checked.unchecked_items)
+    return Reply(text=text, card=card, options=checked.options)
 
 
 REPLY: dict[AssistantFunction, Callable[..., Awaitable[Reply]]] = {

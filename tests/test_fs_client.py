@@ -930,3 +930,52 @@ class TestStokPerKondisi:
 
         with pytest.raises(FsError):
             await fs.client.get_item_stocks(TOKEN)
+
+
+class TestPesananMasuk:
+    """K5: orders created on a day, filtered here by `created_at` in WIB."""
+
+    @pytest.mark.asyncio
+    async def test_saring_tanggal_dibuat_wib_urut_terlama(self):
+        orders = [
+            order_json(id="ORD-SORE", created_at="2026-12-05T09:00:00.000Z"),  # 16:00 WIB, 5 Des
+            order_json(id="ORD-PAGI", created_at="2026-12-04T17:30:00.000Z"),  # 00:30 WIB, 5 Des
+            order_json(id="ORD-KEMARIN", created_at="2026-12-04T16:59:00.000Z"),  # 23:59 WIB, 4 Des
+            order_json(id="ORD-BESOK", created_at="2026-12-05T17:00:00.000Z"),  # 00:00 WIB, 6 Des
+            order_json(id="ORD-TANPA", created_at=None),
+        ]
+        fs = FakeFs({"/orders?&1": orders_page(orders)})
+
+        result = await fs.client.get_orders_created_on(TODAY, TOKEN, TODAY)
+
+        assert [order.order_id for order in result] == ["ORD-PAGI", "ORD-SORE"]
+        assert all("Pratiwi" not in order.customer_short for order in result)
+        assert "status" not in fs.requests[0].url.params
+
+    @pytest.mark.asyncio
+    async def test_semua_halaman_dibaca(self):
+        fs = FakeFs({
+            "/orders?&1": orders_page([order_json(id="ORD-1", created_at="2026-12-05T01:00:00Z")], total_pages=2),
+            "/orders?&2": orders_page([order_json(id="ORD-2", created_at="2026-12-05T02:00:00Z")], total_pages=2),
+        })
+
+        result = await fs.client.get_orders_created_on(TODAY, TOKEN, TODAY)
+
+        assert [order.order_id for order in result] == ["ORD-1", "ORD-2"]
+
+    @pytest.mark.asyncio
+    async def test_tanpa_zona_waktu_dibaca_utc(self):
+        fs = FakeFs({"/orders?&1": orders_page([order_json(id="ORD-1", created_at="2026-12-04T18:00:00")])})
+
+        result = await fs.client.get_orders_created_on(TODAY, TOKEN, TODAY)
+
+        assert [order.order_id for order in result] == ["ORD-1"]
+
+    @pytest.mark.asyncio
+    async def test_terlalu_banyak_halaman_galat(self):
+        fs = FakeFs({"/orders?&1": orders_page([], total_pages=25)})
+
+        with pytest.raises(FsError) as caught:
+            await fs.client.get_orders_created_on(TODAY, TOKEN, TODAY)
+
+        assert caught.value.kind == FsErrorKind.INCOMPLETE

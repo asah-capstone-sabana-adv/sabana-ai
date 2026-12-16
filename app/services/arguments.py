@@ -102,6 +102,7 @@ DATE_PHRASE = (
     rf"|\b\d{{1,2}}(?:\s*(?:-|sampai|sampe|s/d)\s*\d{{1,2}})?\s+{MONTH_NAME}(?:\s+\d{{4}})?"
     r"|(?<![\d/])\d{1,2}/\d{1,2}(?![\d/])"
 )
+DATE_RE = re.compile(DATE_PHRASE)
 SEGMENT_NOISE = re.compile(
     rf"{DATE_PHRASE}|\bhari ini\b|(?:\bpaket\s+)?\b\d+\s*hari(?:nya)?\b|[?!]|(?<!\d)\.|\.(?!\d)"
 )
@@ -174,11 +175,13 @@ def extract_args(
         )
     if function == AssistantFunction.REKAP_HARIAN:
         dates = extract_dates(question, today)
+        focuses = extract_recap_focuses(question)
         return AssistantArgs(
             date_from=dates.date_from,
             date_to=dates.date_to,
             date_unclear=dates.unclear,
-            recap_focuses=extract_recap_focuses(question),
+            date_missing=recap_date_missing(question, focuses, dates),
+            recap_focuses=focuses,
         )
     if function == AssistantFunction.CARI_PESANAN:
         return AssistantArgs(
@@ -296,8 +299,10 @@ def extract_customer_name(question: str, catalog: list[dict]) -> str | None:
 def extract_recap_focuses(question: str) -> list[RecapFocus]:
     """Part of the recap the question asks about, read from whole words (any case) refurbished with new rule:
 
+    - MASUK: "masuk" ("pesanan yang masuk hari ini"): orders created on the date (K5). Checked
+      first and alone, because it is not a group of the FS recap.
     - TERLAMBAT: "telat", "terlambat", "molor", "lewat" (jadwal), "belum balik" / "belum balikin" /
-      "belum kembali". Checked first, so "yg telat balikin" is TERLAMBAT, not KEMBALI.
+      "belum kembali". Checked next and alone, so "yg telat balikin" is TERLAMBAT, not KEMBALI.
     - KEMBALI: "kembali", "balik", "balikin", "ngembaliin", "pengembalian", "dikembalikan, mengembalikan, kembaliin".
     - AMBIL: "ambil", "ngambil", "diambil", "pengambilan, mengambil, pengambilannya".
     - DISIAPKAN: "disiapkan", "disiapin", "siapin", "persiapan", "perlu disiapkan".
@@ -320,7 +325,9 @@ def extract_recap_focuses(question: str) -> list[RecapFocus]:
     _DISIAPKAN = re.compile(r"\b(disiapkan|disiapin|siapin|persiapan|perlu disiapkan)\b")
     _KEMBALI = re.compile(r"\b(kembali|balik(?:in)?|ngembaliin|pengembalian|dikembalikan|mengembalikan|kembaliin)\b")
 
-    # check for TERLAMBAT first
+    if re.search(r"\bmasuk\b", query):
+        return [RecapFocus.MASUK]
+    # check for TERLAMBAT next
     if _TERLAMBAT.search(query):
         return [RecapFocus.TERLAMBAT]
     if re.search(r"\bagenda\b", query):
@@ -336,6 +343,20 @@ def extract_recap_focuses(question: str) -> list[RecapFocus]:
     if _KEMBALI.search(query):
         found.append(RecapFocus.KEMBALI)
     return found
+
+
+# Day words that name today without a date ("yang ambil sekarang siapa"), for `recap_date_missing`.
+TODAY_WORDS = re.compile(r"\b(?:hari ini|sekarang|skrg|tadi|nanti)\b")
+
+
+def recap_date_missing(question: str, focuses: list[RecapFocus], dates: DateSlot) -> bool:
+    """True for a pickup question that names no day at all ("siapa yang akan mengambil sewaan?"):
+    the policy then asks for the day (K4) instead of assuming today. A day word ("besok", "tgl 5",
+    "hari ini", `TODAY_WORDS`) or any other focus keeps the usual default of today.
+    """
+    if focuses != [RecapFocus.AMBIL] or dates.date_from or dates.date_to or dates.unclear:
+        return False
+    return not TODAY_WORDS.search(question.lower())
 
 
 def extract_dates(question: str, today: date) -> DateSlot:
@@ -515,14 +536,46 @@ def _split_segments(question: str) -> list[str]:
 
     Number words become digits first, so "carrier enam puluh liter" reads as "carrier 60l".
     """
-    low = LITER.sub(r"\1l", SEGMENT_NOISE.sub(" ", _numbers_to_digits(question.lower())))
-    segments = []
+    digits = _numbers_to_digits(question.lower())
+    has_date = bool(DATE_RE.search(digits))
+    low = LITER.sub(r"\1l", SEGMENT_NOISE.sub(" ", digits))
+    segments: list[str] = []
     for part in SEGMENT_BREAK.split(low):
         words = part.split()
         kept = [word for index, word in enumerate(words) if _belongs_to_item(word, words[index + 1 : index + 2])]
-        if kept:
-            segments.append(" ".join(kept))
+        if not kept:
+            continue
+        segment = " ".join(kept)
+        if _is_date_residue(segment, has_date):
+            continue
+        segments.append(_fill_ellipsis(segment, segments))
     return segments
+
+
+def _is_date_residue(segment: str, has_date: bool) -> bool:
+    """True for a segment of digits only in a question that has a date phrase: the second day of
+    "tgl 20 sama 21" is a date, not an item (S40c)."""
+    return has_date and segment.isdigit()
+
+
+# Ellipsis (K7, E1-E3): "tenda 4 orang ada ga, kalau yang 6 orang?" asks for "tenda 6 orang". A size
+# is a number with a capacity unit, kept glued as typed ("45l", never "45 l", which the ranker
+# matches to another carrier).
+_SIZE = r"(\d+)\s*(orang|org|p|l)\b"
+_ONLY_SIZE = re.compile(rf"^(?:(?:kap|kapasitas|kapasitasnya)\s+)?{_SIZE}$")
+_HAS_SIZE = re.compile(_SIZE)
+
+
+def _fill_ellipsis(segment: str, previous: list[str]) -> str:
+    """A segment that is only a size ("6 orang", "kap 6 orang", "45l"), right after a segment that
+    has a size, becomes that segment with its size replaced: ("tenda 4 orang", "6 orang") gives
+    "tenda 6 orang", ("carrier 60l", "45l") gives "carrier 45l". Any other segment is returned
+    unchanged, so "2 matras" after "tenda 4 orang" stays a mattress.
+    """
+    if not _ONLY_SIZE.match(segment) or not previous or not _HAS_SIZE.search(previous[-1]):
+        return segment
+    size = _HAS_SIZE.search(segment).group(0)
+    return _HAS_SIZE.sub(lambda _: size, previous[-1], count=1)
 
 
 def _belongs_to_item(word: str, following: list[str]) -> bool:

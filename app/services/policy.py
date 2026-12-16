@@ -46,6 +46,7 @@ class PolicyReason(StrEnum):
     DATE_RANGE_TOO_WIDE = "date_range_too_wide"
     DATE_RANGE_MULTI_DAY = "date_range_multi_day"
     STOCK_DATE_UNAVAILABLE = "stock_date_unavailable"
+    DATE_MISSING = "date_missing"
     UNKNOWN_FUNCTION = "unknown_function"
 
 
@@ -56,6 +57,9 @@ class PolicyResult:
     args: AssistantArgs
     unchecked_items: list[str] = field(default_factory=list)
     options: list[Option] = field(default_factory=list)
+    # Mentions without a catalog item next to found ones: the found items are answered and these
+    # are named as not found (S40a); `options` then suggests their weak candidates.
+    not_found: list[ItemMatch] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -83,13 +87,19 @@ def check_arguments(
     context = RuleContext(function, today, item_names)
     current = args.model_copy(deep=True)
     unchecked: list[str] = []
+    not_found: list[ItemMatch] = []
+    options: list[Option] = []
     for rule in rules:
         result = rule(current, context)
         if result.outcome != PolicyOutcome.PROCEED:
             return result
         current = result.args
         unchecked.extend(result.unchecked_items)
-    return _proceed(current, unchecked)
+        not_found.extend(result.not_found)
+        options.extend(result.options)
+    return PolicyResult(
+        PolicyOutcome.PROCEED, PolicyReason.OK, current, unchecked_items=unchecked, options=options, not_found=not_found
+    )
 
 
 def normalize_order_code(raw: str) -> str:
@@ -110,19 +120,28 @@ def _date_options() -> list[Option]:
     return [Option(label="Hari ini", query="rekap hari ini"), Option(label="Besok", query="rekap besok")]
 
 
+# Day buttons of a pickup question that named no day (K4): (label, query).
+PICKUP_DAY_OPTIONS = (
+    ("Hari ini", "siapa yang ambil hari ini"),
+    ("Besok", "siapa yang ambil besok"),
+    ("Lusa", "siapa yang ambil lusa"),
+)
+
+
+def _ask_missing_date(args: AssistantArgs, context: RuleContext) -> PolicyResult:
+    """CLARIFY with DATE_MISSING and one button per day of PICKUP_DAY_OPTIONS when a pickup
+    question named no day (`args.date_missing`, K4)."""
+    if args.date_missing:
+        options = [Option(label=label, query=query) for label, query in PICKUP_DAY_OPTIONS]
+        return _clarify(PolicyReason.DATE_MISSING, args, options=options)
+    return _proceed(args)
+
+
 def _candidate_options(item_ids: list[str], context: RuleContext) -> list[Option]:
     """One button per suggested item, at most MAX_SUGGESTIONS; the ids come from the request catalog."""
     prefix = QUERY_PREFIX[context.function]
     names = [context.item_names[item_id] for item_id in item_ids[:MAX_SUGGESTIONS]]
     return [Option(label=name, query=f"{prefix} {name}") for name in names]
-
-
-def _found_only_options(mentions: list[ItemMatch], context: RuleContext) -> list[Option]:
-    """One button that asks again for the mentions that were found; empty when none was."""
-    found = ", ".join(mention.raw_name for mention in mentions if mention.item_ids)
-    if not found:
-        return []
-    return [Option(label=f"Cek {found} saja", query=f"{QUERY_PREFIX[context.function]} {found}")]
 
 
 def _require_items(args: AssistantArgs, context: RuleContext) -> PolicyResult:
@@ -132,9 +151,21 @@ def _require_items(args: AssistantArgs, context: RuleContext) -> PolicyResult:
     return _proceed(args)
 
 def _reject_unknown_items(args: AssistantArgs, context: RuleContext) -> PolicyResult:
-    """CLARIFY for the first mention without item_ids: ITEM_UNCLEAR with candidate buttons when it
-    has weak_candidates, otherwise ITEM_NOT_FOUND with a button for the mentions that were found.
+    """Mentions without item_ids.
+
+    When another mention was found (S40a), PROCEED with the found mentions only; the others go to
+    `not_found` and their weak candidates become suggestion buttons (at most MAX_SUGGESTIONS).
+    When none was found, CLARIFY for the first mention without item_ids: ITEM_UNCLEAR with
+    candidate buttons when it has weak_candidates, otherwise ITEM_NOT_FOUND.
     """
+    found = [mention for mention in args.items if mention.item_ids]
+    missing = [mention for mention in args.items if not mention.item_ids]
+    if found and missing:
+        weak = list(dict.fromkeys(item_id for mention in missing for item_id in mention.weak_candidates))
+        return PolicyResult(
+            PolicyOutcome.PROCEED, PolicyReason.OK, args.model_copy(update={"items": found}),
+            options=_candidate_options(weak, context), not_found=missing,
+        )
     for mention in args.items:
         if not mention.item_ids:
             if mention.weak_candidates:
@@ -142,7 +173,7 @@ def _reject_unknown_items(args: AssistantArgs, context: RuleContext) -> PolicyRe
                     PolicyReason.ITEM_UNCLEAR, args, options=_candidate_options(mention.weak_candidates, context)
                 )
             else:
-                return _clarify(PolicyReason.ITEM_NOT_FOUND, args, options=_found_only_options(args.items, context))
+                return _clarify(PolicyReason.ITEM_NOT_FOUND, args)
     return _proceed(args)
 
 
@@ -224,7 +255,7 @@ def _check_order_code(args: AssistantArgs, context: RuleContext) -> PolicyResult
 RULES_BY_FUNCTION: dict[AssistantFunction, list[Rule]] = {
     AssistantFunction.CARI_STOK: [_require_items, _reject_unknown_items, _limit_items, _check_stock_date],
     AssistantFunction.INFO_ALAT: [_require_items, _reject_unknown_items, _limit_items],
-    AssistantFunction.REKAP_HARIAN: [_check_date_range],
+    AssistantFunction.REKAP_HARIAN: [_ask_missing_date, _check_date_range],
     AssistantFunction.CARI_PESANAN: [_require_order_key, _check_order_code],
     AssistantFunction.DAFTAR_ANOMALI: [],
     AssistantFunction.BRIEFING: [],

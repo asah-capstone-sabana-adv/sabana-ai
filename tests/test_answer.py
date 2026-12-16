@@ -36,6 +36,7 @@ from app.services.answer import (
     answer_error,
     answer_item_info,
     answer_orders,
+    answer_orders_created,
     answer_recap,
     answer_rejected,
     answer_stock,
@@ -319,7 +320,10 @@ class TestRekap:
             terlambat=[late], disiapkan=[prep],
         )
         answer, card = answer_recap(recap, AS_OF)
-        assert answer == "Rekap 6 Des: 1 pesanan perlu disiapkan, 0 sudah diambil, 0 dijadwalkan kembali."
+        assert answer == (  # K1/K3: the group to prepare keeps its status
+            "Rekap 6 Des: 1 pesanan perlu disiapkan, 0 sudah diambil, 0 dijadwalkan kembali. "
+            "1 pesanan sudah disiapkan: Rani S."
+        )
         assert [r.label for r in card.rows] == ["Rani S. · ORD-P"]
 
     def test_tanggal_lain_hanya_terlambat_dianggap_kosong(self):
@@ -364,14 +368,18 @@ class TestRekapFokus:
         text, card = answer_recap(self.recap(), AS_OF, [RecapFocus.AMBIL, RecapFocus.KEMBALI])
         assert text == (
             "Pengambilan hari ini: 2 pesanan, 1 belum diambil dan 1 sudah diambil. "
-            "Dijadwalkan kembali hari ini: 1 pesanan. "
+            "1 pesanan sudah disiapkan: Rani S. "
+            "Dijadwalkan kembali hari ini: 1 pesanan (Ayu K.). "
             "PERINGATAN: 1 pesanan terlambat dikembalikan, segera hubungi pelanggannya."
         )
         assert self.ids(card) == ["ORD-P", "ORD-D", "ORD-K"]  # the late order is counted, not listed
 
     def test_agenda_disiapkan_dan_kembali(self):
         text, card = answer_recap(self.recap(), AS_OF, [RecapFocus.DISIAPKAN, RecapFocus.KEMBALI])
-        assert text.startswith("Perlu disiapkan hari ini: 1 pesanan. Dijadwalkan kembali hari ini: 1 pesanan.")
+        assert text.startswith(
+            "Perlu disiapkan hari ini: 1 pesanan. 1 pesanan sudah disiapkan: Rani S. "
+            "Dijadwalkan kembali hari ini: 1 pesanan (Ayu K.)."
+        )
         assert text.count("PERINGATAN") == 1
         assert self.ids(card) == ["ORD-P", "ORD-K"]
 
@@ -395,7 +403,10 @@ class TestRekapFokus:
 
     def test_ambil_memakai_disiapkan_dan_diambil(self):
         text, card = answer_recap(self.recap(), AS_OF, [RecapFocus.AMBIL])
-        assert text == "Pengambilan hari ini: 2 pesanan, 1 belum diambil dan 1 sudah diambil."
+        assert text == (
+            "Pengambilan hari ini: 2 pesanan, 1 belum diambil dan 1 sudah diambil. "
+            "1 pesanan sudah disiapkan: Rani S."
+        )
         assert self.ids(card) == ["ORD-P", "ORD-D", "ORD-L"]
 
     def test_kembali(self):
@@ -439,7 +450,7 @@ class TestRekapFokus:
 
     def test_disiapkan(self):
         text, card = answer_recap(self.recap(), AS_OF, [RecapFocus.DISIAPKAN])
-        assert text == "Perlu disiapkan hari ini: 1 pesanan."
+        assert text == "Perlu disiapkan hari ini: 1 pesanan. 1 pesanan sudah disiapkan: Rani S."
         assert self.ids(card) == ["ORD-P"]
 
     @pytest.mark.parametrize(
@@ -481,8 +492,9 @@ class TestRekapFokus:
 
     def test_tanpa_fokus_tetap_semua_kelompok(self):
         text, card = answer_recap(self.recap(), AS_OF)
-        assert text == (
+        assert text == (  # K1/K3: the group to prepare keeps its status
             "Rekap hari ini: 1 pesanan perlu disiapkan, 1 sudah diambil, 1 dijadwalkan kembali. "
+            "1 pesanan sudah disiapkan: Rani S. "
             "PERINGATAN: 1 pesanan terlambat dikembalikan, segera hubungi pelanggannya."
         )
         assert self.ids(card) == ["ORD-L", "ORD-P", "ORD-D", "ORD-K"]
@@ -491,8 +503,129 @@ class TestRekapFokus:
         # `diambil` without the late order, so only the `terlambat` group could add ORD-L
         recap = self.recap(recap_date=date(2026, 12, 6), diambil=[self.PICKED])
         text, card = answer_recap(recap, AS_OF)
-        assert text == "Rekap 6 Des: 1 pesanan perlu disiapkan, 1 sudah diambil, 1 dijadwalkan kembali."
+        assert text == (  # K1/K3: the group to prepare keeps its status
+            "Rekap 6 Des: 1 pesanan perlu disiapkan, 1 sudah diambil, 1 dijadwalkan kembali. "
+            "1 pesanan sudah disiapkan: Rani S."
+        )
         assert self.ids(card) == ["ORD-P", "ORD-D", "ORD-K"]
+
+class TestRekapDiajukan:
+    """K1/K3 revised: the group to prepare keeps the status; DIAJUKAN orders are "telah diajukan dan
+    perlu disiapkan", DISIAPKAN ones "sudah disiapkan"."""
+
+    SUBMITTED = order("ORD-A", OrderStatus.DIAJUKAN, name="Pria S.", pickup=TODAY)
+    PREPARED = order("ORD-P", OrderStatus.DISIAPKAN, name="Rudi H.", pickup=TODAY)
+    BACK = order("ORD-K", OrderStatus.DIAMBIL, name="Siti R.", ret=TODAY)
+
+    def recap(self, **kw) -> RecapResult:
+        base = {
+            "recap_date": TODAY, "total_disiapkan": 2, "total_diambil": 0, "total_dikembalikan": 1,
+            "total_terlambat": 0, "disiapkan": [self.SUBMITTED, self.PREPARED], "dikembalikan": [self.BACK],
+        }
+        base.update(kw)
+        return RecapResult(**base)
+
+    def test_ambil_dua_kelompok_berstatus(self):
+        text, _ = answer_recap(self.recap(), AS_OF, [RecapFocus.AMBIL])
+        assert text == (
+            "Pengambilan hari ini: 2 pesanan, 2 belum diambil dan 0 sudah diambil. "
+            "1 pesanan telah diajukan dan perlu disiapkan: Pria S. "
+            "1 pesanan sudah disiapkan: Rudi H."
+        )
+
+    def test_disiapkan_dua_kelompok_berstatus(self):
+        text, _ = answer_recap(self.recap(), AS_OF, [RecapFocus.DISIAPKAN])
+        assert text == (
+            "Perlu disiapkan hari ini: 2 pesanan. "
+            "1 pesanan telah diajukan dan perlu disiapkan: Pria S. "
+            "1 pesanan sudah disiapkan: Rudi H."
+        )
+
+    def test_hanya_diajukan(self):
+        text, _ = answer_recap(self.recap(total_disiapkan=1, disiapkan=[self.SUBMITTED]), AS_OF, [RecapFocus.AMBIL])
+        assert text.endswith("1 pesanan telah diajukan dan perlu disiapkan: Pria S.")
+        assert "sudah disiapkan" not in text
+
+    def test_ambil_dan_kembali_menyebut_nama(self):
+        text, card = answer_recap(self.recap(), AS_OF, [RecapFocus.AMBIL, RecapFocus.KEMBALI])
+        assert text == (
+            "Pengambilan hari ini: 2 pesanan, 2 belum diambil dan 0 sudah diambil. "
+            "1 pesanan telah diajukan dan perlu disiapkan: Pria S. "
+            "1 pesanan sudah disiapkan: Rudi H. "
+            "Dijadwalkan kembali hari ini: 1 pesanan (Siti R.)."
+        )
+        assert [row.label for row in card.rows] == ["Pria S. · ORD-A", "Rudi H. · ORD-P", "Siti R. · ORD-K"]
+
+    def test_agenda(self):
+        text, _ = answer_recap(self.recap(), AS_OF, [RecapFocus.DISIAPKAN, RecapFocus.KEMBALI])
+        assert text == (
+            "Perlu disiapkan hari ini: 2 pesanan. "
+            "1 pesanan telah diajukan dan perlu disiapkan: Pria S. "
+            "1 pesanan sudah disiapkan: Rudi H. "
+            "Dijadwalkan kembali hari ini: 1 pesanan (Siti R.)."
+        )
+
+    def test_lebih_dari_lima_hanya_dihitung(self):
+        many = [order(f"ORD-A{i}", OrderStatus.DIAJUKAN, name=f"Nama{i} X.", pickup=TODAY) for i in range(6)]
+        text, _ = answer_recap(self.recap(total_disiapkan=6, disiapkan=many), AS_OF, [RecapFocus.DISIAPKAN])
+        assert "6 pesanan telah diajukan dan perlu disiapkan." in text
+        assert "Nama0" not in text
+
+    def test_kembali_lebih_dari_lima_tanpa_nama(self):
+        due = [order(f"ORD-K{i}", name=f"Nama{i} X.", ret=TODAY) for i in range(6)]
+        recap = self.recap(total_dikembalikan=6, dikembalikan=due)
+        text, _ = answer_recap(recap, AS_OF, [RecapFocus.AMBIL, RecapFocus.KEMBALI])
+        assert "Dijadwalkan kembali hari ini: 6 pesanan." in text
+
+    def test_kembali_satu_fokus_tidak_berubah(self):
+        text, _ = answer_recap(self.recap(), AS_OF, [RecapFocus.KEMBALI])
+        assert text == "Dijadwalkan kembali hari ini: 1 pesanan."
+
+    def test_rekap_tanpa_fokus_juga_berstatus(self):
+        text, _ = answer_recap(self.recap(), AS_OF)
+        assert text == (
+            "Rekap hari ini: 2 pesanan perlu disiapkan, 0 sudah diambil, 1 dijadwalkan kembali. "
+            "1 pesanan telah diajukan dan perlu disiapkan: Pria S. "
+            "1 pesanan sudah disiapkan: Rudi H. "
+            "Tidak ada pesanan yang terlambat."
+        )
+
+    def test_rekap_tanpa_fokus_lebih_dari_lima_hanya_dihitung(self):
+        many = [order(f"ORD-A{i}", OrderStatus.DIAJUKAN, name=f"Nama{i} X.", pickup=TODAY) for i in range(6)]
+        text, _ = answer_recap(self.recap(total_disiapkan=6, disiapkan=many, total_terlambat=1,
+                                          terlambat=[order("ORD-L", days_late=1)]), AS_OF)
+        assert text.startswith(
+            "Rekap hari ini: 6 pesanan perlu disiapkan, 0 sudah diambil, 1 dijadwalkan kembali. "
+            "6 pesanan telah diajukan dan perlu disiapkan. PERINGATAN: 1 pesanan terlambat"
+        )
+        assert "Nama0" not in text
+
+
+class TestPesananMasuk:
+    """K5: orders created on the recap date."""
+
+    def test_menyebut_nama(self):
+        orders = [order("ORD-1", OrderStatus.DIAJUKAN, name="Rudi H."), order("ORD-2", OrderStatus.DISIAPKAN, name="Rafi A.")]
+        text, card = answer_orders_created(orders, TODAY, AS_OF)
+        assert text == "2 pesanan masuk hari ini: Rudi H., Rafi A."
+        assert [row.label for row in card.rows] == ["Rudi H. · ORD-1", "Rafi A. · ORD-2"]
+        assert card.function == AssistantFunction.REKAP_HARIAN
+
+    def test_kosong(self):
+        text, card = answer_orders_created([], TODAY, AS_OF)
+        assert text == "Tidak ada pesanan yang masuk hari ini."
+        assert card.rows == []
+
+    def test_tanggal_lain(self):
+        text, _ = answer_orders_created([order(name="Rani S.")], date(2026, 12, 4), AS_OF)
+        assert text == "1 pesanan masuk 4 Des: Rani S."
+
+    def test_lebih_dari_lima_hanya_dihitung(self):
+        many = [order(f"ORD-{i}", name=f"Nama{i} X.") for i in range(7)]
+        text, card = answer_orders_created(many, TODAY, AS_OF)
+        assert text == "7 pesanan masuk hari ini. Menampilkan 5 dari 7 pesanan."
+        assert card.truncated is True and card.total_rows == 7
+
 
 class TestPesanan:
     def test_kode_pesanan_dengan_jaminan(self):

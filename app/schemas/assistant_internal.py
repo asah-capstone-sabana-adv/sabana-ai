@@ -31,6 +31,7 @@ class RecapFocus(StrEnum):
     AMBIL = "ambil"
     KEMBALI = "kembali"
     DISIAPKAN = "disiapkan"
+    MASUK = "masuk"  # orders created on the date (K5); not a group of the FS recap
 
 
 class StockCondition(StrEnum):
@@ -81,6 +82,9 @@ class AssistantArgs(BaseModel):
     date_to: date | None = None
     date_unclear: bool = Field(
         default=False, description="A date range was mentioned but could not be read (e.g. 'dari Oktober sampai sekarang')."
+    )
+    date_missing: bool = Field(
+        default=False, description="rekap_harian: a pickup question named no day at all, so the day is asked (K4)."
     )
     recap_focuses: list[RecapFocus] = Field(default_factory=list, description="rekap_harian; empty shows every group.")
     order_code: str | None = Field(default=None, description="cari_pesanan, as typed.")

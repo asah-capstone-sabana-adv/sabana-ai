@@ -121,3 +121,21 @@ def test_tanpa_kata_terima_kasih_bukan_terima_kasih(text):
 @pytest.mark.parametrize("text", ["", "   ", "!!!", "?"])
 def test_kosong_atau_tanda_baca_saja_bukan_terima_kasih(text):
     assert not is_thanks(text)
+
+
+# Stretched letters (S39): "halooo" is "halo", "makasihhh" is "makasih".
+@pytest.mark.parametrize("text", ["halooo", "haiii", "Halooo kakkk", "pagiii min"])
+def test_sapaan_huruf_dipanjangkan(text):
+    assert is_greeting(text)
+
+
+@pytest.mark.parametrize("text", ["makasihhh", "makasihhh kak", "okeee siappp"])
+def test_terima_kasih_huruf_dipanjangkan(text):
+    assert is_thanks(text)
+    assert not is_greeting(text)
+
+
+@pytest.mark.parametrize("text", ["halooo stok tenda", "tendaaa", "haloo rekappp"])
+def test_huruf_dipanjangkan_bukan_sapaan_saja(text):
+    assert not is_greeting(text)
+    assert not is_thanks(text)

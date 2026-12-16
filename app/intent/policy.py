@@ -68,6 +68,22 @@ def _words(text: str) -> list[str]:
     return re.sub(r"\s+", " ", re.sub(r"[^\w\s]", " ", text.lower())).split()
 
 
+STRETCHED_END = re.compile(r"(\w)\1+$")
+
+
+def _unstretched(words: list[str]) -> list[str]:
+    """`words` with a stretched last letter undone when that gives a greeting, thanks or address
+    word: "halooo" -> "halo", "haiii" -> "hai", "makasihhh" -> "makasih" (S39). Other words stay
+    as typed, so a stretched word that is not one of those still makes the text a request.
+    """
+    known = (*GREETING_WORDS, *THANKS_WORDS, *ADDRESS_WORDS)
+    result = []
+    for word in words:
+        single = STRETCHED_END.sub(r"\1", word)
+        result.append(single if word not in known and single in known else word)
+    return result
+
+
 def is_greeting(text: str) -> bool:
     """True when `text` is only a greeting, with no request and no thanks in it.
 
@@ -78,9 +94,10 @@ def is_greeting(text: str) -> bool:
 
     Matching ignores case, extra spaces and punctuation. Every word of `text` must be one of
     `GREETING_WORDS` or `ADDRESS_WORDS`, with at least one from `GREETING_WORDS` and none from
-    `THANKS_WORDS`; one other word makes it a request for the router. Pure: no I/O, no model.
+    `THANKS_WORDS`; one other word makes it a request for the router. A stretched last letter is
+    undone first (`_unstretched`: "halooo" is "halo"). Pure: no I/O, no model.
     """
-    words = _words(text)
+    words = _unstretched(_words(text))
     return (
         any(word in GREETING_WORDS for word in words)
         and not any(word in THANKS_WORDS for word in words)
@@ -97,9 +114,10 @@ def is_thanks(text: str) -> bool:
 
     Matching ignores case, extra spaces and punctuation. Every word of `text` must be one of
     `GREETING_WORDS`, `THANKS_WORDS` or `ADDRESS_WORDS`, with at least one from `THANKS_WORDS`; a
-    greeting next to the thanks is still thanks. Pure: no I/O, no model.
+    greeting next to the thanks is still thanks. A stretched last letter is undone first
+    (`_unstretched`: "makasihhh" is "makasih"). Pure: no I/O, no model.
     """
-    words = _words(text)
+    words = _unstretched(_words(text))
     known = GREETING_WORDS + THANKS_WORDS + ADDRESS_WORDS
     return any(word in THANKS_WORDS for word in words) and all(word in known for word in words)
 

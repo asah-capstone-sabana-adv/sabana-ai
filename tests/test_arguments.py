@@ -217,6 +217,61 @@ class TestFokusRekap:
         assert extract_recap_focuses(question) == focuses
 
 
+class TestPesananMasuk:
+    """K5: "masuk" asks for the orders created on the date, checked first and alone."""
+
+    @pytest.mark.parametrize(
+        "question",
+        [
+            "ada berapa pesanan yang masuk hari ini?",
+            "pesanan masuk kemarin siapa aja",
+            "pesanan yang masuk dan yang ambil hari ini",
+            "yang masuk tapi telat",
+        ],
+    )
+    def test_masuk(self, question):
+        assert extract_recap_focuses(question) == [RecapFocus.MASUK]
+
+
+class TestTanggalTidakDisebut:
+    """K4: a pickup question without any day word asks for the day; other recap questions keep today."""
+
+    def run(self, question: str):
+        return extract_args(question, AssistantFunction.REKAP_HARIAN, ITEMS, TODAY, FakeMatcher())
+
+    @pytest.mark.parametrize(
+        "question",
+        ["siapa yang akan mengambil sewaan?", "yg ambil siapa aja", "daftar pengambilan"],
+    )
+    def test_ambil_tanpa_hari(self, question):
+        args = self.run(question)
+        assert args.date_missing is True
+        assert args.recap_focuses == [RecapFocus.AMBIL]
+
+    @pytest.mark.parametrize(
+        "question",
+        [
+            "siapa yang akan mengambil sewaan hari ini",
+            "yang ambil sekarang siapa",
+            "yg ambil skrg",
+            "yang ambil tadi siapa",
+            "yang ambil nanti siapa",
+            "siapa yang ambil besok",
+            "siapa yang ambil lusa",
+            "yang ambil tgl 5 siapa",
+            "yg ngambil kemarin siapa",
+            # other recap questions without a day keep today
+            "rekap",
+            "yg balikin siapa",
+            "yang perlu disiapin apa aja",
+            "jadwal ambil dan kembali",
+            "ada berapa pesanan yang masuk?",
+        ],
+    )
+    def test_hari_disebut_atau_bukan_ambil(self, question):
+        assert self.run(question).date_missing is False
+
+
 class TestRentangTidakJelas:
     @pytest.mark.parametrize(
         "question",
@@ -412,6 +467,41 @@ class TestSegmen:
     @pytest.mark.parametrize("filler", ["mau", "di", "dari", "bisa"])
     def test_kata_pengisi_bukan_nama_alat(self, filler):
         assert _split_segments(f"{filler} hammock {filler}") == ["hammock"]
+
+
+class TestElipsis:
+    """K7: a segment that is only a size after a segment with a size repeats that item (E1-E3);
+    a bare day number next to a date phrase is not an item (S40c)."""
+
+    @pytest.mark.parametrize(
+        ("question", "segments"),
+        [
+            # E1, E2, E3
+            ("stok tenda 4 orang ada ga, kalau yang 6 orang?", ["tenda 4 orang", "tenda 6 orang"]),
+            ("tenda 4 orang sama yang 6 orang", ["tenda 4 orang", "tenda 6 orang"]),
+            ("tenda 4 orang sama 6 orang", ["tenda 4 orang", "tenda 6 orang"]),
+            ("tenda 4 org sama 6 org", ["tenda 4 org", "tenda 6 org"]),
+            ("tenda 4p sama 6p", ["tenda 4p", "tenda 6p"]),
+            ("tenda kap 4 orang sama kap 6 orang", ["tenda kap 4 orang", "tenda kap 6 orang"]),
+            # the unit stays glued as typed (S40a)
+            ("carrier 60L sama 45L", ["carrier 60l", "carrier 45l"]),
+            ("carrier 60L ada ga, kalau yang 45L?", ["carrier 60l", "carrier 45l"]),
+            ("carrier enam puluh liter sama empat puluh lima liter", ["carrier 60l", "carrier 45l"]),
+            # guards (S40b, S40d and the two plain questions)
+            ("tenda 4 orang sama 2 matras", ["tenda 4 orang", "2 matras"]),
+            ("tenda sama flysheet ada ga", ["tenda", "flysheet"]),
+            ("tenda 4 orang ada ga", ["tenda 4 orang"]),
+            ("tenda sama yang 6 orang", ["tenda", "6 orang"]),
+            # date residue (S40c)
+            ("stok tenda 4 orang tgl 20 sama 21", ["tenda 4 orang"]),
+            ("stok tenda 4 orang tanggal 20 dan 21", ["tenda 4 orang"]),
+        ],
+    )
+    def test_segmen_elipsis(self, question, segments):
+        assert _split_segments(question) == segments
+
+    def test_angka_saja_tanpa_tanggal_tetap_segmen(self):
+        assert _split_segments("tenda dome sama 2") == ["tenda dome", "2"]
 
 
 class TestAngkaKata:

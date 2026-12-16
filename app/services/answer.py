@@ -7,7 +7,10 @@ Rules (design `docs/assistant/agentic_ai_brainstorm.md`, sections 8.2-8.5):
 - `cari_stok` and `info_alat`: one sentence per item, at most `MAX_ITEMS` items. When more items
   were asked, the first five are answered and one extra sentence names the unchecked ones.
   An ambiguous mention shows every candidate (at most 3) as rows.
-- `rekap_harian` and `cari_pesanan`: two or three sentences with the totals.
+- `rekap_harian` and `cari_pesanan`: two or three sentences with the totals. A recap focused on
+  pickup or on preparing, and the unfocused recap after its totals, also name the orders to
+  prepare by status: DIAJUKAN ones "telah diajukan dan perlu disiapkan", DISIAPKAN ones "sudah
+  disiapkan" (K1/K3). Orders created on a day (K5) are counted by `answer_orders_created`.
 - `daftar_anomali`: one sentence counting the anomalies per kind, one row per anomaly.
 - `briefing`: the recap totals sentence plus the anomaly sentence; the card lists the anomalies
   first, then the recap orders that are not already anomalies.
@@ -334,6 +337,45 @@ def _focused_sentences(selection: RecapSelection, label: str) -> list[str]:
     return [empty if selection.is_empty else found]
 
 
+def _names_tail(orders: Collection[OrderResult]) -> str:
+    """": Rani S., Budi K." for up to MAX_ROWS orders; empty for none or more (counted only)."""
+    if not orders or len(orders) > MAX_ROWS:
+        return ""
+    return ": " + ", ".join(order.customer_short for order in orders)
+
+
+def _sentence(text: str) -> str:
+    """`text` closed by one period; a short name ("Rudi H.") already ends with one."""
+    return text if text.endswith(".") else f"{text}."
+
+
+def _prepare_sentences(recap: RecapResult) -> list[str]:
+    """The recap group to prepare, split by status (K1, revised): DIAJUKAN orders first, phrased
+    "telah diajukan dan perlu disiapkan", then the DISIAPKAN ones. Each sentence names up to
+    MAX_ROWS customers; a larger group is only counted. Empty when the group lists no order.
+    """
+    submitted = [order for order in recap.disiapkan if order.status == OrderStatus.DIAJUKAN]
+    prepared = [order for order in recap.disiapkan if order.status == OrderStatus.DISIAPKAN]
+    sentences = []
+    if submitted:
+        sentences.append(
+            _sentence(f"{len(submitted)} pesanan telah diajukan dan perlu disiapkan{_names_tail(submitted)}")
+        )
+    if prepared:
+        sentences.append(_sentence(f"{len(prepared)} pesanan sudah disiapkan{_names_tail(prepared)}"))
+    return sentences
+
+
+def _return_sentence(selection: RecapSelection, recap: RecapResult, label: str) -> str:
+    """The KEMBALI sentence of a recap with several focuses, naming the customers (S31):
+    "Dijadwalkan kembali hari ini: 1 pesanan (Siti R.)."; names are left out above MAX_ROWS."""
+    if selection.is_empty:
+        return f"Tidak ada pesanan yang dijadwalkan kembali {label}."
+    names = _names_tail(recap.dikembalikan).removeprefix(": ")
+    tail = f" ({names})" if names else ""
+    return f"Dijadwalkan kembali {label}: {selection.dikembalikan} pesanan{tail}."
+
+
 def _recap_summary(selection: RecapSelection, label: str) -> str:
     """The totals sentence of an unfocused recap, e.g. "Rekap hari ini: 2 pesanan perlu disiapkan, ..."."""
     return (
@@ -365,10 +407,12 @@ def answer_recap(
     selection = select_recap(recap, focus, _local_date(as_of))
     if focus is not None:
         sentences = _focused_sentences(selection, label)
+        if focus in (RecapFocus.AMBIL, RecapFocus.DISIAPKAN):
+            sentences[1:1] = _prepare_sentences(recap)
     else:
         if selection.is_empty:
             return f"Tidak ada pesanan untuk {label}.", _card(AssistantFunction.REKAP_HARIAN, as_of, [])
-        sentences = [_recap_summary(selection, label)]
+        sentences = [_recap_summary(selection, label), *_prepare_sentences(recap)]
         if selection.late_warning:
             sentences.append(_late_warning(selection.late_count))
         elif selection.is_today:
@@ -383,6 +427,8 @@ def _answer_recap_focuses(recap, focuses, as_of, label) -> tuple[str, DataCard]:
     """
     several focuses: one sentence per focus, in the order focuses
     late orders are only counted in the warning, never listed
+    AMBIL and DISIAPKAN are followed by the orders to prepare by status (`_prepare_sentences`);
+    KEMBALI names its customers (`_return_sentence`)
     """
     today = _local_date(as_of)
     late_ids = {order.order_id for order in recap.terlambat}
@@ -391,7 +437,12 @@ def _answer_recap_focuses(recap, focuses, as_of, label) -> tuple[str, DataCard]:
     late_warning, late_count = False, 0
     for focus in focuses:
         selection = select_recap(recap, focus, today)
-        sentences.append(_focused_sentences(selection, label)[0])
+        if focus == RecapFocus.KEMBALI:
+            sentences.append(_return_sentence(selection, recap, label))
+        else:
+            sentences.append(_focused_sentences(selection, label)[0])
+        if focus in (RecapFocus.AMBIL, RecapFocus.DISIAPKAN):
+            sentences += _prepare_sentences(recap)
         orders += [order for order in selection.orders if order.order_id not in late_ids]
         late_warning, late_count = selection.late_warning, selection.late_count
     if late_warning:
@@ -401,6 +452,23 @@ def _answer_recap_focuses(recap, focuses, as_of, label) -> tuple[str, DataCard]:
     if card.truncated:
         sentences.append(f"Menampilkan {len(card.rows)} dari {card.total_rows} pesanan.")
     return " ".join(sentences), card
+
+def answer_orders_created(orders: list[OrderResult], day: date, as_of: datetime) -> tuple[str, DataCard]:
+    """Answer and card for the orders created on `day` (K5): "3 pesanan masuk hari ini: Rudi H.,
+    Rafi A., Nanda P."; names up to MAX_ROWS orders, otherwise only the count. One card row per
+    order, in the order given (oldest first), at most MAX_ROWS.
+    """
+    label = _date_label(day, as_of)
+    if not orders:
+        text = f"Tidak ada pesanan yang masuk {label}."
+    else:
+        text = _sentence(f"{len(orders)} pesanan masuk {label}{_names_tail(orders)}")
+    rows = [DataRow(label=_order_label(order), value=_order_value(order)) for order in orders]
+    card = _card(AssistantFunction.REKAP_HARIAN, as_of, rows)
+    if card.truncated:
+        text += f" Menampilkan {len(card.rows)} dari {card.total_rows} pesanan."
+    return text, card
+
 
 def _single_order(order: OrderResult, as_of: datetime, active_only: bool) -> tuple[str, DataCard]:
     status = [_STATUS_WORDS[order.status]]

@@ -18,6 +18,7 @@ from app.services.assistant import (
     clarify_text,
     router_options,
     summarize_args,
+    with_not_found,
     with_unchecked,
 )
 from app.services.policy import PolicyOutcome, PolicyReason, PolicyResult
@@ -138,3 +139,32 @@ class TestKalimat:
 
         assert clarify_text(checked) == "Golok tidak ada di katalog."
         assert AssistantFunction.CARI_STOK
+
+
+class TestTidakKetemu:
+    """S40a: missing mentions next to found ones are named after the answer."""
+
+    CATALOG = (
+        {"item_id": "CR-1", "name": "Carrier 60L", "category": "Carrier"},
+        {"item_id": "CR-2", "name": "Carrier Rei 70L - 85L", "category": "Carrier"},
+    )
+
+    def body(self):
+        from app.schemas.assistant import AskRequest
+
+        return AskRequest(question="x", catalog_version="2026-12-02T00:00:00Z", catalog=list(self.CATALOG))
+
+    def checked(self, *missing: ItemMatch) -> PolicyResult:
+        return PolicyResult(PolicyOutcome.PROCEED, PolicyReason.OK, AssistantArgs(), not_found=list(missing))
+
+    def test_tanpa_yang_hilang_teks_tetap(self):
+        assert with_not_found("Stok ada.", self.checked(), self.body()) == "Stok ada."
+
+    def test_tanpa_kandidat(self):
+        text = with_not_found("Stok ada.", self.checked(ItemMatch(raw_name="golok")), self.body())
+        assert text == "Stok ada. Golok tidak ada di katalog."
+
+    def test_dengan_kandidat_lemah(self):
+        missing = ItemMatch(raw_name="carrier 45l", weak_candidates=["CR-2"])
+        text = with_not_found("Carrier 60L: 3 unit ready.", self.checked(missing), self.body())
+        assert text == "Carrier 60L: 3 unit ready. Carrier 45l tidak ada di katalog. Yang mirip: Carrier Rei 70L - 85L."

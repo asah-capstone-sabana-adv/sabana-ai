@@ -233,6 +233,81 @@ class TestRekapFokus:
         assert sorted(row["label"].split(" · ")[1] for row in data["data"]["rows"]) == sorted(late_ids)
 
 
+RECAP_ROUTER = RouteResult("dijawab", "rekap_harian", 0.9, [("rekap_harian", 0.9)])
+
+
+class CreatedOrdersFs(FakeFs):
+    """FakeFs whose order list holds two orders created on 2 Dec (WIB) and one created on 1 Dec."""
+
+    async def __call__(self, request: httpx.Request) -> httpx.Response:
+        if request.url.path.removeprefix("/api/v1") != "/orders":
+            return await super().__call__(request)
+        self.requests.append(request)
+        base = load("order_detail.json")["data"]
+        orders = [
+            {**base, "id": "ORD-202612-0001", "customer_name": "Rudi Hartono", "created_at": "2026-12-01T18:00:00Z"},
+            {**base, "id": "ORD-202612-0002", "customer_name": "Rafi Ahmad", "created_at": "2026-12-02T00:30:00Z"},
+            {**base, "id": "ORD-202611-0009", "customer_name": "Nanda Putri", "created_at": "2026-12-01T10:00:00Z"},
+        ]
+        page = {"data": orders, "pagination": {"page": 1, "limit": 100, "total_items": 3, "total_pages": 1}}
+        return httpx.Response(200, json=page)
+
+
+class TestRekapTanggalDanPesananMasuk:
+    def test_ambil_tanpa_hari_ditanya_dengan_tombol(self, serve):
+        """K4 (S33): no day named, so the day is asked with buttons, before any FS call."""
+        fs = serve(router=FixedRouter(RECAP_ROUTER))
+        data = ask("siapa yang akan mengambil sewaan?").json()
+
+        assert data["status"] == "clarify"
+        assert data["answer"] == "Untuk kapan? Pilih tanggalnya."
+        assert [option["label"] for option in data["options"]] == ["Hari ini", "Besok", "Lusa"]
+        assert data["options"][1]["query"] == "siapa yang ambil besok"
+        assert fs.requests == []
+
+    def test_rekap_hari_ini_tetap_dijawab(self, serve):
+        serve(router=FixedRouter(RECAP_ROUTER))
+        data = ask("rekap hari ini").json()
+
+        assert data["status"] == "answered"
+        assert data["answer"].startswith("Rekap hari ini:")
+
+    def test_pesanan_masuk_hari_ini(self, serve):
+        """K5 (S35): orders created today in WIB, read from the order list, template only."""
+        fs = serve(CreatedOrdersFs(), router=FixedRouter(RECAP_ROUTER))
+        data = ask("ada berapa pesanan yang masuk hari ini?").json()
+
+        assert (data["status"], data["meta"]["function"]) == ("answered", "rekap_harian")
+        assert data["answer"] == "2 pesanan masuk hari ini: Rudi H., Rafi A."
+        assert data["meta"]["answered_by"] == "template"
+        assert data["meta"]["args"]["recap_focuses"] == ["masuk"]
+        assert [row["label"].split(" · ")[1] for row in data["data"]["rows"]] == ["ORD-202612-0001", "ORD-202612-0002"]
+        assert all(not request.url.path.endswith("/recaps/daily") for request in fs.requests)
+
+
+    @pytest.mark.asyncio
+    async def test_nama_pesanan_masuk_disamarkan_di_jejak(self):
+        """The answer names customers without `Reply.facts`, so the reply remembers them for masking."""
+        from types import SimpleNamespace
+
+        from app import observability
+        from app.schemas.assistant_internal import AssistantArgs
+        from app.services.assistant import reply_orders_created
+        from app.services.policy import PolicyOutcome, PolicyReason, PolicyResult
+
+        fs = FsClient(httpx.AsyncClient(transport=httpx.MockTransport(CreatedOrdersFs())), "http://fs.test/api/v1")
+        today = date(2026, 12, 2)
+        args = AssistantArgs(date_from=today, date_to=today, recap_focuses=[RecapFocus.MASUK])
+        checked = PolicyResult(PolicyOutcome.PROCEED, PolicyReason.OK, args)
+        observability._known_names.set(())
+
+        reply = await reply_orders_created(checked, None, TOKEN, SimpleNamespace(fs=fs), today, NOW)
+
+        assert reply.facts is None
+        assert "Rudi" not in observability.mask_text(reply.text)
+        assert "Rafi" not in observability.mask_text(reply.text)
+
+
 NOW_DES_10 = datetime(2026, 12, 10, 1, 0, tzinfo=UTC)  # 08:00 WIB; the recap fixture has two late orders by then
 ANOMALY_ROUTER = RouteResult("dijawab", AssistantFunction.DAFTAR_ANOMALI, None, [])
 BRIEFING_ROUTER = RouteResult("dijawab", AssistantFunction.BRIEFING, None, [])
@@ -652,6 +727,23 @@ class TestDitolakDanClarify:
 
         assert data["status"] == "clarify"
         assert "tidak ada di katalog" in data["answer"]
+
+    def test_alat_tidak_ada_satu_satunya_tetap_clarify(self, serve):
+        """S11: nothing found, so the clarify stays."""
+        serve(router=FixedRouter(RouteResult("dijawab", "cari_stok", 0.9, [("cari_stok", 0.9)])))
+        data = ask("stok drone ada?").json()
+
+        assert (data["status"], data["answer"]) == ("clarify", "Drone tidak ada di katalog.")
+
+    def test_sebagian_alat_ketemu_dijawab_sisanya_disebut(self, serve):
+        """S40a: the found item is answered and the missing one is named, without asking back."""
+        serve(router=FixedRouter(RouteResult("dijawab", "cari_stok", 0.9, [("cari_stok", 0.9)])))
+        data = ask("stok tenda 4 orang sama golok").json()
+
+        assert data["status"] == "answered"
+        assert data["meta"]["args"]["item_ids"] == ["TND-03"]
+        assert "unit ready" in data["answer"]
+        assert "Golok tidak ada di katalog." in data["answer"]
 
 
 class TestGalat:
