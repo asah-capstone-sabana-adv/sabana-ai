@@ -55,9 +55,9 @@ class TestSummarizeArgs:
         }
 
     def test_fokus_rekap(self):
-        args = AssistantArgs(date_from=date(2026, 12, 3), date_to=date(2026, 12, 3), recap_focus=RecapFocus.TERLAMBAT)
+        args = AssistantArgs(date_from=date(2026, 12, 3), date_to=date(2026, 12, 3), recap_focuses=[RecapFocus.TERLAMBAT])
 
-        assert summarize_args(args) == {"date_from": "2026-12-03", "date_to": "2026-12-03", "recap_focus": "terlambat"}
+        assert summarize_args(args) == {"date_from": "2026-12-03", "date_to": "2026-12-03", "recap_focuses": ["terlambat"]}
 
     def test_kondisi(self):
         args = AssistantArgs(conditions=[StockCondition.KOTOR, StockCondition.RUSAK])

@@ -175,7 +175,7 @@ def extract_args(
             date_from=dates.date_from,
             date_to=dates.date_to,
             date_unclear=dates.unclear,
-            recap_focus=extract_recap_focus(question),
+            recap_focuses=extract_recap_focuses(question),
         )
     if function == AssistantFunction.CARI_PESANAN:
         return AssistantArgs(
@@ -290,8 +290,8 @@ def extract_customer_name(question: str, catalog: list[dict]) -> str | None:
 
 
 # Recap focus (rekap_harian)
-def extract_recap_focus(question: str) -> RecapFocus | None:
-    """Part of the recap the question asks about, read from whole words (any case):
+def extract_recap_focuses(question: str) -> list[RecapFocus]:
+    """Part of the recap the question asks about, read from whole words (any case) refurbished with new rule:
 
     - TERLAMBAT: "telat", "terlambat", "molor", "lewat" (jadwal), "belum balik" / "belum balikin" /
       "belum kembali". Checked first, so "yg telat balikin" is TERLAMBAT, not KEMBALI.
@@ -299,27 +299,41 @@ def extract_recap_focus(question: str) -> RecapFocus | None:
     - AMBIL: "ambil", "ngambil", "diambil", "pengambilan, mengambil, pengambilannya".
     - DISIAPKAN: "disiapkan", "disiapin", "siapin", "persiapan", "perlu disiapkan".
 
-    Returns None when no focus word appears, or when two different focuses other than TERLAMBAT
+    FOR MULTI INTENT FOCUS:
+    - DISIAPKAN is discarded if AMBIL is already found. So "siapa ambil dan disiapkan" is AMBIL only.
+    - TERLAMBAT stands by itself, so "yang telat balikin siapa" indicates late on returning, not returning. "yang telat ambil siapa" is TERLAMBAT only.
+    - if query contains word agenda, DISIAPKAN and KEMBALI are returned. Agenda of a day means what is needed to be prepared for that day,
+        and who returns the items on that day, while overdue only mention the amount of orders that are overdue
+
+    List would be empty when no focus words are found, the whole recap is shown
     appear ("jadwal ambil dan kembali besok"): the whole recap is shown. "siapa" is not a
     DISIAPKAN word.
     """
     # lower the question then re.search
     query = question.lower()
     found = []
+    _TERLAMBAT = re.compile(r"\b(telat|terlambat|molor|lewat|belum balik(?:in)?|belum kembali)\b")
+    _AMBIL = re.compile(r"\b(ambil|ngambil|diambil|pengambilan|mengambil|pengambilannya)\b")
+    _DISIAPKAN = re.compile(r"\b(disiapkan|disiapin|siapin|persiapan|perlu disiapkan)\b")
+    _KEMBALI = re.compile(r"\b(kembali|balik(?:in)?|ngembaliin|pengembalian|dikembalikan|mengembalikan|kembaliin)\b")
 
     # check for TERLAMBAT first
-    if re.search(r"\b(telat|terlambat|molor|lewat|belum balik(?:in)?|belum kembali)\b", query):
-        return RecapFocus.TERLAMBAT
-    # check for KEMBALI
-    if re.search(r"\b(kembali|balik(?:in)?|ngembaliin|pengembalian|dikembalikan|mengembalikan|kembaliin)\b", query):
-        found.append(RecapFocus.KEMBALI)
+    if _TERLAMBAT.search(query):
+        return [RecapFocus.TERLAMBAT]
+    if re.search(r"\bagenda\b", query):
+        return [RecapFocus.DISIAPKAN, RecapFocus.KEMBALI]
+    
     # check for AMBIL
-    if re.search(r"\b(ambil|ngambil|diambil|pengambilan|mengambil|pengambilan|pengambilannya)\b", query):
+    if _AMBIL.search(query):
         found.append(RecapFocus.AMBIL)
     # check for DISIAPKAN
-    if re.search(r"\b(disiapkan|disiapin|siapin|persiapan|perlu disiapkan)\b", query):
+    if _DISIAPKAN.search(query) and RecapFocus.AMBIL not in found:
         found.append(RecapFocus.DISIAPKAN)
-    return found[0] if len(found) == 1 else None
+    # check for KEMBALI
+    if _KEMBALI.search(query):
+        found.append(RecapFocus.KEMBALI)
+    return found
+
 
 def extract_dates(question: str, today: date) -> DateSlot:
     """Date or date range of the question; empty when none is mentioned (the policy uses today)."""

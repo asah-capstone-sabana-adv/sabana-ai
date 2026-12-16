@@ -274,7 +274,7 @@ async def _answer_part(
     if reply.facts is not None and deps.llm_enabled and deps.gate is not None:
         remaining = deps.deadline_s - (time.monotonic() - started)
         with get_tracer().span("llm_phrasing", input={"remaining_s": remaining, "function": function}) as span:
-            focuses = [checked.args.recap_focus] if checked.args.recap_focus else []
+            focuses = checked.args.recap_focuses
             phrased = await _phrase_with_llm(question, function, reply.facts, deps.gate, remaining, request_id, today, focuses=focuses)
             if phrased is not None:
                 text, answered_by = phrased, AnsweredBy.LLM
@@ -485,7 +485,7 @@ def customer_names(facts: RecapResult | OrderSearchResult | None) -> list[str]:
 
 def summarize_args(args: AssistantArgs) -> dict[str, Any]:
     """The filled arguments for `meta.args`: item_ids (all ids of all mentions, flat), date_from,
-    date_to (ISO text), order_code, order_status (its value), recap_focus (its value), customer_name,
+    date_to (ISO text), order_code, order_status (its value), recap_focuses (their value), customer_name,
     and conditions (their values). Empty ones are left out.
     """
     item_ids = [item_id for mention in args.items for item_id in mention.item_ids]
@@ -500,8 +500,8 @@ def summarize_args(args: AssistantArgs) -> dict[str, Any]:
         args_dict["order_code"] = args.order_code
     if args.order_status:
         args_dict["order_status"] = args.order_status.value
-    if args.recap_focus:
-        args_dict["recap_focus"] = args.recap_focus.value
+    if args.recap_focuses:
+        args_dict["recap_focuses"] = args.recap_focuses
     if args.customer_name:
         args_dict["customer_name"] = args.customer_name
     if args.conditions:
@@ -556,8 +556,9 @@ async def reply_recap(
     checked: PolicyResult, body: AskRequest, token: str, deps: AssistantDeps, today: date, as_of: datetime
 ) -> Reply:
     """The recap of `checked.args.date_from`; the result goes into `Reply.facts` for the LLM."""
+    focuses = checked.args.recap_focuses
     recap = await deps.fs.get_recap(checked.args.date_from, token=token, today=today)
-    text, card = answer.answer_recap(recap, as_of=as_of, focus=checked.args.recap_focus)
+    text, card = answer.answer_recap(recap, as_of=as_of, focuses=focuses)
     return Reply(text=text, card=card, facts=recap)
 
 async def _order_readiness(

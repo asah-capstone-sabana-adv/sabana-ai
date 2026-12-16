@@ -31,7 +31,7 @@ from app.services.arguments import (
     extract_items,
     extract_order_code,
     extract_order_status,
-    extract_recap_focus,
+    extract_recap_focuses,
 )
 
 TODAY = date(2026, 12, 2)
@@ -179,7 +179,7 @@ class TestFokusRekap:
         ],
     )
     def test_fokus(self, question, focus):
-        assert extract_recap_focus(question) == focus
+        assert extract_recap_focuses(question) == [focus]
 
     @pytest.mark.parametrize(
         "question",
@@ -190,14 +190,31 @@ class TestFokusRekap:
             "jadwal lusa",
             "rekap tgl 5 des",
             "siapa aja hari ini",
-            "jadwal ambil dan kembali besok",
-            "yg ambil sama yg balikin hari ini",
-            # two focuses stay unfocused until several focuses are supported (S31)
-            "Siapa saja pelanggan yang jadwal ambil dan mengembalikan alat hari ini?",
         ],
     )
     def test_tanpa_fokus(self, question):
-        assert extract_recap_focus(question) is None
+        assert extract_recap_focuses(question) == []
+
+    @pytest.mark.parametrize(
+        ("question", "focuses"),
+        [
+            # several focuses, always in the order of the working day: AMBIL, DISIAPKAN, KEMBALI (A2)
+            ("jadwal ambil dan kembali besok", [RecapFocus.AMBIL, RecapFocus.KEMBALI]),
+            ("yg ambil sama yg balikin hari ini", [RecapFocus.AMBIL, RecapFocus.KEMBALI]),
+            ("yang balikin dan yang ambil hari ini", [RecapFocus.AMBIL, RecapFocus.KEMBALI]),
+            ("Siapa saja pelanggan yang jadwal ambil dan mengembalikan alat hari ini?",
+             [RecapFocus.AMBIL, RecapFocus.KEMBALI]),
+            ("yg perlu disiapin sama yg balikin besok", [RecapFocus.DISIAPKAN, RecapFocus.KEMBALI]),
+            # the pickup groups already hold the orders to prepare, so DISIAPKAN is dropped next to AMBIL
+            ("yang ambil dan perlu disiapkan hari ini", [RecapFocus.AMBIL]),
+            # an agenda is what to prepare and what comes back (K3)
+            ("berikan saya agenda untuk hari ini", [RecapFocus.DISIAPKAN, RecapFocus.KEMBALI]),
+            # a late word wins alone, also next to pickup and return words
+            ("yg ambil kemarin tapi telat balikin", [RecapFocus.TERLAMBAT]),
+        ],
+    )
+    def test_beberapa_fokus(self, question, focuses):
+        assert extract_recap_focuses(question) == focuses
 
 
 class TestRentangTidakJelas:
@@ -658,7 +675,7 @@ class TestRangkaian:
 
     def test_rekap_tanpa_fokus(self):
         args = self.run("rekap besok", AssistantFunction.REKAP_HARIAN)
-        assert (args.date_from, args.recap_focus) == (december(3), None)
+        assert (args.date_from, args.recap_focuses) == (december(3), [])
 
     def test_rekap_hanya_tanggal(self):
         args = self.run("rekap sejak oktober", AssistantFunction.REKAP_HARIAN)

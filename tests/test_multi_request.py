@@ -236,7 +236,7 @@ def resp(status, answer, function=None, data=None, options=(), args=None, by=Ans
 STOCK = resp(AssistantStatus.ANSWERED, "Tendaki 4 sisa 2.", F.CARI_STOK, card(F.CARI_STOK, "Tendaki 4"),
              args={"item_ids": ["TND-04"]})
 LATE = resp(AssistantStatus.ANSWERED, "1 pesanan terlambat.", F.REKAP_HARIAN, card(F.REKAP_HARIAN, "ORD-1"),
-            args={"recap_focus": "terlambat"})
+            args={"recap_focuses": ["terlambat"]})
 SARI = resp(AssistantStatus.CLARIFY, "Ada 2 pelanggan bernama Sari, maksudnya yang mana?", F.CARI_PESANAN,
             options=[Option(label="Sari W.", query="pesanan Sari W."), Option(label="Sari P.", query="pesanan Sari P.")])
 OFF = resp(AssistantStatus.REJECTED, "Pertanyaan itu di luar kemampuan asisten.")
@@ -262,7 +262,7 @@ def test_answered_plus_clarify_stays_answered_with_the_options():
 def test_card_and_meta_come_from_the_first_part_with_a_card():
     merged = merge_answers([SARI, LATE], 0, "req-1", None)
     assert merged.data == LATE.data
-    assert (merged.meta.function, merged.meta.args) == (F.REKAP_HARIAN, {"recap_focus": "terlambat"})
+    assert (merged.meta.function, merged.meta.args) == (F.REKAP_HARIAN, {"recap_focuses": ["terlambat"]})
 
 
 def test_no_card_meta_from_first_part_and_status_of_first_part():

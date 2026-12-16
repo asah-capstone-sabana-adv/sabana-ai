@@ -343,7 +343,7 @@ def _recap_summary(selection: RecapSelection, label: str) -> str:
 
 
 def answer_recap(
-    recap: RecapResult, as_of: datetime, focus: RecapFocus | None = None
+    recap: RecapResult, as_of: datetime, focuses: list[RecapFocus] | None = None
 ) -> tuple[str, DataCard]:
     """Answer and card for `rekap_harian`.
 
@@ -357,8 +357,12 @@ def answer_recap(
     WIB: FS counts them relative to the recap date, so for another date they would be wrong.
     Counts in sentences are always the full counts; the card keeps at most `MAX_ROWS` rows.
     """
-    selection = select_recap(recap, focus, _local_date(as_of))
+    focuses = focuses or []
     label = _date_label(recap.recap_date, as_of)
+    if len(focuses) > 1:
+        return _answer_recap_focuses(recap, focuses, as_of, label)
+    focus = focuses[0] if focuses else None
+    selection = select_recap(recap, focus, _local_date(as_of))
     if focus is not None:
         sentences = _focused_sentences(selection, label)
     else:
@@ -375,6 +379,28 @@ def answer_recap(
         sentences.append(f"Menampilkan {len(card.rows)} dari {card.total_rows} pesanan.")
     return " ".join(sentences), card
 
+def _answer_recap_focuses(recap, focuses, as_of, label) -> tuple[str, DataCard]:
+    """
+    several focuses: one sentence per focus, in the order focuses
+    late orders are only counted in the warning, never listed
+    """
+    today = _local_date(as_of)
+    late_ids = {order.order_id for order in recap.terlambat}
+    sentences: list[str] = []
+    orders: list[OrderResult] = []
+    late_warning, late_count = False, 0
+    for focus in focuses:
+        selection = select_recap(recap, focus, today)
+        sentences.append(_focused_sentences(selection, label)[0])
+        orders += [order for order in selection.orders if order.order_id not in late_ids]
+        late_warning, late_count = selection.late_warning, selection.late_count
+    if late_warning:
+        sentences.append(_late_warning(late_count))
+    rows = [DataRow(label=_order_label(o), value=_order_value(o)) for o in orders]
+    card = _card(AssistantFunction.REKAP_HARIAN, as_of, rows)
+    if card.truncated:
+        sentences.append(f"Menampilkan {len(card.rows)} dari {card.total_rows} pesanan.")
+    return " ".join(sentences), card
 
 def _single_order(order: OrderResult, as_of: datetime, active_only: bool) -> tuple[str, DataCard]:
     status = [_STATUS_WORDS[order.status]]
