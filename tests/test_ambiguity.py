@@ -68,6 +68,41 @@ class TestFindTwins:
         assert find_twins("tenda", "XXX-99", catalog) == []
 
 
+class TestKembaranTidakBocor:
+    """Words that do not say what the item is must not make two items look alike."""
+
+    def test_kata_setelah_pelengkap_bukan_jenis(self, catalog):
+        assert find_twins("sepatu", "SPT-01", catalog) == []  # not "Gaiter Cover Pelindung Sepatu"
+        assert find_twins("sepatu uk 43", "SPT-01", catalog) == []
+
+    def test_isi_kurung_bukan_jenis(self, catalog):
+        twins = find_twins("tabung gas", "MSK-10", catalog)
+
+        assert twins == ["MSK-11"]  # "Gas" inside "Paket Grill Pan (Kompor + Pan + Gas)" is a content
+        assert "MSK-07" not in find_twins("kompor", "MSK-04", catalog)
+
+    def test_pelengkap_bukan_kembaran_barang_induknya(self, catalog):
+        assert "CAR-04" not in find_twins("carrier", "CAR-01", catalog)  # raincover
+        assert "SLT-04" not in find_twins("flysheet", "SLT-01", catalog)  # tiang
+
+    def test_flysheet_tanpa_ukuran_tetap_ambigu(self, catalog):
+        assert find_twins("flysheet", "SLT-01", catalog) == ["SLT-02", "SLT-03"]
+
+    @pytest.mark.parametrize("raw", ["flysheet 3 x 3", "flysheet 3x3", "Flysheet 3 X 3 meter"])
+    def test_ukuran_lengkap_membedakan(self, catalog, raw):
+        assert find_twins(raw, "SLT-01", catalog) == []
+
+    @pytest.mark.parametrize(
+        ("raw", "top"),
+        [("kursii lipat mini", "FNT-01"), ("refil gas kaleng", "MSK-10")],
+    )
+    def test_salah_ketik_kata_pembeda_tetap_membedakan(self, catalog, raw, top):
+        assert find_twins(raw, top, catalog) == []
+
+    def test_x4_jumlah_barang_bukan_ukuran(self, catalog):
+        assert "TND-03" in find_twins("tenda kap 4 x4", "TND-04", catalog)
+
+
 class TestTanpaKategori:
     """The ranker may get a catalog without `category` (see tests/test_ranker.py)."""
 

@@ -27,6 +27,8 @@ class TestLookup:
             ("lmp kepala", ["LMP-02"]),
             ("ayunan hammock", ["SLT-05"]),
             ("pket bbq", ["MSK-07"]),
+            ("grill pan komplit", ["MSK-07"]),
+            ("sb polar", ["TDR-01"]),
             ("paket bbq 2", ["MSK-07"]),
             ("carier sedang", ["CAR-02"]),  # typo of 'carrier'
             ("carrier besar", ["CAR-01"]),
@@ -45,7 +47,7 @@ class TestLookup:
     @pytest.mark.parametrize(
         "raw",
         [
-            "sb polar",  # exact entry: more words than the key
+            "sb bulu tebal",  # exact entry: more words than the key
             "carrier 60 liter",
             "carrier rei 70l",
             "tenda prisma",

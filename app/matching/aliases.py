@@ -38,10 +38,12 @@ CONTAINS: dict[str, list[str]] = {
     "lmp kepala": ["LMP-02"],  # [validasi-toko]
     "ayunan hammock": ["SLT-05"],  # [validasi-toko]
     "ayunan": ["SLT-05"],  # [validasi-toko]
+    "grill pan komplit": ["MSK-07"],  # [pasti] 3 kali di data
     "paket bbq": ["MSK-07"],  # [pasti]
     "pket bbq": ["MSK-07"],  # [pasti]
     "carrier sedang": ["CAR-02"],  # [pasti] 60L
     "carrier besar": ["CAR-01"],  # [validasi-toko] 70-85L
+    "sb polar": ["TDR-01"],  # [validasi-toko] 4 kali berlabel Polar Standar di data
     "tas gunung": ["CAR-02", "CAR-01"],  # [pasti] ambigu; 60L lebih sering
 }
 EXACT: dict[str, list[str]] = {

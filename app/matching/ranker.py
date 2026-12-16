@@ -11,6 +11,7 @@ Skor kandidat adalah probabilitas cocok dari classifier (0..1). Keputusan memaka
 Sebelum dan sesudah classifier ada tiga langkah yang tidak mengubah model maupun ambang:
 1. angka dieja diubah menjadi angka ("tenda empat orang" -> "tenda 4 orang"), `numbers.py`;
 2. kamus alias (sinonim, singkatan, salah ketik) mengisi kandidat teratas, `aliases.py`;
+   alias yang menunjuk satu alat dipakai apa adanya;
 3. kembaran dan petunjuk kapasitas: nama yang cocok dengan dua alat sama baiknya tidak boleh
    auto, `ambiguity.py`.
 """
@@ -24,7 +25,7 @@ from typing import Any, Literal
 import joblib
 
 from app import config
-from app.matching.aliases import apply_aliases
+from app.matching.aliases import HIT_SCORE, apply_aliases
 from app.matching.ambiguity import settle
 from app.matching.features import FEATURE_NAMES, build_pairs, featurize
 from app.matching.numbers import spelled_to_digits
@@ -56,8 +57,10 @@ class Ranker:
         """Kandidat (item_id, skor 0..1) untuk satu nama mentah, urut menurun."""
         name = spelled_to_digits(raw_name)
         scored = self._model_scores(name, catalog)
-        scored = apply_aliases(name, scored, catalog)
-        return settle(name, scored, catalog, self.t_auto, self.t_review)
+        aliased = apply_aliases(name, scored, catalog)
+        if aliased is not scored and aliased[0][1] >= HIT_SCORE:
+            return aliased  # satu alias pasti: sudah menyebut alat itu, tidak ada yang perlu dibatasi
+        return settle(name, aliased, catalog, self.t_auto, self.t_review)
 
     def decide(self, top_score: float) -> Decision:
         """Keputusan dari skor kandidat teratas."""

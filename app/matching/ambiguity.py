@@ -13,16 +13,68 @@ mentahnya cocok dengan keduanya. Dua pemeriksaan di sini membaca nama dan kapasi
 Keduanya hanya menurunkan atau menata ulang, tidak pernah menaikkan pilihan menjadi auto.
 """
 
+import itertools
+import re
+
+from rapidfuzz import fuzz
+
 from app.matching.features import fits, numbers_in
 from app.matching.fuzzy import normalize
 
 MARGIN = 0.01  # jarak di bawah t_auto
 STEP = 0.001  # jarak antar kandidat yang dinaikkan
 MAX_LIFTED = 2
+FUZZY_MIN_LEN = 5
+FUZZY_RATIO = 85
+# Words of an accessory that protects or holds another item; the words after them name the other
+# item ("Gaiter Cover Pelindung Sepatu" is not a kind of "Sepatu"), as in `alternatives.py`.
+_COMPLEMENT = frozenset({"cover", "pelindung", "raincover", "tiang"})
+_PARENS = re.compile(r"\([^)]*\)")
+_DIMENSION = re.compile(r"(\d+(?:[.,]\d+)?)\s*[x\u00d7]\s*(\d+(?:[.,]\d+)?)", re.IGNORECASE)
 
 
 def _words(text: str) -> set[str]:
     return {w for w in normalize(text).split() if not w.isdigit()}
+
+
+def _kind_words(name: str) -> set[str]:
+    """Words saying what the item is: no parentheses, reading stops after a complement word."""
+    kept: set[str] = set()
+    for word in normalize(_PARENS.sub(" ", name)).split():
+        if word.isdigit():
+            continue
+        kept.add(word)
+        if word in _COMPLEMENT:
+            break
+    return kept
+
+
+def _anchors(query_words: set[str], name_words: set[str]) -> set[str]:
+    """Words of the name that the query says, allowing a small typo in longer words."""
+    def same(q: str, w: str) -> bool:
+        return q == w or (min(len(q), len(w)) >= FUZZY_MIN_LEN and fuzz.ratio(q, w) >= FUZZY_RATIO)
+
+    return {w for w in name_words if any(same(q, w) for q in query_words)}
+
+
+def _has_pair(numbers: list[float], a: float, b: float) -> bool:
+    return any(x == a and y == b for x, y in itertools.pairwise(numbers))
+
+
+def _explains_pair(item: dict, pair: tuple[float, float]) -> bool:
+    """True bila ukuran "a x b" ada di nama alat atau kapasitasnya (3x3 bukan 3x4)."""
+    return _has_pair(numbers_in(item["name"]), *pair) or _has_pair(
+        numbers_in(item.get("capacity") or ""), *pair
+    )
+
+
+def _dimensions_and_numbers(raw_name: str) -> tuple[list[tuple[float, float]], list[float]]:
+    """Pairs written "a x b" and the other numbers of the name."""
+    dims = [
+        (float(a.replace(",", ".")), float(b.replace(",", ".")))
+        for a, b in _DIMENSION.findall(raw_name)
+    ]
+    return dims, numbers_in(_DIMENSION.sub(" ", raw_name))
 
 
 def _same_group(a: dict, b: dict) -> bool:
@@ -47,17 +99,22 @@ def find_twins(raw_name: str, top_id: str, catalog: list[dict]) -> list[str]:
     top = next((i for i in catalog if i["item_id"] == top_id), None)
     if top is None:
         return []
-    anchors = _words(raw_name) & _words(top["name"])
+    anchors = _anchors(_words(raw_name), _words(top["name"]))
     if not anchors:
         return []
-    numbers = [n for n in numbers_in(raw_name) if _explains(top, n)]
+    dims, singles = _dimensions_and_numbers(raw_name)
+    pairs = [d for d in dims if _explains_pair(top, d)]
+    # a pair the top does not explain ("x4" meaning four pieces) counts as plain numbers
+    singles += [n for d in dims if d not in pairs for n in d]
+    numbers = [n for n in singles if _explains(top, n)]
     return [
         item["item_id"]
         for item in catalog
         if item["item_id"] != top_id
         and _same_group(item, top)
-        and anchors <= _words(item["name"])
+        and anchors <= _kind_words(item["name"])
         and all(_explains(item, n) for n in numbers)
+        and all(_explains_pair(item, d) for d in pairs)
     ]
 
 
