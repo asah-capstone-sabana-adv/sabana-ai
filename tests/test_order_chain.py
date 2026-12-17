@@ -62,7 +62,7 @@ def test_readiness_kind_follows_status(status, kind):
 def test_enough_and_short_items():
     o = order(lines=[line("TND-04", "Tenda 4 orang", 1), line("CRR-60", "Carrier 60L", 2)])
     result = order_readiness(o, {"TND-04": stock("TND-04", 3), "CRR-60": stock("CRR-60", 1)})
-    assert result == [ItemReadiness("Tenda 4 orang", 1, 3), ItemReadiness("Carrier 60L", 2, 1)]
+    assert result == [ItemReadiness("Tenda 4 orang", 1, 3, "TND-04"), ItemReadiness("Carrier 60L", 2, 1, "CRR-60")]
     assert [r.enough for r in result] == [True, False]
 
 
@@ -75,13 +75,13 @@ def test_lines_of_the_same_item_are_added_up_in_first_line_order():
     o = order(lines=[line("SB-01", "Sleeping Bag", 1), line("TND-04", "Tenda 4 orang", 1),
                      line("SB-01", "Sleeping Bag", 2)])
     result = order_readiness(o, {"SB-01": stock("SB-01", 2), "TND-04": stock("TND-04", 1)})
-    assert result == [ItemReadiness("Sleeping Bag", 3, 2), ItemReadiness("Tenda 4 orang", 1, 1)]
+    assert result == [ItemReadiness("Sleeping Bag", 3, 2, "SB-01"), ItemReadiness("Tenda 4 orang", 1, 1, "TND-04")]
 
 
 def test_missing_stock_or_item_id_is_unknown_not_enough():
     o = order(lines=[line("TND-04", "Tenda 4 orang", 1), OrderLine(item_name="Alat lama", quantity=1)])
     result = order_readiness(o, {})
-    assert result == [ItemReadiness("Tenda 4 orang", 1, None), ItemReadiness("Alat lama", 1, None)]
+    assert result == [ItemReadiness("Tenda 4 orang", 1, None, "TND-04"), ItemReadiness("Alat lama", 1, None)]  # no item_id on the line
     assert not any(r.enough for r in result)
 
 

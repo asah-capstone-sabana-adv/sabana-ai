@@ -39,11 +39,13 @@ class ReadinessKind(StrEnum):
 @dataclass(frozen=True)
 class ItemReadiness:
     """One item of the order: units needed, units available over the rental dates, and whether
-    that is enough. `available` is None when the stock of the item could not be read."""
+    that is enough. `available` is None when the stock of the item could not be read. `item_id` is
+    None for an order line without one; it is kept so a short item can be looked up in the catalog."""
 
     item_name: str
     needed: int
     available: int | None
+    item_id: str | None = None
 
     @property
     def enough(self) -> bool:
@@ -102,7 +104,8 @@ def order_readiness(order: OrderResult, stocks: dict[str, StockOnDate]) -> list[
         available = stocks[line.item_id].available if line.item_id in stocks else None
         readiness.append(ItemReadiness(item_name=line.item_name,
                                        needed=needed[line.item_id],
-                                       available=available))
+                                       available=available,
+                                       item_id=line.item_id))
     return readiness
 
 def pick_orders(result: OrderSearchResult) -> OrderPick:
