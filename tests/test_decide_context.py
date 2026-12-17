@@ -14,7 +14,6 @@ from app.matching.ranker import get_ranker
 from app.schemas.assistant import AskRequest, AssistantFunction
 from app.schemas.assistant_internal import ItemKind, ItemMatch
 from app.services.assistant import (
-    GenericItems,
     MessageContext,
     ReadinessCause,
     StockMention,
@@ -65,19 +64,15 @@ class TestDecideContext:
         assert [d.function for d in context.parts] == [ORDER]
         assert context.parts[0].readiness == ReadinessCause.MERGED_STOCK
         assert context.parts[0].text == "pesanan atas nama Rudi gimana"  # no text appended any more
-        assert context.merged == 1
-        assert context.generic_items == GenericItems.ORDER
 
     def test_own_cue_is_kept_when_a_bare_stock_part_is_merged(self):
         context = decide((ORDER, "pesanan Rudi alatnya ready ga"), (STOCK, "barangnya ada ga"))
+        assert [d.function for d in context.parts] == [ORDER]
         assert context.parts[0].readiness == ReadinessCause.OWN_CUE
-        assert context.merged == 1
 
     def test_order_part_without_a_cue_has_no_readiness(self):
         context = decide((ORDER, "pesanan atas nama Rudi gimana"))
         assert context.parts[0].readiness is None
-        assert context.merged == 0
-        assert context.generic_items == GenericItems.ORDER
 
     def test_order_part_with_its_own_cue(self):
         context = decide((ORDER, "pesanan atas nama Rudi alatnya ready semua?"))
@@ -88,20 +83,16 @@ class TestDecideContext:
         assert [d.function for d in context.parts] == [ORDER, STOCK]
         assert context.parts[0].readiness is None
         assert context.parts[1].stock == StockMention.ITEMS
-        assert context.merged == 0
 
     def test_stock_part_naming_an_unknown_item_is_not_merged(self):
         context = decide((ORDER, "pesanan atas nama Rudi gimana"), (STOCK, "drone ada ga"))
         assert [d.function for d in context.parts] == [ORDER, STOCK]
         assert context.parts[1].stock == StockMention.NOT_FOUND
-        assert context.merged == 0
 
     def test_bare_stock_part_without_an_order_part_stays(self):
         context = decide((STOCK, "alatnya ready semua ga"))
         assert [d.function for d in context.parts] == [STOCK]
         assert context.parts[0].stock == StockMention.BARE
-        assert context.merged == 0
-        assert context.generic_items == GenericItems.ALL
 
     def test_only_the_first_order_part_gets_the_merged_readiness(self):
         context = decide(
@@ -110,7 +101,6 @@ class TestDecideContext:
             (STOCK, "alatnya ready ga"),
         )
         assert [d.readiness for d in context.parts] == [ReadinessCause.MERGED_STOCK, None]
-        assert context.merged == 1
 
     def test_other_parts_keep_their_order_and_arguments(self):
         context = decide(

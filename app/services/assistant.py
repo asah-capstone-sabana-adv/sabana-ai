@@ -164,15 +164,6 @@ class StockMention(StrEnum):
     BARE = "bare"  # generic words such as "alatnya" or "barangnya" or nothing
 
 
-class GenericItems(StrEnum):
-    """
-    generic words mentioned in question
-    """
-
-    ORDER = "order"  # "pesanan", "pesanannya"
-    ALL = "all"  # "semua", "semuanya"
-
-
 @dataclass(frozen=True)
 class PartDecision:
     """
@@ -193,8 +184,6 @@ class MessageContext:
     """
 
     parts: tuple[PartDecision, ...] # the parts of what will be answered, in order. Clarify if tuple is empty
-    merged: int = 0  # count of stock parts merged into order parts
-    generic_items: GenericItems | None = None  # the generic words mentioned in the question, if any
 
 
 async def answer_question(body: AskRequest, token: str, request_id: str, deps: AssistantDeps) -> AskResponse:
@@ -260,15 +249,14 @@ async def _answer(body: AskRequest, token: str, request_id: str, deps: Assistant
         options = router_options(route, body.question)
         text = answer.answer_clarify(ClarifyReason.FUNGSI_RAGU, options)
         return _response(AssistantStatus.CLARIFY, text, request_id, options=options, confidence=route.confidence)
-
+    context = decide_context([Part(route.intent, body.question)], body, deps, today)
     return await _answer_part(
-        body.question, route.intent, route.confidence, body, token, request_id, deps, today, as_of, started
+        context.parts[0], route.confidence, body, token, request_id, deps, today, as_of, started
     )
 
 
 async def _answer_part(
-    question: str,
-    function: AssistantFunction,
+    decision: PartDecision,
     confidence: float | None,
     body: AskRequest,
     token: str,
@@ -282,10 +270,11 @@ async def _answer_part(
     FS reply, and template or LLM phrasing. `question` is the whole message for a routed question
     and one part for a split message; `confidence` goes to `meta.router_confidence`; `started` is
     when the request began, so the LLM phrasing gets what is left of the deadline.
+    function receives one part decision and will not extract arguments again
     """
+    question, function, args = decision.text, decision.function, decision.args
     # observability purposes
     with get_tracer().span("arguments", input={"question_chars": len(question)}) as span:
-        args = extract_args(question, function, body.catalog, today, deps.matcher)
         remember_names(args.customer_name)
         span.update(output={
             "args": summarize_args(args), 
@@ -315,7 +304,10 @@ async def _answer_part(
         reply = None
         try:
             part_body = body.model_copy(update={"question": question})
-            reply = await REPLY[function](checked, part_body, token, deps, today, as_of)
+            if function == AssistantFunction.CARI_PESANAN:
+                reply = await reply_orders(checked, part_body, token, deps, today, as_of, readiness=decision.readiness)
+            else:
+                reply = await REPLY[function](checked, part_body, token, deps, today, as_of)
         except FsError as error:
             logger.warning(f"FS read failed: kind={error.kind}, fs_status={error.status_code}, request_id={request_id}")
             span.update(level="ERROR", status_message=f"FS {error.kind}", output={"fs_status": error.status_code})            
@@ -370,33 +362,15 @@ def decide_context(parts: list[Part], body: AskRequest, deps: AssistantDeps, tod
         decided.append(PartDecision(part.function, part.text, args, readiness=readiness, stock=stock))
     orders = [d for d in decided if d.function == AssistantFunction.CARI_PESANAN]
     bare   = [d for d in decided if d.stock == StockMention.BARE]
-    generic = GenericItems.ORDER if orders else GenericItems.ALL
     if not orders or not bare:
-        return MessageContext(tuple(decided), generic_items=generic)
+        return MessageContext(tuple(decided))
     first = orders[0]
     cause = first.readiness or ReadinessCause.MERGED_STOCK
     kept  = tuple(
         replace(first, readiness=cause) if d is first else d 
         for d in decided if d.stock != StockMention.BARE)
-    return MessageContext(kept, merged=len(bare), generic_items=generic)
+    return MessageContext(kept)
 
-
-def _merge_bare_stock(parts, body, deps, today) -> list[Part]:
-    """A stock part without item names next to an order part asks about that order's items (R1b):
-    drop the stock part and let the order part run the readiness chain."""
-    orders = [p for p in parts if p.function == AssistantFunction.CARI_PESANAN]
-
-    def is_bare(part):
-        items = extract_args(part.text, part.function, body.catalog, today, deps.matcher).items
-        return all(match.jenis == ItemKind.UMUM for match in items)
-
-    bare = [p for p in parts if p.function == AssistantFunction.CARI_STOK
-            and is_bare(p)]
-    
-    if not orders or not bare:
-        return parts
-    return [Part(p.function, f"{p.text} alatnya ready") if p is orders[0] else p
-            for p in parts if p not in bare]
 
 def _whole_message_part(parts: list[Part], question: str) -> list[Part]:
     """One part gets the whole message as its text (P-a): the LLM trims the part ("pesanan atas
@@ -435,10 +409,10 @@ async def _answer_split(
     if not split.parts:
         return _response(AssistantStatus.REJECTED, answer.answer_rejected(), request_id, confidence=confidence)
     parts = _whole_message_part(split.parts, body.question)
-    parts = _merge_bare_stock(parts, body, deps, today)
+    context = decide_context(parts, body, deps, today)
     responses = await asyncio.gather(*(
-        _answer_part(part.text, part.function, None, body, token, request_id, deps, today, as_of, started)
-        for part in parts
+        _answer_part(decision, None, body, token, request_id, deps, today, as_of, started)
+        for decision in context.parts
     ))
     return merge_answers(list(responses), split.dropped, request_id, confidence)
 
@@ -702,8 +676,8 @@ async def _order_readiness(
     return answer.answer_readiness(pick.main, kind, items, pick.others), options
 
 async def reply_orders(
-    checked: PolicyResult, body: AskRequest, token: str, deps: AssistantDeps, today: date, as_of: datetime
-) -> Reply:
+    checked: PolicyResult, body: AskRequest, token: str, deps: AssistantDeps, today: date, as_of: datetime,
+*, readiness: ReadinessCause | None) -> Reply:
     """One order by code, otherwise a search by status and customer name; the result goes into `Reply.facts`."""
     notice = ""
     if checked.args.order_code:
@@ -721,10 +695,10 @@ async def reply_orders(
         )
     text, card = answer.answer_orders(result, as_of=as_of)
     paragraph, options = "", []
-    if wants_readiness(body.question):
-        readiness = await _order_readiness(result, token, deps, today)
-        if readiness is not None:
-            paragraph, options = readiness
+    if readiness is not None:
+        chain = await _order_readiness(result, token, deps, today)
+        if chain is not None:
+            paragraph, options = chain
     extra = "\n\n".join(p for p in (notice, paragraph) if p)
     return Reply(text=text, card=card, facts=result, extra=extra, options=options)
 
