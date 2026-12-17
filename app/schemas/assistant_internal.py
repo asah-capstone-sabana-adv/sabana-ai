@@ -12,7 +12,7 @@ from datetime import date
 from enum import StrEnum
 from typing import Any, Protocol
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 # enums
@@ -56,10 +56,24 @@ class CollateralStatus(StrEnum):
 
 
 # Arguments: arguments -> policy -> fs_client
+class ItemKind(StrEnum):
+    """ 
+    What an item mention in the question names. Decided once, where mentions are made
+    (`arguments._match_segment`); later steps read this label instead of guessing from the text
+    or from empty `item_ids`
+    """
+    KATALOG = "katalog" # represents catalog items that are recognized and matched to the catalog, one or more catalog items
+    UMUM = "umum" # represents common, generic terms or filler words ("alat", "barang", "barangnya", "alatnya")
+    TIDAK_DIKENAL = "tidak_dikenal" # represents unrecognized words that are not in the catalog
+
 class ItemMatch(BaseModel):
     """One item mention in the question and the catalog items it may refer to."""
 
     raw_name: str = Field(description="Text as typed by the staff member, e.g. 'sb'.")
+    jenis: ItemKind = Field(
+        description="Kind of mention, read by later steps (e.g stock question naming no item next to" \
+        "an order question asks about that order's items only when all its mentions are generic)"
+    )
     item_ids: list[str] = Field(
         default_factory=list,
         max_length=3,
@@ -70,6 +84,17 @@ class ItemMatch(BaseModel):
         max_length=3,
         description="Closest ids when item_ids is empty but some catalog items scored below the review threshold.",
     )
+
+    @model_validator(mode="after")
+    def _ids_match_kind(self) -> "ItemMatch":
+        """A catalog mention has item ids and nothing else has: a generic word nerver carries the ids
+        of a false match ("alat" scores high on alat kukus). Weak candidates may come with any kind
+        """
+        if (self.jenis == ItemKind.KATALOG) != bool(self.item_ids):
+            raise ValueError(
+                f"jenis = {self.jenis.value} does not fit item_ids = {self.item_ids}"
+            )
+        return self
 
 
 class AssistantArgs(BaseModel):
@@ -185,7 +210,6 @@ class ItemStock(BaseModel):
     dicuci: int
     rusak: int
     diperbaiki: int
-
 
 class AnomalyData(BaseModel):
     """Everything the anomaly rules read; each list comes from one FS source."""

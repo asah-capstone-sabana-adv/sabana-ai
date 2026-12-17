@@ -4,12 +4,17 @@ Item tests use a fake matcher with fixed scores, so they do not load the Model B
 today is Wednesday 2026-12-02, as in the labeled data.
 """
 
+import json
 from datetime import date
+from pathlib import Path
 
 import pytest
+from pydantic import ValidationError
 
+from app.matching.ranker import get_ranker
 from app.schemas.assistant import AssistantFunction
 from app.schemas.assistant_internal import (
+    ItemKind,
     ItemMatch,
     OrderStatus,
     RecapFocus,
@@ -620,23 +625,23 @@ class TestCocokkan:
 
     def test_yakin_satu_id(self):
         result = self.match([("TND-01", 0.97), ("TND-02", 0.5)])
-        assert result == ItemMatch(raw_name="x", item_ids=["TND-01"])
+        assert result == ItemMatch(raw_name="x", jenis=ItemKind.KATALOG, item_ids=["TND-01"])
 
     def test_ragu_maksimal_tiga_kandidat(self):
         result = self.match([("TND-01", 0.6), ("TND-02", 0.4), ("FLY-01", 0.15), ("MSK-01", 0.12)])
-        assert result == ItemMatch(raw_name="x", item_ids=["TND-01", "TND-02", "FLY-01"])
+        assert result == ItemMatch(raw_name="x", jenis=ItemKind.KATALOG, item_ids=["TND-01", "TND-02", "FLY-01"])
 
     def test_ragu_buang_kandidat_kecil(self):
         result = self.match([("TND-01", 0.5), ("TND-02", 0.05)])
-        assert result == ItemMatch(raw_name="x", item_ids=["TND-01"])
+        assert result == ItemMatch(raw_name="x", jenis=ItemKind.KATALOG, item_ids=["TND-01"])
 
     def test_tidak_ketemu_kandidat_lemah_sekategori(self):
         ranked = [("MSK-01", 0.25), ("TDR-01", 0.2), ("MSK-02", 0.15), ("MSK-03", WEAK_MIN / 2)]
-        assert self.match(ranked) == ItemMatch(raw_name="x", weak_candidates=["MSK-01", "MSK-02"])
+        assert self.match(ranked) == ItemMatch(raw_name="x", jenis=ItemKind.TIDAK_DIKENAL, weak_candidates=["MSK-01", "MSK-02"])
 
     @pytest.mark.parametrize("ranked", [[], [("MSK-01", WEAK_MIN / 2)]])
     def test_tidak_ketemu_tanpa_kandidat(self, ranked):
-        assert self.match(ranked) == ItemMatch(raw_name="x")
+        assert self.match(ranked) == ItemMatch(raw_name="x", jenis=ItemKind.TIDAK_DIKENAL)
 
 
 SPELLING_CATALOG = [
@@ -849,3 +854,58 @@ class TestKondisiStok:
     )
     def test_teks_alat(self, question, text):
         assert _condition_item_text(question) == text
+
+
+class TestJenisSebutan:
+    """H1: every item mention gets one kind, decided where mentions are made (`_match_segment`)."""
+
+    SNAPSHOT = json.loads(Path("data/catalog/catalog_snapshot.json").read_text())["items"]
+
+    @pytest.mark.parametrize(
+        ("question", "raw_name", "jenis"),
+        [
+            ("alat ready ga", "alat", ItemKind.UMUM),
+            ("ada berapa alat di toko ini", "alat toko", ItemKind.UMUM),  # S01, no false match to Alat Kukus
+            ("barangnya apa saja", "barangnya", ItemKind.UMUM),
+            ("semua alat ready?", "semua alat", ItemKind.UMUM),
+            ("drone ada ga", "drone", ItemKind.TIDAK_DIKENAL),  # S11, S23
+            ("stok sb ada?", "sb", ItemKind.KATALOG),
+            ("kompor portable ada ga", "kompor portable", ItemKind.KATALOG),
+        ],
+    )
+    def test_jenis(self, question, raw_name, jenis):
+        (mention,) = extract_items(question, self.SNAPSHOT, get_ranker())
+        assert (mention.raw_name, mention.jenis) == (raw_name, jenis)
+
+    def test_kata_umum_tidak_membawa_id_cocok_palsu(self):
+        (mention,) = extract_items("alat ready ga", self.SNAPSHOT, get_ranker())
+        assert mention.item_ids == [] and mention.weak_candidates == []
+
+
+class TestInvarianJenis:
+    """`ItemMatch` keeps item ids if and only if the mention names catalog items."""
+
+    @pytest.mark.parametrize(
+        "kwargs",
+        [
+            {"jenis": ItemKind.KATALOG, "item_ids": ["TND-01"]},
+            {"jenis": ItemKind.UMUM},
+            {"jenis": ItemKind.TIDAK_DIKENAL},
+            {"jenis": ItemKind.TIDAK_DIKENAL, "weak_candidates": ["CAR-01"]},
+        ],
+    )
+    def test_sah(self, kwargs):
+        ItemMatch(raw_name="x", **kwargs)
+
+    @pytest.mark.parametrize(
+        "kwargs",
+        [
+            {"jenis": ItemKind.UMUM, "item_ids": ["MSK-08"]},  # a generic word carrying a false match
+            {"jenis": ItemKind.TIDAK_DIKENAL, "item_ids": ["TND-01"]},
+            {"jenis": ItemKind.KATALOG},  # a catalog mention without ids
+            {},  # the kind is required
+        ],
+    )
+    def test_ditolak(self, kwargs):
+        with pytest.raises(ValidationError):
+            ItemMatch(raw_name="x", **kwargs)

@@ -32,6 +32,7 @@ from app.schemas.assistant import (
 )
 from app.schemas.assistant_internal import (
     AssistantArgs,
+    ItemKind,
     LlmGate,
     OrderSearchResult,
     RecapFocus,
@@ -53,7 +54,6 @@ from app.services.multi_request import (
     valid_parts,
 )
 from app.services.order_chain import (
-    GENERIC_ITEM_WORDS,
     ItemReadiness,
     ReadinessKind,
     order_readiness,
@@ -298,9 +298,7 @@ def _merge_bare_stock(parts, body, deps, today) -> list[Part]:
 
     def is_bare(part):
         items = extract_args(part.text, part.function, body.catalog, today, deps.matcher).items
-        no_catalog_item = not any(match.item_ids for match in items)
-        only_generic = all(match.raw_name.lower() in GENERIC_ITEM_WORDS for match in items)
-        return no_catalog_item or only_generic
+        return all(match.jenis == ItemKind.UMUM for match in items)
 
     bare = [p for p in parts if p.function == AssistantFunction.CARI_STOK
             and is_bare(p)]
@@ -444,7 +442,7 @@ def _response(
 def clarify_text(checked: PolicyResult) -> str:
     """The sentence asking back for a policy reason; an unknown item is named as typed."""
     if checked.reason == PolicyReason.ITEM_NOT_FOUND:
-        missing = next((m.raw_name for m in checked.args.items if not m.item_ids), "Alat itu")
+        missing = next((m.raw_name for m in checked.args.items if m.jenis == ItemKind.TIDAK_DIKENAL), "Alat itu")
         return f"{missing.capitalize()} tidak ada di katalog."
     if checked.reason in CLARIFY_REASON:
         return answer.answer_clarify(CLARIFY_REASON[checked.reason], checked.options)

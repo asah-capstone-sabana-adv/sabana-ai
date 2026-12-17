@@ -27,7 +27,6 @@ from app.services.multi_request import STOCK_CUE
 
 MAX_ORDERS_SHOWN = 2
 MAX_NAME_RETRIES = 2
-GENERIC_ITEM_WORDS = frozenset({"alat", "alatnya", "barang", "barangnya", "semua", "semuanya"})
 ACTIVE = frozenset({OrderStatus.DIAJUKAN, OrderStatus.DISIAPKAN, OrderStatus.DIAMBIL})
 
 class ReadinessKind(StrEnum):

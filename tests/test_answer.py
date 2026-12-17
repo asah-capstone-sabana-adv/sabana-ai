@@ -15,6 +15,7 @@ from app.schemas.assistant_internal import (
     AnomalyKind,
     CollateralStatus,
     CollateralType,
+    ItemKind,
     ItemMatch,
     ItemStock,
     OrderLine,
@@ -64,7 +65,7 @@ def stock(item_id="TND-03", name="Tenda 4 orang", ready=5, **kw) -> StockResult:
 
 
 def mention(raw, *ids) -> ItemMatch:
-    return ItemMatch(raw_name=raw, item_ids=list(ids))
+    return ItemMatch(raw_name=raw, jenis=ItemKind.KATALOG if ids else ItemKind.TIDAK_DIKENAL, item_ids=list(ids))
 
 
 def order(order_id="ORD-001", status=OrderStatus.DIAMBIL, name="Rani S.",
@@ -113,7 +114,7 @@ class TestStokTanggal:
         assert len(card.rows) == 2
 
     def test_alat_tidak_ditemukan_tanpa_catatan(self):
-        text, card = answer_stock_on_date([ItemMatch(raw_name="golok")], {}, AS_OF)
+        text, card = answer_stock_on_date([ItemMatch(raw_name="golok", jenis=ItemKind.TIDAK_DIKENAL)], {}, AS_OF)
         assert text == "Tidak ditemukan: golok."
         assert card.rows == []
 

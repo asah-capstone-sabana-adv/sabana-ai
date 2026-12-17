@@ -36,6 +36,7 @@ from app.schemas.assistant import AssistantFunction
 from app.schemas.assistant_internal import (
     CollateralStatus,
     CollateralType,
+    ItemKind,
     ItemMatch,
     OrderLine,
     OrderResult,
@@ -63,7 +64,7 @@ def stock(item_id, name, ready, total, *, disiapkan=0, disewa=0, kotor=0, dicuci
 
 
 def mention(raw_name, *item_ids) -> ItemMatch:
-    return ItemMatch(raw_name=raw_name, item_ids=list(item_ids))
+    return ItemMatch(raw_name=raw_name, jenis=ItemKind.KATALOG if item_ids else ItemKind.TIDAK_DIKENAL, item_ids=list(item_ids))
 
 
 def order(order_id, status, name, pickup, ret, *, lines=(), ctype=None,

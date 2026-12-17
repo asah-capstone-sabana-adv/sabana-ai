@@ -7,6 +7,7 @@ import pytest
 from app.schemas.assistant import AssistantFunction
 from app.schemas.assistant_internal import (
     AssistantArgs,
+    ItemKind,
     ItemMatch,
     OrderStatus,
     StockCondition,
@@ -31,8 +32,10 @@ NAMES = {
 }
 
 
-def mention(raw_name: str, *item_ids: str, weak: tuple[str, ...] = ()) -> ItemMatch:
-    return ItemMatch(raw_name=raw_name, item_ids=list(item_ids), weak_candidates=list(weak))
+def mention(raw_name: str, *item_ids: str, weak: tuple[str, ...] = (), jenis: ItemKind | None = None) -> ItemMatch:
+    """A catalog mention when ids are given, otherwise an unknown one, unless `jenis` says otherwise."""
+    kind = jenis or (ItemKind.KATALOG if item_ids else ItemKind.TIDAK_DIKENAL)
+    return ItemMatch(raw_name=raw_name, jenis=kind, item_ids=list(item_ids), weak_candidates=list(weak))
 
 
 def check(function: AssistantFunction, **fields) -> PolicyResult:

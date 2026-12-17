@@ -204,9 +204,8 @@ def test_generic_word_found_in_the_catalog_still_runs_the_chain(serve):
     assert fs.item_reads() == 1  # the order's tent only, not the matched items
 
 
-@pytest.mark.xfail(strict=True, reason="known limitation: an item outside the catalog has no item_ids, so the "
-                   "stock part is taken as bare and merged into the order part; to be fixed with error class A")
 def test_item_outside_the_catalog_is_not_merged(serve):
+    # H1: "drone" is labelled tidak_dikenal, not umum, so the stock part is not taken as bare
     message = "pesanan atas nama Rudi gimana, terus drone ada ga"
     gate = FakeGate(tool_reply(("cari_pesanan", {"potongan": "pesanan atas nama Rudi gimana"}),
                                ("cari_stok", {"potongan": "drone ada ga"})))

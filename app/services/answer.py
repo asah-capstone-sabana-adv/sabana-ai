@@ -39,6 +39,7 @@ from app.schemas.assistant_internal import (
     AnomalyKind,
     CollateralStatus,
     CollateralType,
+    ItemKind,
     ItemMatch,
     ItemStock,
     OrderResult,
@@ -159,8 +160,8 @@ def _select_items(
     unchecked: list[str] = []
     not_found: list[str] = []
     for mention in mentions:
-        if not mention.item_ids:
-            if mention.raw_name not in not_found:
+        if mention.jenis != ItemKind.KATALOG:
+            if mention.jenis == ItemKind.TIDAK_DIKENAL and mention.raw_name not in not_found:
                 not_found.append(mention.raw_name)
             continue
         for item_id in mention.item_ids:

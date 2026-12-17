@@ -15,7 +15,7 @@ from datetime import date
 from enum import StrEnum
 
 from app.schemas.assistant import AssistantFunction, Option
-from app.schemas.assistant_internal import AssistantArgs, ItemMatch
+from app.schemas.assistant_internal import AssistantArgs, ItemKind, ItemMatch
 
 MAX_ITEM_IDS = 5
 MAX_SUGGESTIONS = 2
@@ -146,7 +146,8 @@ def _candidate_options(item_ids: list[str], context: RuleContext) -> list[Option
 
 def _require_items(args: AssistantArgs, context: RuleContext) -> PolicyResult:
     """CLARIFY with NO_ITEMS when no item was mentioned."""
-    if not args.items:
+    named = [mention for mention in args.items if mention.jenis != ItemKind.UMUM]
+    if not named:
         return _clarify(PolicyReason.NO_ITEMS, args)
     return _proceed(args)
 
@@ -158,22 +159,21 @@ def _reject_unknown_items(args: AssistantArgs, context: RuleContext) -> PolicyRe
     When none was found, CLARIFY for the first mention without item_ids: ITEM_UNCLEAR with
     candidate buttons when it has weak_candidates, otherwise ITEM_NOT_FOUND.
     """
-    found = [mention for mention in args.items if mention.item_ids]
-    missing = [mention for mention in args.items if not mention.item_ids]
+    found = [mention for mention in args.items if mention.jenis == ItemKind.KATALOG]
+    missing = [mention for mention in args.items if mention.jenis == ItemKind.TIDAK_DIKENAL]
     if found and missing:
         weak = list(dict.fromkeys(item_id for mention in missing for item_id in mention.weak_candidates))
         return PolicyResult(
             PolicyOutcome.PROCEED, PolicyReason.OK, args.model_copy(update={"items": found}),
             options=_candidate_options(weak, context), not_found=missing,
         )
-    for mention in args.items:
-        if not mention.item_ids:
-            if mention.weak_candidates:
-                return _clarify(
-                    PolicyReason.ITEM_UNCLEAR, args, options=_candidate_options(mention.weak_candidates, context)
-                )
-            else:
-                return _clarify(PolicyReason.ITEM_NOT_FOUND, args)
+    for mention in missing:
+        if mention.weak_candidates:
+            return _clarify(
+                PolicyReason.ITEM_UNCLEAR, args, options=_candidate_options(mention.weak_candidates, context)
+            )
+        else:
+            return _clarify(PolicyReason.ITEM_NOT_FOUND, args)
     return _proceed(args)
 
 

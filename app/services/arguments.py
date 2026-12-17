@@ -23,6 +23,7 @@ from app.intent.policy import CONDITION_RE, stock_conditions
 from app.schemas.assistant import AssistantFunction
 from app.schemas.assistant_internal import (
     AssistantArgs,
+    ItemKind,
     ItemMatch,
     OrderStatus,
     RecapFocus,
@@ -54,7 +55,7 @@ STOP_WORDS = frozenset(
         "ya", "yang", "yg", "nggak", "ngga", "enggak", "engga", "gk" ,"lusa",
         "mau", "di", "dari", "bisa",
         "diservis", "service", "perbaikan", "dibaikin", "dibenerin", "benerin", "dibetulin",
-        "betulin", "reparasi", "direparasi", "maintenance",
+        "betulin", "reparasi", "direparasi", "maintenance", "saja",
     }
 )
 # Words that end a customer name or can never be one, besides catalog words and order codes.
@@ -132,6 +133,12 @@ NAME_FOLLOWERS = frozenset(
         "pesen", "sudah", "udah", "yg",
     }
 )
+GENERIC_WORDS = frozenset(
+    {
+        "alat", "alatnya", "barang", "barangnya", "semua", "semuanya", "seluruh", "toko",
+    }
+)
+
 MAX_NAME_WORDS = 3
 WORD = re.compile(r"[\w\-]+")
 
@@ -623,19 +630,27 @@ def _hides_second_item(words: list[str], catalog: list[dict], matcher: ItemMatch
                 return True
     return False
 
+def _is_generic(segment: str) -> bool:
+    """
+    to filter/catch common or generic words, so that extractor argument does not mistake it for specific item
+    """
+    return all(word in GENERIC_WORDS for word in segment.split())
 
 def _match_segment(segment: str, catalog: list[dict], matcher: ItemMatcher) -> ItemMatch:
-    """One id for a sure match, the candidates for a review match, otherwise no id and up to
-    MAX_CANDIDATES weak candidates from the category of the closest one.
     """
+    Match a segment of text to items in catalog or label generic words as UMUM, and unrecognized words as TIDAK_DIKENAL
+    Return ItemMatch with its label, the item ids of a catalog mentions or weak candidate of an unrecognized one
+    """
+    if _is_generic(segment):
+        return ItemMatch(raw_name=segment, jenis=ItemKind.UMUM)
     ranked = _rank(segment, catalog, matcher)
     decision = matcher.decide(ranked[0][1]) if ranked else "not_found"
     if decision == "auto":
-        return ItemMatch(raw_name=segment, item_ids=[ranked[0][0]])
+        return ItemMatch(raw_name=segment, jenis=ItemKind.KATALOG, item_ids=[ranked[0][0]])
     if decision == "review":
         ids = [item_id for item_id, score in ranked if score >= AMBIGUOUS_MIN]
-        return ItemMatch(raw_name=segment, item_ids=ids[:MAX_CANDIDATES])
+        return ItemMatch(raw_name=segment, jenis=ItemKind.KATALOG, item_ids=ids[:MAX_CANDIDATES])
     weak = [item_id for item_id, score in ranked if score >= WEAK_MIN]
     category = {item["item_id"]: item["category"] for item in catalog}
     same = [item_id for item_id in weak if category[item_id] == category[weak[0]]]
-    return ItemMatch(raw_name=segment, weak_candidates=same[:MAX_CANDIDATES])
+    return ItemMatch(raw_name=segment, jenis=ItemKind.TIDAK_DIKENAL, weak_candidates=same[:MAX_CANDIDATES])
