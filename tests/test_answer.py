@@ -607,7 +607,7 @@ class TestPesananMasuk:
     def test_menyebut_nama(self):
         orders = [order("ORD-1", OrderStatus.DIAJUKAN, name="Rudi H."), order("ORD-2", OrderStatus.DISIAPKAN, name="Rafi A.")]
         text, card = answer_orders_created(orders, TODAY, AS_OF)
-        assert text == "2 pesanan masuk hari ini: Rudi H., Rafi A."
+        assert text == "2 pesanan masuk hari ini: Rudi H. (diajukan), Rafi A. (disiapkan)."
         assert [row.label for row in card.rows] == ["Rudi H. · ORD-1", "Rafi A. · ORD-2"]
         assert card.function == AssistantFunction.REKAP_HARIAN
 
@@ -618,7 +618,7 @@ class TestPesananMasuk:
 
     def test_tanggal_lain(self):
         text, _ = answer_orders_created([order(name="Rani S.")], date(2026, 12, 4), AS_OF)
-        assert text == "1 pesanan masuk 4 Des: Rani S."
+        assert text == "1 pesanan masuk 4 Des: Rani S. (sudah diambil)."
 
     def test_lebih_dari_lima_hanya_dihitung(self):
         many = [order(f"ORD-{i}", name=f"Nama{i} X.") for i in range(7)]

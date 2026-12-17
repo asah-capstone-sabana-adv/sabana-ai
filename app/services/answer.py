@@ -344,6 +344,13 @@ def _names_tail(orders: Collection[OrderResult]) -> str:
     return ": " + ", ".join(order.customer_short for order in orders)
 
 
+def _names_with_status_tail(orders: Collection[OrderResult]) -> str:
+    """": Rudi H. (disiapkan), Nanda P. (diajukan)" for up to MAX_ROWS orders; empty for more."""
+    if not orders or len(orders) > MAX_ROWS:
+        return ""
+    return ": " + ", ".join(f"{order.customer_short} ({_STATUS_WORDS[order.status]})" for order in orders)
+
+
 def _sentence(text: str) -> str:
     """`text` closed by one period; a short name ("Rudi H.") already ends with one."""
     return text if text.endswith(".") else f"{text}."
@@ -454,15 +461,15 @@ def _answer_recap_focuses(recap, focuses, as_of, label) -> tuple[str, DataCard]:
     return " ".join(sentences), card
 
 def answer_orders_created(orders: list[OrderResult], day: date, as_of: datetime) -> tuple[str, DataCard]:
-    """Answer and card for the orders created on `day` (K5): "3 pesanan masuk hari ini: Rudi H.,
-    Rafi A., Nanda P."; names up to MAX_ROWS orders, otherwise only the count. One card row per
-    order, in the order given (oldest first), at most MAX_ROWS.
+    """Answer and card for the orders created on `day` (K5): "2 pesanan masuk hari ini: Rudi H.
+    (disiapkan), Nanda P. (diajukan)."; names with their status up to MAX_ROWS orders, otherwise
+    only the count. One card row per order, in the order given (oldest first), at most MAX_ROWS.
     """
     label = _date_label(day, as_of)
     if not orders:
         text = f"Tidak ada pesanan yang masuk {label}."
     else:
-        text = _sentence(f"{len(orders)} pesanan masuk {label}{_names_tail(orders)}")
+        text = _sentence(f"{len(orders)} pesanan masuk {label}{_names_with_status_tail(orders)}")
     rows = [DataRow(label=_order_label(order), value=_order_value(order)) for order in orders]
     card = _card(AssistantFunction.REKAP_HARIAN, as_of, rows)
     if card.truncated:

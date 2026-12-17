@@ -245,8 +245,10 @@ class CreatedOrdersFs(FakeFs):
         self.requests.append(request)
         base = load("order_detail.json")["data"]
         orders = [
-            {**base, "id": "ORD-202612-0001", "customer_name": "Rudi Hartono", "created_at": "2026-12-01T18:00:00Z"},
-            {**base, "id": "ORD-202612-0002", "customer_name": "Rafi Ahmad", "created_at": "2026-12-02T00:30:00Z"},
+            {**base, "id": "ORD-202612-0001", "status": "DISIAPKAN", "customer_name": "Rudi Hartono",
+             "created_at": "2026-12-01T18:00:00Z"},
+            {**base, "id": "ORD-202612-0002", "status": "DIAJUKAN", "customer_name": "Rafi Ahmad",
+             "created_at": "2026-12-02T00:30:00Z"},
             {**base, "id": "ORD-202611-0009", "customer_name": "Nanda Putri", "created_at": "2026-12-01T10:00:00Z"},
         ]
         page = {"data": orders, "pagination": {"page": 1, "limit": 100, "total_items": 3, "total_pages": 1}}
@@ -278,12 +280,34 @@ class TestRekapTanggalDanPesananMasuk:
         data = ask("ada berapa pesanan yang masuk hari ini?").json()
 
         assert (data["status"], data["meta"]["function"]) == ("answered", "rekap_harian")
-        assert data["answer"] == "2 pesanan masuk hari ini: Rudi H., Rafi A."
+        assert data["answer"] == "2 pesanan masuk hari ini: Rudi H. (disiapkan), Rafi A. (diajukan)."
         assert data["meta"]["answered_by"] == "template"
         assert data["meta"]["args"]["recap_focuses"] == ["masuk"]
         assert [row["label"].split(" · ")[1] for row in data["data"]["rows"]] == ["ORD-202612-0001", "ORD-202612-0002"]
         assert all(not request.url.path.endswith("/recaps/daily") for request in fs.requests)
 
+
+    # The narrow recap phrases are routed by rule, so the real router sends them to rekap_harian.
+    def test_pesanan_masuk_lewat_router_asli(self, serve):
+        serve(CreatedOrdersFs())
+        data = ask("ada berapa pesanan yang masuk hari ini?").json()
+
+        assert (data["status"], data["meta"]["function"]) == ("answered", "rekap_harian")
+        assert data["answer"].startswith("2 pesanan masuk hari ini:")
+
+    def test_siapa_yang_mengambil_lewat_router_asli(self, serve):
+        data = ask("siapa yang akan mengambil sewaan?").json()
+
+        assert (data["status"], data["meta"]["function"]) == ("clarify", "rekap_harian")
+        assert [option["label"] for option in data["options"]] == ["Hari ini", "Besok", "Lusa"]
+
+    def test_siapa_yang_ambil_bertanggal_lewat_router_asli(self, serve):
+        fs = serve()
+        data = ask("siapa aja yg ambil tanggal 15?").json()
+
+        assert (data["status"], data["meta"]["function"]) == ("answered", "rekap_harian")
+        assert data["meta"]["args"]["date_from"] == "2026-12-15"
+        assert next(r for r in fs.requests if r.url.path.endswith("/recaps/daily")).url.params["date"] == "2026-12-15"
 
     @pytest.mark.asyncio
     async def test_nama_pesanan_masuk_disamarkan_di_jejak(self):

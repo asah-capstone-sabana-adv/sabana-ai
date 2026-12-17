@@ -46,6 +46,12 @@ ANOMALY_RE = _rx(ANOMALY_PHRASES)
 CONDITION_RE = _rx([*(word for words in CONDITION_WORDS.values() for word in words), *CONDITION_PHRASES])
 CONDITION_EXCEPTION_RE = _rx(CONDITION_EXCEPTIONS)
 CONDITION_RES = {condition: _rx(words) for condition, words in CONDITION_WORDS.items()}
+# Narrow recap phrases the router model misroutes: the orders created today (S35) and who picks
+# up ("siapa yang akan mengambil", S33). Matched on the tidied text by `match_operational_request`.
+RECAP_PHRASE_RES: tuple[re.Pattern[str], ...] = (
+    re.compile(r"\bpesanan\s+(?:yang\s+|yg\s+)?masuk\s+hari\s+ini\b"),
+    re.compile(r"\bsiapa\s+(?:saja\s+|aja\s+)?(?:yang\s+|yg\s+)(?:akan\s+|mau\s+)?(?:mengambil|ambil|ngambil)\b"),
+)
 
 # Words of the messages that ask nothing and are answered without the router: greetings, thanks
 # and acknowledgements, and the words used to address the assistant. Matched by `is_greeting` and
@@ -177,8 +183,10 @@ def match_operational_request(text: str) -> AssistantFunction | None:
     `AssistantFunction.DAFTAR_ANOMALI` when it asks what is out of the ordinary ("anomali", "ada
     yang janggal hari ini?", "ada masalah apa hari ini"), and `AssistantFunction.KONDISI_STOK`
     when it asks which units are dirty, being washed, broken, or in repair ("ada alat yang rusak
-    ga?", "tenda 4 orang ada yang diservis?", "kondisi alat gimana"). Any other text, including
-    plain recap and stock questions, returns None so that the router model decides.
+    ga?", "tenda 4 orang ada yang diservis?", "kondisi alat gimana"), and
+    `AssistantFunction.REKAP_HARIAN` for the narrow recap phrases of `RECAP_PHRASE_RES` ("ada
+    berapa pesanan yang masuk hari ini?", "siapa yang akan mengambil sewaan?"). Any other text,
+    including other recap and stock questions, returns None so that the router model decides.
 
     Matching ignores case, extra spaces and punctuation, and looks for whole words or phrases
     from `BRIEFING_PHRASES`, `ANOMALY_PHRASES`, and `CONDITION_WORDS` and `CONDITION_PHRASES`.
@@ -186,7 +194,7 @@ def match_operational_request(text: str) -> AssistantFunction | None:
     ("alat yang sering rusak apa aja", "sop cuci sleeping bag gimana"): those are statistics or
     how-to questions, and go to the router.
     A text with phrases of several functions takes the first in the order briefing, anomaly list,
-    stock condition: the briefing already contains the anomaly list, and an anomaly phrase is a
+    stock condition, recap phrase: the briefing already contains the anomaly list, and an anomaly phrase is a
     more specific request than a condition word ("ada stok rusak yang janggal" is an anomaly
     question). Pure: no I/O, no model.
     """
@@ -198,6 +206,9 @@ def match_operational_request(text: str) -> AssistantFunction | None:
         return AssistantFunction.DAFTAR_ANOMALI
     if CONDITION_RE.search(tidy) and not CONDITION_EXCEPTION_RE.search(tidy):
         return AssistantFunction.KONDISI_STOK
+    if any(pattern.search(tidy) for pattern in RECAP_PHRASE_RES):
+        return AssistantFunction.REKAP_HARIAN
+    return None
 
 
 def stock_conditions(text: str) -> list[StockCondition]:

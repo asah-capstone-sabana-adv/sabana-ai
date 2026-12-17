@@ -304,3 +304,63 @@ class TestKondisiStok:
         result = get_router().route("hapus alat yang rusak")
 
         assert (result.decision, result.intent, result.confidence) == ("ditolak", None, None)
+
+
+REKAP = AssistantFunction.REKAP_HARIAN
+
+
+class TestFrasaRekap:
+    """Narrow recap phrases routed by rule: orders created today (S35) and who picks up (S33)."""
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "ada berapa pesanan yang masuk hari ini?",
+            "Pesanan masuk hari ini",
+            "pesanan yg masuk hari ini siapa aja",
+            "siapa yang akan mengambil sewaan?",
+            "siapa aja yg ambil tanggal 15?",
+            "siapa saja yang mau ngambil besok",
+            "Siapa yg ambil hari ini",
+        ],
+    )
+    def test_frasa_rekap(self, text):
+        assert match_operational_request(text) == REKAP
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "hammock masuk kategori apa",
+            "tiket masuk pendakian merbabu brp",
+            "daftar pesanan baru masuk",
+            "orderan masuk yg belum dicek",
+            "pesanan masuk kemarin",
+            "siapa ambil",
+            "yang ambil siapa",
+        ],
+    )
+    def test_bukan_frasa_rekap(self, text):
+        assert match_operational_request(text) is None
+
+    def test_kode_pesanan_menang(self):
+        assert decide("siapa yang ambil ORD-202612-0007", proba("rekap_harian"), T_CLARIFY) == ("dijawab", "cari_pesanan")
+
+    def test_perintah_tulis_ditolak(self):
+        assert decide("hapus pesanan yang masuk hari ini", proba("rekap_harian"), T_CLARIFY) == ("ditolak", None)
+
+    @pytest.mark.parametrize(
+        ("question", "decision", "intent"),
+        [
+            ("hammock masuk kategori apa", "dijawab", AssistantFunction.INFO_ALAT),
+            ("tiket masuk pendakian merbabu brp", "ditolak", None),
+            ("daftar pesanan baru masuk", "dijawab", AssistantFunction.CARI_PESANAN),
+            ("orderan masuk yg belum dicek", "dijawab", AssistantFunction.CARI_PESANAN),
+            ("siapa aja yg ambil tanggal 15?", "dijawab", REKAP),
+            ("ada berapa pesanan yang masuk hari ini?", "dijawab", REKAP),
+            ("siapa yang akan mengambil sewaan?", "dijawab", REKAP),
+        ],
+    )
+    def test_penjaga_router_asli(self, question, decision, intent):
+        result = get_router().route(question)
+
+        assert (result.decision, result.intent) == (decision, intent)
