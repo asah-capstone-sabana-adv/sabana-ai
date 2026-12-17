@@ -10,8 +10,9 @@ import asyncio
 import re
 import time
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime
+from enum import StrEnum
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -33,6 +34,7 @@ from app.schemas.assistant import (
 from app.schemas.assistant_internal import (
     AssistantArgs,
     ItemKind,
+    ItemMatch,
     LlmGate,
     OrderSearchResult,
     RecapFocus,
@@ -140,6 +142,59 @@ class Reply:
     facts: RecapResult | OrderSearchResult | None = None
     extra: str = "" # template paragraph added after any LLM phrasing, the LLM never sees it
     options: list[Option] = field(default_factory=list)
+
+
+class ReadinessCause(StrEnum):
+    """
+    Why the readiness chain runs for an order part: the part itself asked about readiness,
+    or a bare stock part was merged into it.
+    """
+
+    OWN_CUE = "own_cue"  # the question had a readiness cue
+    MERGED_STOCK = "merged_stock"  # stock part was merged into an order part
+
+
+class StockMention(StrEnum):
+    """
+    What the item mentions of a stock part point to, read from their item labels.
+    """
+
+    ITEMS = "items"  # the question mentions items, so the stock part is about them. At least one catalog item
+    NOT_FOUND = "not_found"  # no catalog item, at least one unknown name
+    BARE = "bare"  # generic words such as "alatnya" or "barangnya" or nothing
+
+
+class GenericItems(StrEnum):
+    """
+    generic words mentioned in question
+    """
+
+    ORDER = "order"  # "pesanan", "pesanannya"
+    ALL = "all"  # "semua", "semuanya"
+
+
+@dataclass(frozen=True)
+class PartDecision:
+    """
+    The decision for one part message, made once, then only ready by the answerer
+    """
+
+    function: AssistantFunction
+    text: str
+    args: AssistantArgs # arguments of extraction results
+    readiness: ReadinessCause | None = None # the readiness chain
+    stock: StockMention | None = None # the stock part
+
+
+@dataclass(frozen=True)
+class MessageContext:
+    """
+    The context of the whole message
+    """
+
+    parts: tuple[PartDecision, ...] # the parts of what will be answered, in order. Clarify if tuple is empty
+    merged: int = 0  # count of stock parts merged into order parts
+    generic_items: GenericItems | None = None  # the generic words mentioned in the question, if any
 
 
 async def answer_question(body: AskRequest, token: str, request_id: str, deps: AssistantDeps) -> AskResponse:
@@ -290,6 +345,41 @@ async def _answer_part(
     return _response(
         AssistantStatus.ANSWERED, text, request_id, data=reply.card, options=reply.options, answered_by=answered_by, **shared
     )
+
+def _stock_mentions(mentions: list[ItemMatch]) -> StockMention:
+    """the stock part mentions items, unknown names, or nothing (bare)"""
+    kinds = {mention.jenis for mention in mentions}
+    if ItemKind.KATALOG in kinds:
+        return StockMention.ITEMS
+    if ItemKind.TIDAK_DIKENAL in kinds:
+        return StockMention.NOT_FOUND
+    return StockMention.BARE
+
+def decide_context(parts: list[Part], body: AskRequest, deps: AssistantDeps, today: date) -> MessageContext:
+    """ Context Decision builder. A stock part without items names next to an order part
+    asks about the order's items. Drop the stock part and let the order part run the readiness chain
+    this function extract arguments once for each part"""
+    decided = []
+    for part in parts:
+        args = extract_args(part.text, part.function, body.catalog, today, deps.matcher)
+        readiness = stock = None
+        if part.function == AssistantFunction.CARI_PESANAN:
+            readiness = ReadinessCause.OWN_CUE if wants_readiness(part.text) else None
+        elif part.function == AssistantFunction.CARI_STOK:
+            stock = _stock_mentions(args.items)
+        decided.append(PartDecision(part.function, part.text, args, readiness=readiness, stock=stock))
+    orders = [d for d in decided if d.function == AssistantFunction.CARI_PESANAN]
+    bare   = [d for d in decided if d.stock == StockMention.BARE]
+    generic = GenericItems.ORDER if orders else GenericItems.ALL
+    if not orders or not bare:
+        return MessageContext(tuple(decided), generic_items=generic)
+    first = orders[0]
+    cause = first.readiness or ReadinessCause.MERGED_STOCK
+    kept  = tuple(
+        replace(first, readiness=cause) if d is first else d 
+        for d in decided if d.stock != StockMention.BARE)
+    return MessageContext(kept, merged=len(bare), generic_items=generic)
+
 
 def _merge_bare_stock(parts, body, deps, today) -> list[Part]:
     """A stock part without item names next to an order part asks about that order's items (R1b):
