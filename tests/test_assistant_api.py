@@ -21,7 +21,7 @@ from app.main import app
 from app.matching.ranker import get_ranker
 from app.routers.assistant import get_assistant_deps
 from app.schemas.assistant import AskResponse, AssistantFunction
-from app.schemas.assistant_internal import LlmReply, RecapFocus
+from app.schemas.assistant_internal import LlmReply, RecapFocus, StockFilter, StockScope
 from app.services import answer
 from app.services.assistant import (
     GREETING_OPTIONS,
@@ -672,6 +672,151 @@ class TestKondisiStok:
         data = ask("ada yang janggal, ada alat rusak ga").json()
 
         assert data["meta"]["function"] == "daftar_anomali"
+
+
+def shelf_item(item_id: str, name: str, on_shelf: int, total: int = 10) -> dict:
+    """An FS item with `on_shelf` units ready to rent (before orders) out of `total`."""
+    return {**load("item_tnd03.json")["data"], "item_id": item_id, "name": name,
+            "total_stok": total, "stok_tersedia": on_shelf}
+
+
+def booked_order(item_id: str, quantity: int, pickup: str, back: str) -> dict:
+    return {**load("order_detail.json")["data"], "status": "DISIAPKAN", "pickup_date": pickup,
+            "return_date": back, "items": [{"item_id": item_id, "item_name": "alat", "quantity": quantity}]}
+
+
+def shelf_fs(**kwargs) -> AnomalyFs:
+    """Three items: a tent with nothing on the shelf, a sleeping bag with 2 of 30 units, a stove with 6."""
+    items = [
+        shelf_item("TND-03", "Tenda Kapasitas 4", on_shelf=0),
+        shelf_item("TDR-01", "Sleeping Bag Polar Standar", on_shelf=2, total=30),
+        shelf_item("MSK-01", "Kompor Portable", on_shelf=6),
+    ]
+    return AnomalyFs(items=items, **kwargs)
+
+
+class TestStokSemuaAlat:
+    """All-items stock questions (S01-S05). The keyword rule routes them; the scope is set on the
+    extracted arguments here, so these tests do not depend on how `arguments.py` reads it."""
+
+    @pytest.fixture
+    def scope(self, monkeypatch):
+        """Sets `stock_scope` on every extraction; returns a function that picks the scope."""
+        from app.services import assistant
+
+        real = assistant.extract_args
+        chosen: list[StockScope] = [StockScope(filter=StockFilter.SEMUA)]
+
+        def extract(*args, **kwargs):
+            return real(*args, **kwargs).model_copy(update={"stock_scope": chosen[0]})
+
+        monkeypatch.setattr(assistant, "extract_args", extract)
+
+        def pick(stock_filter: StockFilter, **fields) -> None:
+            chosen[0] = StockScope(filter=stock_filter, **fields)
+
+        return pick
+
+    def test_habis(self, serve, scope):
+        scope(StockFilter.HABIS)
+        fs = serve(shelf_fs())
+        data = ask("barang habis stok?").json()
+
+        assert (data["status"], data["meta"]["function"], data["meta"]["answered_by"]) == (
+            "answered", "cari_stok", "template",
+        )
+        assert data["answer"] == "Ada 1 jenis alat yang habis hari ini: Tenda Kapasitas 4."
+        assert [(r["label"], r["value"]) for r in data["data"]["rows"]] == [
+            ("Tenda Kapasitas 4", "ready 0 · kotor 1 · dicuci 1 · rusak 1 · diperbaiki 1 · total 10"),
+        ]
+        assert data["meta"]["args"] == {"stock_scope": "habis"}
+        assert data["meta"]["router_confidence"] is None
+        assert sorted(fs.paths()) == ["/items", "/orders", "/orders"]
+        assert AskResponse.model_validate(data)
+
+    def test_menipis(self, serve, scope):
+        scope(StockFilter.MENIPIS)
+        serve(shelf_fs())
+        data = ask("list barang dengan stok menipis").json()
+
+        assert data["status"] == "answered"
+        assert data["answer"].startswith("Ada 1 jenis alat yang stoknya menipis hari ini")
+        assert data["answer"].endswith(": Sleeping Bag Polar Standar (2 unit).")
+
+    def test_kelompok(self, serve, scope):
+        scope(StockFilter.TERSEDIA, group="kategori Tenda", item_ids=["TND-03"])
+        serve(shelf_fs())
+        data = ask("tenda yang tersedia hari ini apa saja").json()
+
+        assert (data["status"], data["answer"]) == ("answered", "Tidak ada alat kategori Tenda yang tersedia hari ini.")
+        assert data["data"]["rows"] == []
+
+    def test_lebih_dari_lima_dihitung_dengan_petunjuk_menu(self, serve, scope):
+        scope(StockFilter.TERSEDIA)
+        serve(AnomalyFs(items=[shelf_item(f"KMP-{n:02d}", f"Kompor {n}", on_shelf=n) for n in range(1, 8)]))
+        data = ask("alat apa saja yang ready").json()
+
+        assert data["answer"] == (
+            "Ada 7 jenis alat yang tersedia hari ini, total 28 unit ready.\n\n"
+            "Untuk melihat rincian lengkap, buka menu Stok Alat."
+        )
+        assert (len(data["data"]["rows"]), data["data"]["total_rows"], data["data"]["truncated"]) == (5, 7, True)
+
+    def test_tanggal_depan_memakai_pesanan(self, serve, scope):
+        scope(StockFilter.HABIS)
+        serve(shelf_fs(prepared=[booked_order("MSK-01", 6, "2026-12-03", "2026-12-04")]))
+        data = ask("barang apa yang kosong besok?").json()
+
+        assert data["answer"] == "Ada 2 jenis alat yang habis 3 Des: Tenda Kapasitas 4, Kompor Portable."
+        assert data["meta"]["args"] == {"date_from": "2026-12-03", "date_to": "2026-12-03", "stock_scope": "habis"}
+
+    def test_tanggal_lampau_ditanya_balik(self, serve, scope):
+        scope(StockFilter.HABIS)
+        fs = serve(shelf_fs())
+        data = ask("barang apa yang habis tgl 1?").json()
+
+        assert data["status"] == "clarify"
+        assert "hari ini sampai 60 hari ke depan" in data["answer"]
+        assert fs.paths() == []
+
+    def test_tanpa_llm_walau_menyala(self, serve, scope, monkeypatch):
+        called = []
+
+        async def compose(*args, **kwargs):
+            called.append(args)
+
+        monkeypatch.setattr("app.services.assistant.compose_llm_answer", compose)
+        scope(StockFilter.HABIS)
+        serve(shelf_fs(), gate=FakeGate(), llm_enabled=True)
+        data = ask("barang habis stok?").json()
+
+        assert called == []
+        assert data["meta"]["answered_by"] == "template"
+
+    def test_fs_gagal_jadi_error(self, serve, scope):
+        scope(StockFilter.HABIS)
+        serve(AnomalyFs(status=503))
+        data = ask("barang habis stok?").json()
+
+        assert (data["status"], data["meta"]["function"], data["answer"]) == (
+            "error", "cari_stok", answer.answer_error(),
+        )
+
+    def test_pertanyaan_pesanan_tidak_ke_stok(self, serve):
+        data = ask("Pesanan atas nama Rafi Ahmad yang diambil besok, barangnya apa saja?").json()
+
+        assert data["meta"].get("function") != "cari_stok"
+
+
+@pytest.mark.parametrize(
+    ("question", "expected"),
+    [("barang habis stok?", "habis"), ("list barang dengan stok menipis", "menipis")],
+)
+def test_ekstraksi_cakupan_stok(serve, question, expected):
+    serve(shelf_fs())
+    data = ask(question).json()
+
+    assert (data["status"], data["meta"]["args"].get("stock_scope")) == ("answered", expected)
 
 
 class RouterMustNotRun:

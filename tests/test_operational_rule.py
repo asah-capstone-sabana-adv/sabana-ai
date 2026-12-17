@@ -7,6 +7,7 @@ import pytest
 
 from app.intent.features import INTENTS, OFF_SCOPE
 from app.intent.policy import (
+    asks_stock_list,
     decide,
     decided_by_rule,
     match_operational_request,
@@ -364,3 +365,106 @@ class TestFrasaRekap:
         result = get_router().route(question)
 
         assert (result.decision, result.intent) == (decision, intent)
+
+
+STOK = AssistantFunction.CARI_STOK
+
+
+class TestStokSemuaAlat:
+    """All-items stock questions routed by rule (S02-S05): a stock state with a stock noun, or a
+    list cue with a stock word; never with an order cue."""
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "barang habis stok?",
+            "list barang dengan stok menipis",
+            "tenda yang tersedia hari ini apa saja",
+            "stok yang kosong apa aja",
+            "alat apa saja yang ready besok",
+            "barang yang habis apa aja",
+            "ada stok tipis ga",
+            "barang apa yang kosong besok?",
+            "daftar stok tenda",
+            "  BARANG   HABIS STOK???  ",
+        ],
+    )
+    def test_pertanyaan_semua_alat(self, text):
+        assert match_operational_request(text) == STOK
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "Pesanan atas nama Rafi Ahmad yang diambil besok, barangnya apa saja?",
+            "pesanan Rafi barangnya apa saja",
+            "order yang barangnya habis",
+            "ORD-202612-0007 barangnya apa aja",
+            "stok yang disiapkan buat pesanan apa saja",
+        ],
+    )
+    def test_isyarat_pesanan_tidak_memicu(self, text):
+        assert match_operational_request(text) is None
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "stok tenda 4 orang",
+            "tenda apa saja",
+            "list alat",
+            "stok alat gimana",
+            "kompor masih ada stok?",
+            "habis",
+            "habisnya kapan",
+            "barang yang ketinggalan",
+        ],
+    )
+    def test_tanpa_pasangan_kata_tidak_memicu(self, text):
+        assert match_operational_request(text) is None
+
+    @pytest.mark.parametrize(
+        ("text", "expected"),
+        [
+            ("barang habis stok", True),
+            ("tenda yang tersedia apa saja", True),
+            ("pesanan barang habis", False),
+            ("atas nama rafi stok apa saja", False),
+            ("ord-202612-0007 stok apa saja", False),
+        ],
+    )
+    def test_asks_stock_list_pada_teks_rapi(self, text, expected):
+        assert asks_stock_list(text) is expected
+
+    @pytest.mark.parametrize(
+        ("text", "expected"),
+        [
+            ("ada alat rusak yang habis?", KONDISI),
+            ("briefing pagi, barang apa yang habis?", BRIEFING),
+            ("ada yang janggal, stok apa saja yang kosong", ANOMALI),
+        ],
+    )
+    def test_aturan_lain_lebih_dulu(self, text, expected):
+        assert match_operational_request(text) == expected
+
+    def test_perintah_tulis_tetap_ditolak(self):
+        for question in ["kosongkan stok tenda", "tandai barang habis stok", "hapus daftar stok yang habis"]:
+            assert decide(question, proba("cari_stok"), T_CLARIFY) == ("ditolak", None)
+
+    @pytest.mark.parametrize("question", ["barang habis stok?", "tenda yang tersedia hari ini apa saja"])
+    def test_aturan_mengalahkan_model_apa_pun_keyakinannya(self, question):
+        for intent, value in [("cari_pesanan", 0.95), ("tidak_dikenal", 0.99), ("cari_stok", 0.3)]:
+            assert decide(question, proba(intent, value), T_CLARIFY) == ("dijawab", "cari_stok")
+        assert decided_by_rule(question) is True
+
+    @pytest.mark.parametrize(
+        "question", ["barang habis stok?", "list barang dengan stok menipis", "stok yang kosong apa aja"]
+    )
+    def test_router_tanpa_keyakinan_karena_aturan(self, question):
+        result = get_router().route(question)
+
+        assert (result.decision, result.intent, result.confidence) == ("dijawab", STOK, None)
+
+    def test_router_pertanyaan_pesanan_tetap_ke_model(self):
+        result = get_router().route("pesanan Rafi barangnya apa saja")
+
+        assert (result.decision, result.intent) == ("dijawab", AssistantFunction.CARI_PESANAN)
+        assert result.confidence is not None

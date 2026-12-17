@@ -34,6 +34,24 @@ class RecapFocus(StrEnum):
     MASUK = "masuk"  # orders created on the date (K5); not a group of the FS recap
 
 
+class StockFilter(StrEnum):
+    """Which items an all-items stock question asks about (`StockScope`)."""
+
+    SEMUA = "semua"  # every item
+    TERSEDIA = "tersedia"  # ready > 0
+    HABIS = "habis"  # ready = 0
+    MENIPIS = "menipis"  # ready > 0 and (ready < 3 units or ready <= 10% of the total)
+
+
+class StockScope(BaseModel):
+    """An all-items stock question ("barang apa yang habis?", "tenda yang tersedia apa saja"):
+    every item, or one group of items, filtered by `filter`."""
+
+    filter: StockFilter
+    group: str | None = Field(default=None, description="How the group is named in the answer, e.g. 'kategori Tenda'.")
+    item_ids: list[str] | None = Field(default=None, description="Ids of the group; None for every item.")
+
+
 class StockCondition(StrEnum):
     """Unit condition a `kondisi_stok` question asks about; declaration order is the order of the answer."""
 
@@ -102,6 +120,9 @@ class AssistantArgs(BaseModel):
 
     items: list[ItemMatch] = Field(
         default_factory=list, description="cari_stok and info_alat; kondisi_stok when an item is named."
+    )
+    stock_scope: StockScope | None = Field(
+        default=None, description="cari_stok: an all-items question; `items` is then empty."
     )
     date_from: date | None = Field(default=None, description="rekap_harian.")
     date_to: date | None = None

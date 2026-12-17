@@ -358,7 +358,8 @@ def decide_context(parts: list[Part], body: AskRequest, deps: AssistantDeps, tod
         if part.function == AssistantFunction.CARI_PESANAN:
             readiness = ReadinessCause.OWN_CUE if wants_readiness(part.text) else None
         elif part.function == AssistantFunction.CARI_STOK:
-            stock = _stock_mentions(args.items)
+            scope = args.stock_scope
+            stock = StockMention.ITEMS if scope and scope.item_ids else _stock_mentions(args.items)
         decided.append(PartDecision(part.function, part.text, args, readiness=readiness, stock=stock))
     orders = [d for d in decided if d.function == AssistantFunction.CARI_PESANAN]
     bare   = [d for d in decided if d.stock == StockMention.BARE]
@@ -562,8 +563,9 @@ def customer_names(facts: RecapResult | OrderSearchResult | None) -> list[str]:
 
 def summarize_args(args: AssistantArgs) -> dict[str, Any]:
     """The filled arguments for `meta.args`: item_ids (all ids of all mentions, flat), date_from,
-    date_to (ISO text), order_code, order_status (its value), recap_focuses (their value), customer_name,
-    and conditions (their values). Empty ones are left out.
+    date_to (ISO text), order_code, order_status (its value), recap_focuses (their value),
+    stock_scope (its filter value), customer_name, and conditions (their values). Empty ones are
+    left out.
     """
     item_ids = [item_id for mention in args.items for item_id in mention.item_ids]
     args_dict: dict[str, Any] = {}
@@ -579,6 +581,8 @@ def summarize_args(args: AssistantArgs) -> dict[str, Any]:
         args_dict["order_status"] = args.order_status.value
     if args.recap_focuses:
         args_dict["recap_focuses"] = args.recap_focuses
+    if args.stock_scope:
+        args_dict["stock_scope"] = args.stock_scope.filter.value
     if args.customer_name:
         args_dict["customer_name"] = args.customer_name
     if args.conditions:
@@ -608,7 +612,9 @@ async def reply_stock(
     checked: PolicyResult, body: AskRequest, token: str, deps: AssistantDeps, today: date, as_of: datetime
 ) -> Reply:
     """Stock of every item id in `checked.args.items`, phrased by the template, with `with_not_found`
-    and `with_unchecked`."""
+    and `with_unchecked`. An all-items question (`checked.args.stock_scope`) goes to `reply_stock_all`."""
+    if checked.args.stock_scope is not None:
+        return await reply_stock_all(checked, body, token, deps, today, as_of)
     item_ids = [item_id for mention in checked.args.items for item_id in mention.item_ids]
     args = checked.args
     if args.date_from is not None and (args.date_from, args.date_to) != (today, today):
@@ -619,6 +625,24 @@ async def reply_stock(
         text, card = answer.answer_stock(args.items, stock, as_of=as_of)
     text = with_unchecked(with_not_found(text, checked, body), checked.unchecked_items)
     return Reply(text=text, card=card, options=checked.options)
+
+
+async def reply_stock_all(
+    checked: PolicyResult, body: AskRequest, token: str, deps: AssistantDeps, today: date, as_of: datetime
+) -> Reply:
+    """Stock over every item, or one group, filtered by `checked.args.stock_scope` (S01-S05);
+    template only. For a range other than today, `ready` is the fewest units free on any day of
+    it; more items than the answer names add the stock menu hint as `Reply.extra`."""
+    args = checked.args
+    dated = args.date_from is not None and (args.date_from, args.date_to) != (today, today)
+    if dated:
+        stocks = await deps.fs.get_all_stock(token, today, args.date_from, args.date_to)
+        label = answer._range_label(args.date_from, args.date_to)
+    else:
+        stocks = await deps.fs.get_all_stock(token, today)
+        label = "hari ini"
+    text, card, hint = answer.answer_stock_all(stocks, args.stock_scope, label, as_of=as_of)
+    return Reply(text=text, card=card, extra=hint)
 
 async def reply_info(
     checked: PolicyResult, body: AskRequest, token: str, deps: AssistantDeps, today: date, as_of: datetime

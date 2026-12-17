@@ -6,7 +6,9 @@ into the `answer` sentence(s) and the `DataCard` of `AskResponse`. No backend or
 Rules (design `docs/assistant/agentic_ai_brainstorm.md`, sections 8.2-8.5):
 - `cari_stok` and `info_alat`: one sentence per item, at most `MAX_ITEMS` items. When more items
   were asked, the first five are answered and one extra sentence names the unchecked ones.
-  An ambiguous mention shows every candidate (at most 3) as rows.
+  An ambiguous mention shows every candidate (at most 3) as rows. An all-items `cari_stok`
+  question (`answer_stock_all`) names up to `MAX_LISTED` items; more are only counted, and a
+  menu hint points to the stock menu.
 - `rekap_harian` and `cari_pesanan`: two or three sentences with the totals. A recap focused on
   pickup or on preparing, and the unfocused recap after its totals, also name the orders to
   prepare by status: DIAJUKAN ones "telah diajukan dan perlu disiapkan", DISIAPKAN ones "sudah
@@ -48,8 +50,10 @@ from app.schemas.assistant_internal import (
     RecapFocus,
     RecapResult,
     StockCondition,
+    StockFilter,
     StockOnDate,
     StockResult,
+    StockScope,
 )
 from app.schemas.extract import CatalogItem
 from app.services.order_chain import ItemReadiness, ReadinessKind
@@ -57,6 +61,11 @@ from app.services.selection import RecapSelection, select_recap
 
 MAX_ITEMS = 5
 MAX_ROWS = 5
+MAX_LISTED = MAX_ROWS  # all-items stock: more results than this are counted, then a menu hint
+LOW_STOCK_UNITS = 3  # running low: ready below this many units ...
+LOW_STOCK_SHARE = 0.10  # ... or at most this share of the total
+# Menu hint: text only, the last paragraph of the answer (added by the assistant as `Reply.extra`).
+STOCK_MENU_HINT = "Untuk melihat rincian lengkap, buka menu Stok Alat."
 
 WIB = timezone(timedelta(hours=7))
 _MONTHS = ("Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des")
@@ -208,6 +217,64 @@ def answer_stock(
     rows = [DataRow(label=stocks[i].name, value=_stock_value(stocks[i])) for i in chosen]
     answer = " ".join(_item_tail(sentences, unchecked, not_found))
     return answer, _card(AssistantFunction.CARI_STOK, as_of, rows)
+
+
+# cari_stok over every item (or one group of items)
+def is_running_low(stock: StockResult) -> bool:
+    """Ready above zero and below LOW_STOCK_UNITS, or at most LOW_STOCK_SHARE of the total (S05)."""
+    return stock.ready > 0 and (stock.ready < LOW_STOCK_UNITS or stock.ready <= LOW_STOCK_SHARE * stock.total)
+
+
+_FILTERS = {
+    StockFilter.SEMUA: lambda stock: True,
+    StockFilter.TERSEDIA: lambda stock: stock.ready > 0,
+    StockFilter.HABIS: lambda stock: stock.ready == 0,
+    StockFilter.MENIPIS: is_running_low,
+}
+_FILTER_WORDS = {
+    StockFilter.SEMUA: "tercatat",
+    StockFilter.TERSEDIA: "tersedia",
+    StockFilter.HABIS: "habis",
+    StockFilter.MENIPIS: "stoknya menipis",
+}
+
+
+def answer_stock_all(
+    stocks: list[StockResult], scope: StockScope, day_label: str, as_of: datetime
+) -> tuple[str, DataCard, str]:
+    """Answer, card, and menu hint ("" when none) for an all-items `cari_stok` question.
+
+    `stocks` are every active item; the scope keeps its group and filter. Up to MAX_LISTED items
+    are named in the answer; more are only counted and the hint points to the stock menu. The card
+    lists the scarcest items first. `day_label` is "hari ini" or the date of the question.
+    """
+    group = [s for s in stocks if scope.item_ids is None or s.item_id in scope.item_ids]
+    chosen = sorted((s for s in group if _FILTERS[scope.filter](s)), key=lambda s: s.ready)
+    subject = f"alat {scope.group}" if scope.group else "alat"
+    units = sum(s.ready for s in chosen)
+    count = len(chosen)
+    if scope.filter == StockFilter.SEMUA:
+        head = f"Ada {count} jenis {subject} di toko, total {units} unit ready {day_label}"
+    elif scope.filter == StockFilter.TERSEDIA:
+        head = f"Ada {count} jenis {subject} yang tersedia {day_label}, total {units} unit ready"
+    elif scope.filter == StockFilter.HABIS:
+        head = f"Ada {count} jenis {subject} yang habis {day_label}"
+    else:
+        head = (
+            f"Ada {count} jenis {subject} yang stoknya menipis {day_label} "
+            f"(ready kurang dari {LOW_STOCK_UNITS} unit atau paling banyak {LOW_STOCK_SHARE:.0%} dari total)"
+        )
+    if not chosen:
+        text = f"Tidak ada {subject} yang {_FILTER_WORDS[scope.filter]} {day_label}."
+    elif count <= MAX_LISTED and scope.filter == StockFilter.HABIS:
+        text = f"{head}: " + ", ".join(s.name for s in chosen) + "."
+    elif count <= MAX_LISTED:
+        text = f"{head}: " + ", ".join(f"{s.name} ({s.ready} unit)" for s in chosen) + "."
+    else:
+        text = f"{head}."
+    rows = [DataRow(label=s.name, value=_stock_value(s)) for s in chosen]
+    hint = STOCK_MENU_HINT if count > MAX_LISTED else ""
+    return text, _card(AssistantFunction.CARI_STOK, as_of, rows), hint
 
 
 def _range_label(first: date, last: date) -> str:

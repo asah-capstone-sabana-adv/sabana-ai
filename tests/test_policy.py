@@ -11,6 +11,8 @@ from app.schemas.assistant_internal import (
     ItemMatch,
     OrderStatus,
     StockCondition,
+    StockFilter,
+    StockScope,
 )
 from app.services.policy import (
     PolicyOutcome,
@@ -148,6 +150,40 @@ class TestTanpaAlat:
         result = check(function)
         assert (result.outcome, result.reason) == (PolicyOutcome.CLARIFY, PolicyReason.NO_ITEMS)
         assert result.options == []
+
+
+class TestStokSemuaAlat:
+    """An all-items stock question (`stock_scope`) names no item and is not asked back for one."""
+
+    SCOPE = StockScope(filter=StockFilter.HABIS)
+
+    def test_tanpa_alat_lanjut(self):
+        result = check(STOK, stock_scope=self.SCOPE)
+        assert (result.outcome, result.reason) == (PolicyOutcome.PROCEED, PolicyReason.OK)
+        assert result.args.stock_scope == self.SCOPE
+
+    def test_kata_umum_saja_lanjut(self):
+        result = check(STOK, stock_scope=self.SCOPE, items=[mention("barang", jenis=ItemKind.UMUM)])
+        assert (result.outcome, result.reason) == (PolicyOutcome.PROCEED, PolicyReason.OK)
+
+    def test_kelompok_lanjut(self):
+        group = StockScope(filter=StockFilter.TERSEDIA, group="kategori Kompor", item_ids=["MSK-01", "MSK-02"])
+        result = check(STOK, stock_scope=group)
+        assert result.outcome == PolicyOutcome.PROCEED
+        assert result.args.stock_scope == group
+
+    def test_tanggal_tetap_diperiksa(self):
+        result = check(STOK, stock_scope=self.SCOPE, date_from=days(-1), date_to=days(-1))
+        assert (result.outcome, result.reason) == (PolicyOutcome.CLARIFY, PolicyReason.STOCK_DATE_UNAVAILABLE)
+
+    def test_rentang_tanggal_dirapikan(self):
+        result = check(STOK, stock_scope=self.SCOPE, date_from=days(9), date_to=days(7))
+        assert result.outcome == PolicyOutcome.PROCEED
+        assert (result.args.date_from, result.args.date_to) == (days(7), days(9))
+
+    def test_tanpa_cakupan_tetap_ditanya_alatnya(self):
+        result = check(STOK, items=[mention("barang", jenis=ItemKind.UMUM)])
+        assert (result.outcome, result.reason) == (PolicyOutcome.CLARIFY, PolicyReason.NO_ITEMS)
 
 
 class TestAlatTidakKetemu:

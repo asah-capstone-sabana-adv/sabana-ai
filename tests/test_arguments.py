@@ -19,6 +19,7 @@ from app.schemas.assistant_internal import (
     OrderStatus,
     RecapFocus,
     StockCondition,
+    StockFilter,
 )
 from app.schemas.extract import CatalogItem
 from app.services.arguments import (
@@ -37,6 +38,10 @@ from app.services.arguments import (
     extract_order_code,
     extract_order_status,
     extract_recap_focuses,
+    extract_stock_scope,
+    item_group,
+    name_family,
+    stock_filter,
 )
 
 TODAY = date(2026, 12, 2)
@@ -909,3 +914,80 @@ class TestInvarianJenis:
     def test_ditolak(self, kwargs):
         with pytest.raises(ValidationError):
             ItemMatch(raw_name="x", **kwargs)
+
+
+class TestCakupanStok:
+    """All-items stock questions (S01-S05, S02a-S02c): the filter, the group, and the scope."""
+
+    SNAPSHOT = json.loads(Path("data/catalog/catalog_snapshot.json").read_text())["items"]
+    TODAY = date(2026, 12, 15)
+
+    @pytest.mark.parametrize(
+        ("question", "expected"),
+        [
+            ("barang yang hampir habis apa aja", StockFilter.MENIPIS),  # "hampir habis" is low, not out
+            ("list barang dengan stok menipis", StockFilter.MENIPIS),
+            ("barang habis stok?", StockFilter.HABIS),
+            ("alat yang kosong apa saja", StockFilter.HABIS),
+            ("stok alat yang tersedia hari ini apa saja?", StockFilter.TERSEDIA),
+            ("ada berapa alat di toko ini?", StockFilter.SEMUA),
+        ],
+    )
+    def test_saringan(self, question, expected):
+        assert stock_filter(question) == expected
+
+    def test_keluarga_nama_diawali_frasa(self):
+        assert name_family("sleeping bag", self.SNAPSHOT) == ["TDR-01", "TDR-02"]
+        assert name_family("", self.SNAPSHOT) == []
+        assert name_family("drone", self.SNAPSHOT) == []
+
+    def test_grup_kategori(self):
+        label, ids = item_group("tenda", self.SNAPSHOT)
+        assert label == "kategori Tenda"
+        assert len(ids) == 7
+        # "tenda" is in their names, but their category is another one
+        names = {item["item_id"]: item["name"] for item in self.SNAPSHOT}
+        assert not any("Lampu Lentera" in names[i] or "Flysheet" in names[i] for i in ids)
+
+    def test_grup_bagian_kategori(self):
+        label, ids = item_group("masak", self.SNAPSHOT)
+        assert label == "kategori Masak & Makan"
+        assert len(ids) == 11
+
+    def test_grup_keluarga_nama_bukan_kategori(self):
+        assert item_group("sleeping bag", self.SNAPSHOT) == ('"sleeping bag"', ["TDR-01", "TDR-02"])  # no mattress
+
+    def test_bukan_grup(self):
+        assert item_group("drone", self.SNAPSHOT) is None
+
+    @pytest.mark.parametrize(
+        ("question", "filter_", "group", "count"),
+        [
+            ("ada berapa alat di toko ini?", StockFilter.SEMUA, None, None),
+            ("stok alat yang tersedia hari ini apa saja?", StockFilter.TERSEDIA, None, None),
+            ("Barang apa saya yang habis stok", StockFilter.HABIS, None, None),
+            ("barang habis stok?", StockFilter.HABIS, None, None),
+            ("list barang dengan stok menipis", StockFilter.MENIPIS, None, None),
+            ("tenda yang tersedia hari ini apa saja", StockFilter.TERSEDIA, "kategori Tenda", 7),
+            ("stok alat masak yang tersedia hari ini apa saja", StockFilter.TERSEDIA, "kategori Masak & Makan", 11),
+            ("sleeping bag yang tersedia hari ini apa saja", StockFilter.TERSEDIA, '"sleeping bag"', 2),
+        ],
+    )
+    def test_cakupan(self, question, filter_, group, count):
+        args = extract_args(question, AssistantFunction.CARI_STOK, [CatalogItem(**i) for i in self.SNAPSHOT],
+                            self.TODAY, get_ranker())
+        assert args.stock_scope is not None
+        assert args.stock_scope.filter == filter_
+        assert args.stock_scope.group == group
+        assert (len(args.stock_scope.item_ids) if args.stock_scope.item_ids else None) == count
+        assert args.items == []  # a false match ("alat masak" -> one item) is not answered
+
+    @pytest.mark.parametrize("question", ["tenda ada?", "kompor portable ada ga", "drone ada ga", "stok sb ada?"])
+    def test_pertanyaan_alat_biasa_tanpa_cakupan(self, question):
+        args = extract_args(question, AssistantFunction.CARI_STOK, [CatalogItem(**i) for i in self.SNAPSHOT],
+                            self.TODAY, get_ranker())
+        assert args.stock_scope is None
+        assert args.items
+
+    def test_tanpa_sebutan_tanpa_cakupan(self):
+        assert extract_stock_scope("ada?", [], self.SNAPSHOT) is None

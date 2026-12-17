@@ -145,9 +145,10 @@ def _candidate_options(item_ids: list[str], context: RuleContext) -> list[Option
 
 
 def _require_items(args: AssistantArgs, context: RuleContext) -> PolicyResult:
-    """CLARIFY with NO_ITEMS when no item was mentioned."""
+    """CLARIFY with NO_ITEMS when no item was mentioned; an all-items stock question
+    (`args.stock_scope`) needs none."""
     named = [mention for mention in args.items if mention.jenis != ItemKind.UMUM]
-    if not named:
+    if not named and args.stock_scope is None:
         return _clarify(PolicyReason.NO_ITEMS, args)
     return _proceed(args)
 

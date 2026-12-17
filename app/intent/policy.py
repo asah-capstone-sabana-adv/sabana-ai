@@ -53,6 +53,15 @@ RECAP_PHRASE_RES: tuple[re.Pattern[str], ...] = (
     re.compile(r"\bsiapa\s+(?:saja\s+|aja\s+)?(?:yang\s+|yg\s+)(?:akan\s+|mau\s+)?(?:mengambil|ambil|ngambil)\b"),
 )
 
+# All-items stock questions answered by keyword (S02-S05): a stock state with a stock noun
+# ("barang habis stok?", "list barang dengan stok menipis"), or a list cue with a stock word
+# ("tenda yang tersedia hari ini apa saja"). Never with an order cue ("pesanan Rafi barangnya apa
+# saja" stays an order question). Matched on the tidied text by `asks_stock_list`.
+STOCK_STATE_RE = _rx(["habis", "menipis", "tipis", "kosong"])
+STOCK_NOUN_RE = _rx(["stok", "stock", "barang", "alat"])
+STOCK_LIST_RE = _rx(["apa saja", "apa aja", "list", "daftar"])
+STOCK_WORD_RE = _rx(["tersedia", "ready", "stok", "stock", "stoknya"])
+
 # Words of the messages that ask nothing and are answered without the router: greetings, thanks
 # and acknowledgements, and the words used to address the assistant. Matched by `is_greeting` and
 # `is_thanks`.
@@ -185,8 +194,10 @@ def match_operational_request(text: str) -> AssistantFunction | None:
     when it asks which units are dirty, being washed, broken, or in repair ("ada alat yang rusak
     ga?", "tenda 4 orang ada yang diservis?", "kondisi alat gimana"), and
     `AssistantFunction.REKAP_HARIAN` for the narrow recap phrases of `RECAP_PHRASE_RES` ("ada
-    berapa pesanan yang masuk hari ini?", "siapa yang akan mengambil sewaan?"). Any other text,
-    including other recap and stock questions, returns None so that the router model decides.
+    berapa pesanan yang masuk hari ini?", "siapa yang akan mengambil sewaan?"), and
+    `AssistantFunction.CARI_STOK` for an all-items stock question (`asks_stock_list`: "barang
+    habis stok?", "tenda yang tersedia hari ini apa saja"). Any other text, including other recap
+    and stock questions, returns None so that the router model decides.
 
     Matching ignores case, extra spaces and punctuation, and looks for whole words or phrases
     from `BRIEFING_PHRASES`, `ANOMALY_PHRASES`, and `CONDITION_WORDS` and `CONDITION_PHRASES`.
@@ -194,9 +205,9 @@ def match_operational_request(text: str) -> AssistantFunction | None:
     ("alat yang sering rusak apa aja", "sop cuci sleeping bag gimana"): those are statistics or
     how-to questions, and go to the router.
     A text with phrases of several functions takes the first in the order briefing, anomaly list,
-    stock condition, recap phrase: the briefing already contains the anomaly list, and an anomaly phrase is a
-    more specific request than a condition word ("ada stok rusak yang janggal" is an anomaly
-    question). Pure: no I/O, no model.
+    stock condition, recap phrase, stock list: the briefing already contains the anomaly list, and
+    an anomaly phrase is a more specific request than a condition word ("ada stok rusak yang
+    janggal" is an anomaly question). Pure: no I/O, no model.
     """
     # tidy up the text to match the phrases
     tidy = re.sub(r"\s+", " ", re.sub(r"[^\w\s]", " ", text.lower())).strip()
@@ -208,7 +219,22 @@ def match_operational_request(text: str) -> AssistantFunction | None:
         return AssistantFunction.KONDISI_STOK
     if any(pattern.search(tidy) for pattern in RECAP_PHRASE_RES):
         return AssistantFunction.REKAP_HARIAN
+    if asks_stock_list(tidy):
+        return AssistantFunction.CARI_STOK
     return None
+
+
+def asks_stock_list(tidy: str) -> bool:
+    """True for an all-items stock question: a stock state ("habis", "menipis") with a stock noun,
+    or a list cue ("apa saja", "list") with a stock word ("tersedia", "stok"). False when the text
+    has an order cue or an order code, so an order question that lists its items stays one.
+    `tidy` is the lower-cased text without punctuation, as in `match_operational_request`.
+    """
+    if ORDER.search(tidy) or ORDER_CODE.search(tidy):
+        return False
+    state = STOCK_STATE_RE.search(tidy) and STOCK_NOUN_RE.search(tidy)
+    listing = STOCK_LIST_RE.search(tidy) and STOCK_WORD_RE.search(tidy)
+    return bool(state or listing)
 
 
 def stock_conditions(text: str) -> list[StockCondition]:

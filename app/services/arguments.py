@@ -28,6 +28,8 @@ from app.schemas.assistant_internal import (
     OrderStatus,
     RecapFocus,
     StockCondition,
+    StockFilter,
+    StockScope
 )
 from app.schemas.extract import CatalogItem
 from app.services.rule_parser import _MONTHS as MONTHS
@@ -136,6 +138,7 @@ NAME_FOLLOWERS = frozenset(
 GENERIC_WORDS = frozenset(
     {
         "alat", "alatnya", "barang", "barangnya", "semua", "semuanya", "seluruh", "toko",
+        "saya", "habis", "menipis", "tipis", "hampir", "kosong", "list", "daftar", "jenis", "macam"
     }
 )
 
@@ -169,8 +172,11 @@ def extract_args(
         return AssistantArgs(items=extract_items(question, entries, matcher))
     if function == AssistantFunction.CARI_STOK:
         dates = extract_dates(question, today)
+        items = extract_items(question, entries, matcher)
+        scope = extract_stock_scope(question, items, entries)
         return AssistantArgs(
-            items=extract_items(question, entries, matcher),
+            items= [] if scope else items,
+            stock_scope = scope,
             date_from=dates.date_from,
             date_to=dates.date_to,
             date_unclear=dates.unclear,
@@ -226,6 +232,63 @@ def _condition_item_text(question: str) -> str:
         kept.append(word)
     return " ".join(kept)
 
+
+_LOW_WORDS = re.compile(r"\b(?:menipis|tipis|hampir habis|mau habis)\b")
+_OUT_WORDS = re.compile(r"\b(?:habis|kosong)\b")
+_AVAILABLE_WORDS = re.compile(r"\b(?:tersedia|ready|bisa disewa)\b")
+
+def stock_filter(question: str) -> StockFilter:
+    """Stock filter read from the question: HABIS when it asks for items that are out of stock,
+    TERSEDIA when it asks for items that are available, MENIPIS when it asks for items that are low in stock, or SEMUA when it asks for all items.
+    """
+    low = question.lower()
+    if _LOW_WORDS.search(low):
+        return StockFilter.MENIPIS
+    if _OUT_WORDS.search(low):
+        return StockFilter.HABIS
+    if _AVAILABLE_WORDS.search(low):
+        return StockFilter.TERSEDIA
+    return StockFilter.SEMUA
+
+
+def name_family(phrase: str, catalog: list[dict]) -> list[str]:
+    """Words of `phrase` that are not catalog words or stop words, in the order they appear."""
+    words = re.findall(r"[a-z0-9]+", phrase.lower())
+    if not words:
+        return []
+    return [
+        item["item_id"] for item in catalog
+        if re.findall(r"[a-z0-9]+", item["name"].lower())[: len(words)] == words
+    ]
+
+def item_group(phrase: str, catalog: list[dict]) -> tuple[str, list[str]] | None:
+    """The items `phrase` names as a group, as (label, ids): a category when the phrase is a
+    category name or one of its parts around "&" ("tenda", "masak" of "Masak & Makan"), otherwise
+    the name family ("sleeping bag"). None when nothing matches."""
+    for category in dict.fromkeys(item["category"] for item in catalog):
+        names = {part.strip().lower() for part in category.split("&")} | {category.lower()}
+        if phrase in names:
+            return f"kategori {category}", [item["item_id"] for item in catalog if item["category"] == category]
+    family = name_family(phrase, catalog)
+    return (f'"{phrase}"', family) if family else None
+
+LIST_CUE = re.compile(r"\b(?:apa (?:saja|aja)|list|daftar|(?:yang|yg) tersedia)\b")
+
+def extract_stock_scope(question: str, mentions: list[ItemMatch], catalog: list[dict]) -> StockScope | None:
+    """___"""
+    if not mentions:
+        return None
+    if all(mention.jenis == ItemKind.UMUM for mention in mentions):
+        return StockScope(filter=stock_filter(question))
+    if not LIST_CUE.search(question.lower()):
+        return None
+    words = [word for segment in _split_segments(question) for word in segment.split()]
+    rest = [word for word in words if word not in GENERIC_WORDS]
+    group = item_group(" ".join(rest), catalog)
+    if group is None:
+        return None
+    label, item_ids = group
+    return StockScope(filter=stock_filter(question), group=label, item_ids=item_ids)
 
 # Order code, status, and customer name (cari_pesanan)
 def extract_order_code(question: str) -> str | None:

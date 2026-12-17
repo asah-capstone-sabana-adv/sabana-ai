@@ -25,8 +25,10 @@ from app.schemas.assistant_internal import (
     RecapFocus,
     RecapResult,
     StockCondition,
+    StockFilter,
     StockOnDate,
     StockResult,
+    StockScope,
 )
 from app.schemas.extract import CatalogItem
 from app.services.answer import (
@@ -41,10 +43,12 @@ from app.services.answer import (
     answer_recap,
     answer_rejected,
     answer_stock,
+    answer_stock_all,
     answer_stock_condition,
     answer_stock_on_date,
     format_date,
     format_rupiah,
+    is_running_low,
 )
 
 AS_OF = datetime(2026, 12, 5, 9, 15, tzinfo=UTC)
@@ -200,6 +204,108 @@ class TestStok:
         answer, card = answer_stock([mention("tenda", "TND-03")], {}, AS_OF)
         assert card.rows == []
         assert "Belum dicek: tenda." in answer
+
+
+class TestStokMenipis:
+    @pytest.mark.parametrize(
+        ("ready", "total", "expected"),
+        [
+            (0, 10, False),  # habis is not menipis
+            (1, 10, True),
+            (2, 50, True),  # below three units
+            (3, 30, True),  # exactly 10% of the total
+            (3, 20, False),  # 15% and three units
+            (4, 50, True),  # 8% of the total
+            (5, 40, False),
+            (2, 2, True),  # below three units even when every unit is ready
+        ],
+    )
+    def test_batas_menipis(self, ready, total, expected):
+        assert is_running_low(stock(ready=ready, total=total)) is expected
+
+
+def scope(stock_filter=StockFilter.SEMUA, group=None, item_ids=None) -> StockScope:
+    return StockScope(filter=stock_filter, group=group, item_ids=item_ids)
+
+
+class TestStokSemua:
+    """All-items stock answers (S01-S05): listed up to five items, counted above that."""
+
+    def test_semua_alat_sampai_lima_disebut(self):
+        stocks = [stock("A", "Tenda A", ready=4, total=10), stock("B", "Kompor B", ready=1, total=5)]
+        text, card, hint = answer_stock_all(stocks, scope(), "hari ini", AS_OF)
+        assert text == "Ada 2 jenis alat di toko, total 5 unit ready hari ini: Kompor B (1 unit), Tenda A (4 unit)."
+        assert hint == ""
+        assert [r.label for r in card.rows] == ["Kompor B", "Tenda A"]
+        assert card.function == AssistantFunction.CARI_STOK
+
+    def test_lebih_dari_lima_hanya_dihitung_dengan_petunjuk_menu(self):
+        stocks = [stock(f"A-{i}", f"Alat {i}", ready=i + 1, total=20) for i in range(7)]
+        text, card, hint = answer_stock_all(stocks, scope(StockFilter.TERSEDIA), "hari ini", AS_OF)
+        assert text == "Ada 7 jenis alat yang tersedia hari ini, total 28 unit ready."
+        assert hint == "Untuk melihat rincian lengkap, buka menu Stok Alat."
+        assert len(card.rows) == 5 and card.total_rows == 7 and card.truncated is True
+
+    def test_tepat_lima_masih_disebut(self):
+        stocks = [stock(f"A-{i}", f"Alat {i}", ready=0, total=4) for i in range(5)]
+        text, _, hint = answer_stock_all(stocks, scope(StockFilter.HABIS), "hari ini", AS_OF)
+        assert text == "Ada 5 jenis alat yang habis hari ini: Alat 0, Alat 1, Alat 2, Alat 3, Alat 4."
+        assert hint == ""
+
+    def test_habis_tanpa_jumlah_unit(self):
+        stocks = [stock("A", "Tenda A", ready=0, total=3), stock("B", "Kompor B", ready=2, total=5)]
+        text, card, _ = answer_stock_all(stocks, scope(StockFilter.HABIS), "hari ini", AS_OF)
+        assert text == "Ada 1 jenis alat yang habis hari ini: Tenda A."
+        assert [r.label for r in card.rows] == ["Tenda A"]
+
+    def test_tersedia_hanya_yang_ready(self):
+        stocks = [stock("A", "Tenda A", ready=0, total=3), stock("B", "Kompor B", ready=2, total=5)]
+        text, card, _ = answer_stock_all(stocks, scope(StockFilter.TERSEDIA), "hari ini", AS_OF)
+        assert text == "Ada 1 jenis alat yang tersedia hari ini, total 2 unit ready: Kompor B (2 unit)."
+        assert [r.label for r in card.rows] == ["Kompor B"]
+
+    def test_menipis_menyebut_batasnya(self):
+        stocks = [
+            stock("A", "Tenda A", ready=0, total=3),
+            stock("B", "Kompor B", ready=2, total=5),
+            stock("C", "Matras C", ready=10, total=12),
+        ]
+        text, card, _ = answer_stock_all(stocks, scope(StockFilter.MENIPIS), "hari ini", AS_OF)
+        assert text == (
+            "Ada 1 jenis alat yang stoknya menipis hari ini "
+            "(ready kurang dari 3 unit atau paling banyak 10% dari total): Kompor B (2 unit)."
+        )
+        assert [r.label for r in card.rows] == ["Kompor B"]
+
+    @pytest.mark.parametrize(
+        ("stock_filter", "expected"),
+        [
+            (StockFilter.HABIS, "Tidak ada alat yang habis hari ini."),
+            (StockFilter.MENIPIS, "Tidak ada alat yang stoknya menipis hari ini."),
+        ],
+    )
+    def test_tidak_ada_yang_cocok(self, stock_filter, expected):
+        stocks = [stock("A", "Tenda A", ready=8, total=10)]
+        text, card, hint = answer_stock_all(stocks, scope(stock_filter), "hari ini", AS_OF)
+        assert text == expected
+        assert card.rows == [] and hint == ""
+
+    def test_kelompok_membatasi_alat_dan_menamai_subjek(self):
+        stocks = [
+            stock("TND-1", "Tenda A", ready=3, total=5),
+            stock("TND-2", "Tenda B", ready=0, total=4),
+            stock("KMP-1", "Kompor", ready=6, total=6),
+        ]
+        group = scope(StockFilter.TERSEDIA, group="kategori Tenda", item_ids=["TND-1", "TND-2"])
+        text, card, _ = answer_stock_all(stocks, group, "12 Des", AS_OF)
+        assert text == "Ada 1 jenis alat kategori Tenda yang tersedia 12 Des, total 3 unit ready: Tenda A (3 unit)."
+        assert [r.label for r in card.rows] == ["Tenda A"]
+
+    def test_kartu_urut_dari_yang_paling_sedikit(self):
+        stocks = [stock("A", "A", ready=9, total=9), stock("B", "B", ready=0, total=2), stock("C", "C", ready=3, total=3)]
+        _, card, _ = answer_stock_all(stocks, scope(), "hari ini", AS_OF)
+        assert [r.label for r in card.rows] == ["B", "C", "A"]
+        assert card.rows[0].value == "ready 0 · total 2"
 
 
 class TestInfoAlat:

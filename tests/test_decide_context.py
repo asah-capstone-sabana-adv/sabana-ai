@@ -111,3 +111,17 @@ class TestDecideContext:
         assert [d.function for d in context.parts] == [INFO, ORDER]
         assert context.parts[0].readiness is None and context.parts[0].stock is None
         assert [m.item_ids for m in context.parts[0].args.items] == [["TND-03"]]  # extracted once, here
+
+    def test_group_stock_part_is_not_merged(self):
+        # "tenda yang tersedia apa saja" is a group question: its mentions are cleared for the
+        # scope, but it names catalog items, so it is not a bare part
+        context = decide((ORDER, "pesanan atas nama Rudi gimana"), (STOCK, "tenda yang tersedia apa saja"))
+        assert [d.function for d in context.parts] == [ORDER, STOCK]
+        assert context.parts[0].readiness is None
+        assert context.parts[1].stock == StockMention.ITEMS
+
+    def test_all_items_stock_part_next_to_an_order_is_merged(self):
+        # generic words next to an order part refer to that order's items (R1b)
+        context = decide((ORDER, "pesanan atas nama Rudi gimana"), (STOCK, "barang yang habis apa aja"))
+        assert [d.function for d in context.parts] == [ORDER]
+        assert context.parts[0].readiness == ReadinessCause.MERGED_STOCK
