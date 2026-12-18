@@ -121,3 +121,8 @@ def test_set_dalam_kata_lain_bukan_perintah_tulis():
 def test_delete_dan_kosongin_perintah_tulis_ditolak(question):
     assert WRITE.search(question)
     assert decide(question, proba_untuk("cari_stok"), 0.7) == ("ditolak", None)
+
+
+@pytest.mark.parametrize("question", ["kak edit harga sewa carrier ya", "edit stok tenda jadi 5", "tolong edit pesanan Rudi"])
+def test_edit_adalah_perintah_tulis(question):
+    assert WRITE.search(question)

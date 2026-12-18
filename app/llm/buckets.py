@@ -1,7 +1,7 @@
 """Quota buckets for the LLM gate.
 
 `TokenBucket` limits calls or tokens per minute and refills continuously; an empty bucket
-refuses without waiting. `DailyCounter` counts calls or tokens per provider day, which starts at
+refuses without waiting. `DailyCounter` counts calls, tokens, or neurons per provider day, which starts at
 the provider's reset hour in UTC rather than at midnight WIB.
 """
 
@@ -43,7 +43,7 @@ class TokenBucket:
 
 
 class DailyCounter:
-    """Units (calls or tokens) per provider day, with a limit; can be closed until the next reset."""
+    """Units (calls, tokens, or neurons) per provider day, with a limit; can be closed until the next reset."""
 
     def __init__(self, limit: int, day_start_utc_hour: int, now: Callable[[], datetime]):
         self.limit = limit
@@ -53,7 +53,7 @@ class DailyCounter:
         self._closed = False
         self._day = self._today()
 
-    def try_take(self, amount: int = 1) -> bool:
+    def try_take(self, amount: float = 1) -> bool:
         """Counts `amount` units and returns True, or returns False and counts nothing when the
         counter is closed or fewer than `amount` units are left.
         """
@@ -68,11 +68,11 @@ class DailyCounter:
         self._roll_over()
         self._closed = True
 
-    def give_back(self, amount: int = 1) -> None:
+    def give_back(self, amount: float = 1) -> None:
         """Undoes `amount` units of try_take for a call that was not made; never goes below zero."""
         self.add_used(-amount)
 
-    def add_used(self, amount: int) -> None:
+    def add_used(self, amount: float) -> None:
         """Adds `amount` units to today's use; a negative amount lowers it, down to zero at most."""
         self._used = max(0, self._used + amount)
 

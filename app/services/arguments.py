@@ -18,14 +18,18 @@ from typing import Literal, NamedTuple, Protocol
 
 from rapidfuzz import fuzz, process
 
+from app.intent.features import READINESS_CUE
 from app.intent.policy import CONDITION_RE, stock_conditions
 from app.schemas.assistant import AssistantFunction
 from app.schemas.assistant_internal import (
     AssistantArgs,
+    ItemKind,
     ItemMatch,
     OrderStatus,
     RecapFocus,
     StockCondition,
+    StockFilter,
+    StockScope,
 )
 from app.schemas.extract import CatalogItem
 from app.services.rule_parser import _MONTHS as MONTHS
@@ -53,7 +57,7 @@ STOP_WORDS = frozenset(
         "ya", "yang", "yg", "nggak", "ngga", "enggak", "engga", "gk" ,"lusa",
         "mau", "di", "dari", "bisa",
         "diservis", "service", "perbaikan", "dibaikin", "dibenerin", "benerin", "dibetulin",
-        "betulin", "reparasi", "direparasi", "maintenance",
+        "betulin", "reparasi", "direparasi", "maintenance", "saja",
     }
 )
 # Words that end a customer name or can never be one, besides catalog words and order codes.
@@ -64,7 +68,11 @@ NAME_STOP_WORDS = STOP_WORDS | frozenset(
         "disiapkan", "disiapin", "gimana", "identitas", "isi", "jadwal", "jaminan", "jaminannya",
         "kapan", "kartu", "ktm", "ktp", "mana", "masuk", "nama", "ngambil", "nya", "nyewa", "order",
         "orderan", "pelajar", "pernah", "pesanan", "pesanannya", "pesen", "pesenan", "punya",
-        "punyanya", "resi", "riwayat", "si", "siapa", "sim", "status", "statusnya", "sudah",
+        "punyanya", "resi", "riwayat", "si", "siapa", "sim", "status", "statusnya", "sudah", "saya",
+        "aku", "gue", "gw", "sy", "apakah",
+        # generic item and filler words: "atas nama Rudi alatnya ready" names Rudi, not "Rudi alatnya"
+        "alatnya", "barangnya", "semua", "semuanya", "seluruh", "saja", "jenis", "macam", "list",
+        "toko", "habis", "hampir", "kosong", "menipis", "tipis",
     }
 )
 
@@ -97,6 +105,7 @@ DATE_PHRASE = (
     rf"|\b\d{{1,2}}(?:\s*(?:-|sampai|sampe|s/d)\s*\d{{1,2}})?\s+{MONTH_NAME}(?:\s+\d{{4}})?"
     r"|(?<![\d/])\d{1,2}/\d{1,2}(?![\d/])"
 )
+DATE_RE = re.compile(DATE_PHRASE)
 SEGMENT_NOISE = re.compile(
     rf"{DATE_PHRASE}|\bhari ini\b|(?:\bpaket\s+)?\b\d+\s*hari(?:nya)?\b|[?!]|(?<!\d)\.|\.(?!\d)"
 )
@@ -126,6 +135,13 @@ NAME_FOLLOWERS = frozenset(
         "pesen", "sudah", "udah", "yg",
     }
 )
+GENERIC_WORDS = frozenset(
+    {
+        "alat", "alatnya", "barang", "barangnya", "semua", "semuanya", "seluruh", "toko",
+        "saya", "habis", "menipis", "tipis", "hampir", "kosong", "list", "daftar", "jenis", "macam"
+    }
+)
+
 MAX_NAME_WORDS = 3
 WORD = re.compile(r"[\w\-]+")
 
@@ -156,24 +172,32 @@ def extract_args(
         return AssistantArgs(items=extract_items(question, entries, matcher))
     if function == AssistantFunction.CARI_STOK:
         dates = extract_dates(question, today)
+        items = extract_items(question, entries, matcher)
+        scope = extract_stock_scope(question, items, entries)
         return AssistantArgs(
-            items=extract_items(question, entries, matcher),
+            items= [] if scope else items,
+            stock_scope = scope,
             date_from=dates.date_from,
             date_to=dates.date_to,
             date_unclear=dates.unclear,
         )
     if function == AssistantFunction.KONDISI_STOK:
+        items = extract_items(_condition_item_text(question), entries, matcher)
+        scope = extract_condition_scope(question, items, entries)
         return AssistantArgs(
-            items=extract_items(_condition_item_text(question), entries, matcher),
+            items=[] if scope else items,
+            stock_scope=scope,
             conditions=stock_conditions(question) or list(StockCondition),
         )
     if function == AssistantFunction.REKAP_HARIAN:
         dates = extract_dates(question, today)
+        focuses = extract_recap_focuses(question)
         return AssistantArgs(
             date_from=dates.date_from,
             date_to=dates.date_to,
             date_unclear=dates.unclear,
-            recap_focus=extract_recap_focus(question),
+            date_missing=recap_date_missing(question, focuses, dates),
+            recap_focuses=focuses,
         )
     if function == AssistantFunction.CARI_PESANAN:
         return AssistantArgs(
@@ -212,6 +236,81 @@ def _condition_item_text(question: str) -> str:
     return " ".join(kept)
 
 
+_LOW_WORDS = re.compile(r"\b(?:menipis|tipis|hampir habis|mau habis)\b")
+_OUT_WORDS = re.compile(r"\b(?:habis|kosong)\b")
+_AVAILABLE_WORDS = re.compile(r"\b(?:tersedia|ready|bisa disewa)\b")
+
+def stock_filter(question: str) -> StockFilter:
+    """Stock filter read from the question: HABIS when it asks for items that are out of stock,
+    TERSEDIA when it asks for items that are available, MENIPIS when it asks for items that are low in stock, or SEMUA when it asks for all items.
+    """
+    low = question.lower()
+    if _LOW_WORDS.search(low):
+        return StockFilter.MENIPIS
+    if _OUT_WORDS.search(low):
+        return StockFilter.HABIS
+    if _AVAILABLE_WORDS.search(low):
+        return StockFilter.TERSEDIA
+    return StockFilter.SEMUA
+
+
+def name_family(phrase: str, catalog: list[dict]) -> list[str]:
+    """Words of `phrase` that are not catalog words or stop words, in the order they appear."""
+    words = re.findall(r"[a-z0-9]+", phrase.lower())
+    if not words:
+        return []
+    return [
+        item["item_id"] for item in catalog
+        if re.findall(r"[a-z0-9]+", item["name"].lower())[: len(words)] == words
+    ]
+
+def item_group(phrase: str, catalog: list[dict]) -> tuple[str, list[str]] | None:
+    """The items `phrase` names as a group, as (label, ids): a category when the phrase is a
+    category name or one of its parts around "&" ("tenda", "masak" of "Masak & Makan"), otherwise
+    the name family ("sleeping bag"). None when nothing matches."""
+    for category in dict.fromkeys(item["category"] for item in catalog):
+        names = {part.strip().lower() for part in category.split("&")} | {category.lower()}
+        if phrase in names:
+            return f"kategori {category}", [item["item_id"] for item in catalog if item["category"] == category]
+    family = name_family(phrase, catalog)
+    return (f'"{phrase}"', family) if family else None
+
+LIST_CUE = re.compile(r"\b(?:apa (?:saja|aja)|list|daftar|(?:yang|yg) tersedia)\b")
+
+def extract_stock_scope(question: str, mentions: list[ItemMatch], catalog: list[dict]) -> StockScope | None:
+    """The stock scope the question asks about: a filter (HABIS, TERSEDIA, MENIPIS, SEMUA) 
+    and optionally a group of items (label and item ids). None when the question does not ask about stock."""
+    if not mentions:
+        return None
+    if all(mention.jenis == ItemKind.UMUM for mention in mentions):
+        return StockScope(filter=stock_filter(question))
+    if not LIST_CUE.search(question.lower()):
+        return None
+    words = [word for segment in _split_segments(question) for word in segment.split()]
+    rest = [word for word in words if word not in GENERIC_WORDS]
+    group = item_group(" ".join(rest), catalog)
+    if group is None:
+        return None
+    label, item_ids = group
+    return StockScope(filter=stock_filter(question), group=label, item_ids=item_ids)
+
+def extract_condition_scope(question: str, mentions: list[ItemMatch], catalog: list[dict]) -> StockScope | None:
+    """The condition scope when the question asks about the condition of items in a whole
+    e.g: "tenda apa aja yang rusak?" or "alat apa aja yang sedang disiapkan?" returns a StockScope with the group of items and filter SEMUA."""
+    if any(mention.jenis == ItemKind.KATALOG for mention in mentions):
+        if not LIST_CUE.search(question.lower()):
+            return None
+        words = [word for segment in _split_segments(_condition_item_text(question)) for word in segment.split()]
+        rest = [word for word in words if word not in GENERIC_WORDS]
+        group = item_group(" ".join(rest), catalog)
+        if group is None:
+            return None
+        label, item_ids = group
+        return StockScope(filter=StockFilter.SEMUA, group=label, item_ids=item_ids)
+    if any(mention.weak_candidates for mention in mentions):
+        return None
+    return StockScope(filter=StockFilter.SEMUA)
+        
 # Order code, status, and customer name (cari_pesanan)
 def extract_order_code(question: str) -> str | None:
     """The first order code in the question as "ORD-YYYYMM-N" with N as typed, or None."""
@@ -227,9 +326,11 @@ def extract_order_status(question: str) -> OrderStatus | None:
     (OrderStatus.DISIAPKAN, r"disiapkan|disiapin|(?:udah|sudah) siap"),
     (OrderStatus.DIAMBIL, r"diambil|(?:udah|sudah) ambil|ngambil|(?:udah|sudah|masih|lagi) dibawa|lagi di luar|belum balik(?:in)?|masih bawa"),
     (OrderStatus.DIKEMBALIKAN, r"(?:udah|sudah) balik(?:in)?|dikembalikan|dikembaliin|balikin|(?:udah|sudah) kembali"),
-    (OrderStatus.BATAL, r"batal|dibatalin|cancel|dicancel|gak jadi"),
-]
+    (OrderStatus.BATAL, r"batal|dibatalin|cancel|dicancel|gak jadi|dibatalkan"),
+]   
     if re.search(r"\b(?:kapan|(?:tgl|tanggal|jam) (?:brp|berapa))\b", question, flags=re.IGNORECASE):
+        return None
+    if READINESS_CUE.search(question) and not re.search(r"\bdisiapkan\b", question, flags=re.IGNORECASE):
         return None
     about_collateral = re.search(r"\b(?:jaminan\w*|ktp|ktm|sim|kartu pelajar)\b", question, flags=re.IGNORECASE)
     any_status = "|".join(words for _, words in STATUS_WORDS)
@@ -251,6 +352,7 @@ def extract_customer_name(question: str, catalog: list[dict]) -> str | None:
     does not start the question or is at least two words long; a capitalised first word followed
     by one of NAME_FOLLOWERS. A lower-case name without a lead phrase is not read.
     """
+    
     item_words = {word for item in catalog for word in item["name"].lower().split()}
 
     def can_be_name(word: str) -> bool:
@@ -285,36 +387,68 @@ def extract_customer_name(question: str, catalog: list[dict]) -> str | None:
 
 
 # Recap focus (rekap_harian)
-def extract_recap_focus(question: str) -> RecapFocus | None:
-    """Part of the recap the question asks about, read from whole words (any case):
+def extract_recap_focuses(question: str) -> list[RecapFocus]:
+    """Part of the recap the question asks about, read from whole words (any case) refurbished with new rule:
 
+    - MASUK: "masuk" ("pesanan yang masuk hari ini"): orders created on the date (K5). Checked
+      first and alone, because it is not a group of the FS recap.
     - TERLAMBAT: "telat", "terlambat", "molor", "lewat" (jadwal), "belum balik" / "belum balikin" /
-      "belum kembali". Checked first, so "yg telat balikin" is TERLAMBAT, not KEMBALI.
-    - KEMBALI: "kembali", "balik", "balikin", "ngembaliin", "pengembalian", "dikembalikan".
-    - AMBIL: "ambil", "ngambil", "diambil", "pengambilan".
+      "belum kembali". Checked next and alone, so "yg telat balikin" is TERLAMBAT, not KEMBALI.
+    - KEMBALI: "kembali", "balik", "balikin", "ngembaliin", "pengembalian", "dikembalikan, mengembalikan, kembaliin".
+    - AMBIL: "ambil", "ngambil", "diambil", "pengambilan, mengambil, pengambilannya".
     - DISIAPKAN: "disiapkan", "disiapin", "siapin", "persiapan", "perlu disiapkan".
 
-    Returns None when no focus word appears, or when two different focuses other than TERLAMBAT
+    FOR MULTI INTENT FOCUS:
+    - DISIAPKAN is discarded if AMBIL is already found. So "siapa ambil dan disiapkan" is AMBIL only.
+    - TERLAMBAT stands by itself, so "yang telat balikin siapa" indicates late on returning, not returning. "yang telat ambil siapa" is TERLAMBAT only.
+    - if query contains word agenda, DISIAPKAN and KEMBALI are returned. Agenda of a day means what is needed to be prepared for that day,
+        and who returns the items on that day, while overdue only mention the amount of orders that are overdue
+
+    List would be empty when no focus words are found, the whole recap is shown
     appear ("jadwal ambil dan kembali besok"): the whole recap is shown. "siapa" is not a
     DISIAPKAN word.
     """
     # lower the question then re.search
     query = question.lower()
     found = []
+    _TERLAMBAT = re.compile(r"\b(telat|terlambat|molor|lewat|belum balik(?:in)?|belum kembali)\b")
+    _AMBIL = re.compile(r"\b(ambil|ngambil|diambil|pengambilan|mengambil|pengambilannya)\b")
+    _DISIAPKAN = re.compile(r"\b(disiapkan|disiapin|siapin|persiapan|perlu disiapkan)\b")
+    _KEMBALI = re.compile(r"\b(kembali|balik(?:in)?|ngembaliin|pengembalian|dikembalikan|mengembalikan|kembaliin)\b")
 
-    # check for TERLAMBAT first
-    if re.search(r"\b(telat|terlambat|molor|lewat|belum balik(?:in)?|belum kembali)\b", query):
-        return RecapFocus.TERLAMBAT
-    # check for KEMBALI
-    if re.search(r"\b(kembali|balik(?:in)?|ngembaliin|pengembalian|dikembalikan)\b", query):
-        found.append(RecapFocus.KEMBALI)
+    if re.search(r"\bmasuk\b", query):
+        return [RecapFocus.MASUK]
+    # check for TERLAMBAT next
+    if _TERLAMBAT.search(query):
+        return [RecapFocus.TERLAMBAT]
+    if re.search(r"\bagenda\b", query):
+        return [RecapFocus.DISIAPKAN, RecapFocus.KEMBALI]
+    
     # check for AMBIL
-    if re.search(r"\b(ambil|ngambil|diambil|pengambilan)\b", query):
+    if _AMBIL.search(query):
         found.append(RecapFocus.AMBIL)
     # check for DISIAPKAN
-    if re.search(r"\b(disiapkan|disiapin|siapin|persiapan|perlu disiapkan)\b", query):
+    if _DISIAPKAN.search(query) and RecapFocus.AMBIL not in found:
         found.append(RecapFocus.DISIAPKAN)
-    return found[0] if len(found) == 1 else None
+    # check for KEMBALI
+    if _KEMBALI.search(query):
+        found.append(RecapFocus.KEMBALI)
+    return found
+
+
+# Day words that name today without a date ("yang ambil sekarang siapa"), for `recap_date_missing`.
+TODAY_WORDS = re.compile(r"\b(?:hari ini|sekarang|skrg|tadi|nanti)\b")
+
+
+def recap_date_missing(question: str, focuses: list[RecapFocus], dates: DateSlot) -> bool:
+    """True for a pickup question that names no day at all ("siapa yang akan mengambil sewaan?"):
+    the policy then asks for the day (K4) instead of assuming today. A day word ("besok", "tgl 5",
+    "hari ini", `TODAY_WORDS`) or any other focus keeps the usual default of today.
+    """
+    if focuses != [RecapFocus.AMBIL] or dates.date_from or dates.date_to or dates.unclear:
+        return False
+    return not TODAY_WORDS.search(question.lower())
+
 
 def extract_dates(question: str, today: date) -> DateSlot:
     """Date or date range of the question; empty when none is mentioned (the policy uses today)."""
@@ -493,14 +627,46 @@ def _split_segments(question: str) -> list[str]:
 
     Number words become digits first, so "carrier enam puluh liter" reads as "carrier 60l".
     """
-    low = LITER.sub(r"\1l", SEGMENT_NOISE.sub(" ", _numbers_to_digits(question.lower())))
-    segments = []
+    digits = _numbers_to_digits(question.lower())
+    has_date = bool(DATE_RE.search(digits))
+    low = LITER.sub(r"\1l", SEGMENT_NOISE.sub(" ", digits))
+    segments: list[str] = []
     for part in SEGMENT_BREAK.split(low):
         words = part.split()
         kept = [word for index, word in enumerate(words) if _belongs_to_item(word, words[index + 1 : index + 2])]
-        if kept:
-            segments.append(" ".join(kept))
+        if not kept:
+            continue
+        segment = " ".join(kept)
+        if _is_date_residue(segment, has_date):
+            continue
+        segments.append(_fill_ellipsis(segment, segments))
     return segments
+
+
+def _is_date_residue(segment: str, has_date: bool) -> bool:
+    """True for a segment of digits only in a question that has a date phrase: the second day of
+    "tgl 20 sama 21" is a date, not an item (S40c)."""
+    return has_date and segment.isdigit()
+
+
+# Ellipsis (K7, E1-E3): "tenda 4 orang ada ga, kalau yang 6 orang?" asks for "tenda 6 orang". A size
+# is a number with a capacity unit, kept glued as typed ("45l", never "45 l", which the ranker
+# matches to another carrier).
+_SIZE = r"(\d+)\s*(orang|org|p|l)\b"
+_ONLY_SIZE = re.compile(rf"^(?:(?:kap|kapasitas|kapasitasnya)\s+)?{_SIZE}$")
+_HAS_SIZE = re.compile(_SIZE)
+
+
+def _fill_ellipsis(segment: str, previous: list[str]) -> str:
+    """A segment that is only a size ("6 orang", "kap 6 orang", "45l"), right after a segment that
+    has a size, becomes that segment with its size replaced: ("tenda 4 orang", "6 orang") gives
+    "tenda 6 orang", ("carrier 60l", "45l") gives "carrier 45l". Any other segment is returned
+    unchanged, so "2 matras" after "tenda 4 orang" stays a mattress.
+    """
+    if not _ONLY_SIZE.match(segment) or not previous or not _HAS_SIZE.search(previous[-1]):
+        return segment
+    size = _HAS_SIZE.search(segment).group(0)
+    return _HAS_SIZE.sub(lambda _: size, previous[-1], count=1)
 
 
 def _belongs_to_item(word: str, following: list[str]) -> bool:
@@ -548,19 +714,27 @@ def _hides_second_item(words: list[str], catalog: list[dict], matcher: ItemMatch
                 return True
     return False
 
+def _is_generic(segment: str) -> bool:
+    """
+    to filter/catch common or generic words, so that extractor argument does not mistake it for specific item
+    """
+    return all(word in GENERIC_WORDS for word in segment.split())
 
 def _match_segment(segment: str, catalog: list[dict], matcher: ItemMatcher) -> ItemMatch:
-    """One id for a sure match, the candidates for a review match, otherwise no id and up to
-    MAX_CANDIDATES weak candidates from the category of the closest one.
     """
+    Match a segment of text to items in catalog or label generic words as UMUM, and unrecognized words as TIDAK_DIKENAL
+    Return ItemMatch with its label, the item ids of a catalog mentions or weak candidate of an unrecognized one
+    """
+    if _is_generic(segment):
+        return ItemMatch(raw_name=segment, jenis=ItemKind.UMUM)
     ranked = _rank(segment, catalog, matcher)
     decision = matcher.decide(ranked[0][1]) if ranked else "not_found"
     if decision == "auto":
-        return ItemMatch(raw_name=segment, item_ids=[ranked[0][0]])
+        return ItemMatch(raw_name=segment, jenis=ItemKind.KATALOG, item_ids=[ranked[0][0]])
     if decision == "review":
         ids = [item_id for item_id, score in ranked if score >= AMBIGUOUS_MIN]
-        return ItemMatch(raw_name=segment, item_ids=ids[:MAX_CANDIDATES])
+        return ItemMatch(raw_name=segment, jenis=ItemKind.KATALOG, item_ids=ids[:MAX_CANDIDATES])
     weak = [item_id for item_id, score in ranked if score >= WEAK_MIN]
     category = {item["item_id"]: item["category"] for item in catalog}
     same = [item_id for item_id in weak if category[item_id] == category[weak[0]]]
-    return ItemMatch(raw_name=segment, weak_candidates=same[:MAX_CANDIDATES])
+    return ItemMatch(raw_name=segment, jenis=ItemKind.TIDAK_DIKENAL, weak_candidates=same[:MAX_CANDIDATES])

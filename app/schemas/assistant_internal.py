@@ -12,7 +12,7 @@ from datetime import date
 from enum import StrEnum
 from typing import Any, Protocol
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 # enums
@@ -31,6 +31,25 @@ class RecapFocus(StrEnum):
     AMBIL = "ambil"
     KEMBALI = "kembali"
     DISIAPKAN = "disiapkan"
+    MASUK = "masuk"  # orders created on the date (K5); not a group of the FS recap
+
+
+class StockFilter(StrEnum):
+    """Which items an all-items stock question asks about (`StockScope`)."""
+
+    SEMUA = "semua"  # every item
+    TERSEDIA = "tersedia"  # ready > 0
+    HABIS = "habis"  # ready = 0
+    MENIPIS = "menipis"  # ready > 0 and (ready < 3 units or ready <= 10% of the total)
+
+
+class StockScope(BaseModel):
+    """An all-items stock question ("barang apa yang habis?", "tenda yang tersedia apa saja"):
+    every item, or one group of items, filtered by `filter`."""
+
+    filter: StockFilter
+    group: str | None = Field(default=None, description="How the group is named in the answer, e.g. 'kategori Tenda'.")
+    item_ids: list[str] | None = Field(default=None, description="Ids of the group; None for every item.")
 
 
 class StockCondition(StrEnum):
@@ -55,10 +74,24 @@ class CollateralStatus(StrEnum):
 
 
 # Arguments: arguments -> policy -> fs_client
+class ItemKind(StrEnum):
+    """ 
+    What an item mention in the question names. Decided once, where mentions are made
+    (`arguments._match_segment`); later steps read this label instead of guessing from the text
+    or from empty `item_ids`
+    """
+    KATALOG = "katalog" # represents catalog items that are recognized and matched to the catalog, one or more catalog items
+    UMUM = "umum" # represents common, generic terms or filler words ("alat", "barang", "barangnya", "alatnya")
+    TIDAK_DIKENAL = "tidak_dikenal" # represents unrecognized words that are not in the catalog
+
 class ItemMatch(BaseModel):
     """One item mention in the question and the catalog items it may refer to."""
 
     raw_name: str = Field(description="Text as typed by the staff member, e.g. 'sb'.")
+    jenis: ItemKind = Field(
+        description="Kind of mention, read by later steps (e.g stock question naming no item next to" \
+        "an order question asks about that order's items only when all its mentions are generic)"
+    )
     item_ids: list[str] = Field(
         default_factory=list,
         max_length=3,
@@ -70,6 +103,17 @@ class ItemMatch(BaseModel):
         description="Closest ids when item_ids is empty but some catalog items scored below the review threshold.",
     )
 
+    @model_validator(mode="after")
+    def _ids_match_kind(self) -> "ItemMatch":
+        """A catalog mention has item ids and nothing else has: a generic word nerver carries the ids
+        of a false match ("alat" scores high on alat kukus). Weak candidates may come with any kind
+        """
+        if (self.jenis == ItemKind.KATALOG) != bool(self.item_ids):
+            raise ValueError(
+                f"jenis = {self.jenis.value} does not fit item_ids = {self.item_ids}"
+            )
+        return self
+
 
 class AssistantArgs(BaseModel):
     """Arguments extracted from the question; which fields are used depends on the function."""
@@ -77,12 +121,18 @@ class AssistantArgs(BaseModel):
     items: list[ItemMatch] = Field(
         default_factory=list, description="cari_stok and info_alat; kondisi_stok when an item is named."
     )
+    stock_scope: StockScope | None = Field(
+        default=None, description="cari_stok and kondisi_stok: an all-items or group question; `items` is then empty."
+    )
     date_from: date | None = Field(default=None, description="rekap_harian.")
     date_to: date | None = None
     date_unclear: bool = Field(
         default=False, description="A date range was mentioned but could not be read (e.g. 'dari Oktober sampai sekarang')."
     )
-    recap_focus: RecapFocus | None = Field(default=None, description="rekap_harian; None shows every group.")
+    date_missing: bool = Field(
+        default=False, description="rekap_harian: a pickup question named no day at all, so the day is asked (K4)."
+    )
+    recap_focuses: list[RecapFocus] = Field(default_factory=list, description="rekap_harian; empty shows every group.")
     order_code: str | None = Field(default=None, description="cari_pesanan, as typed.")
     order_status: OrderStatus | None = None
     customer_name: str | None = Field(default=None, description="Search text only; never shown in an answer.")
@@ -127,6 +177,9 @@ class StockOnDate(BaseModel):
 class OrderLine(BaseModel):
     item_name: str
     quantity: int
+    item_id: str | None = Field(
+        default=None, exclude=True, description="Catalog id, used only to check the stock of an order's items; not serialised."
+    )
 
 
 class OrderResult(BaseModel):
@@ -178,7 +231,6 @@ class ItemStock(BaseModel):
     dicuci: int
     rusak: int
     diperbaiki: int
-
 
 class AnomalyData(BaseModel):
     """Everything the anomaly rules read; each list comes from one FS source."""

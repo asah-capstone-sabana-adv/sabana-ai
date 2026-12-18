@@ -4,16 +4,23 @@ Item tests use a fake matcher with fixed scores, so they do not load the Model B
 today is Wednesday 2026-12-02, as in the labeled data.
 """
 
+import json
 from datetime import date
+from pathlib import Path
 
 import pytest
+from pydantic import ValidationError
 
+from app.matching.ranker import get_ranker
 from app.schemas.assistant import AssistantFunction
 from app.schemas.assistant_internal import (
+    ItemKind,
     ItemMatch,
     OrderStatus,
     RecapFocus,
     StockCondition,
+    StockFilter,
+    StockScope,
 )
 from app.schemas.extract import CatalogItem
 from app.services.arguments import (
@@ -26,12 +33,17 @@ from app.services.arguments import (
     _numbers_to_digits,
     _split_segments,
     extract_args,
+    extract_condition_scope,
     extract_customer_name,
     extract_dates,
     extract_items,
     extract_order_code,
     extract_order_status,
-    extract_recap_focus,
+    extract_recap_focuses,
+    extract_stock_scope,
+    item_group,
+    name_family,
+    stock_filter,
 )
 
 TODAY = date(2026, 12, 2)
@@ -91,7 +103,7 @@ class TestStatus:
             ("yg masih diajukan ada brp", OrderStatus.DIAJUKAN),
             ("pesanan Bayu yg masih disiapin", OrderStatus.DISIAPKAN),
             ("orderan yg statusnya disiapkan", OrderStatus.DISIAPKAN),
-            ("pesanan Rani udah siap?", OrderStatus.DISIAPKAN),
+            ("pesanan Rani udah disiapkan?", OrderStatus.DISIAPKAN),  # "udah siap?" is a readiness question (R1), not a status filter
             ("Cari pesanan status diambil & jaminannya", OrderStatus.DIAMBIL),
             ("ORD-202612-007 udah diambil belum", OrderStatus.DIAMBIL),
             ("Citra sudah ambil alatnya belum", OrderStatus.DIAMBIL),
@@ -119,6 +131,7 @@ class TestStatus:
         "question",
         [
             "pesanan Rani gimana",
+            "pesanan Rani udah siap?",  # readiness question (R1): no status filter
             "barang yg dibawa Rendra apa",
             "kapan Yoga balikin",
             "Yoga ngambilnya tgl brp",
@@ -169,10 +182,16 @@ class TestFokusRekap:
             ("persiapan buat besok", RecapFocus.DISIAPKAN),
             ("besok harus siapin apa aja", RecapFocus.DISIAPKAN),
             ("pesanan yg perlu disiapkan besok", RecapFocus.DISIAPKAN),
+            # formal verb forms seen in the 15 Des peer test (U07, U15)
+            ("siapa yang akan mengambil sewaan hari ini", RecapFocus.AMBIL),
+            ("jadwal pengambilannya kapan", RecapFocus.AMBIL),
+            ("yang mengembalikan alat hari ini siapa", RecapFocus.KEMBALI),
+            ("kapan dia kembaliin", RecapFocus.KEMBALI),
+            ("siapa yang belum balikin", RecapFocus.TERLAMBAT),
         ],
     )
     def test_fokus(self, question, focus):
-        assert extract_recap_focus(question) == focus
+        assert extract_recap_focuses(question) == [focus]
 
     @pytest.mark.parametrize(
         "question",
@@ -183,12 +202,86 @@ class TestFokusRekap:
             "jadwal lusa",
             "rekap tgl 5 des",
             "siapa aja hari ini",
-            "jadwal ambil dan kembali besok",
-            "yg ambil sama yg balikin hari ini",
         ],
     )
     def test_tanpa_fokus(self, question):
-        assert extract_recap_focus(question) is None
+        assert extract_recap_focuses(question) == []
+
+    @pytest.mark.parametrize(
+        ("question", "focuses"),
+        [
+            # several focuses, always in the order of the working day: AMBIL, DISIAPKAN, KEMBALI (A2)
+            ("jadwal ambil dan kembali besok", [RecapFocus.AMBIL, RecapFocus.KEMBALI]),
+            ("yg ambil sama yg balikin hari ini", [RecapFocus.AMBIL, RecapFocus.KEMBALI]),
+            ("yang balikin dan yang ambil hari ini", [RecapFocus.AMBIL, RecapFocus.KEMBALI]),
+            ("Siapa saja pelanggan yang jadwal ambil dan mengembalikan alat hari ini?",
+             [RecapFocus.AMBIL, RecapFocus.KEMBALI]),
+            ("yg perlu disiapin sama yg balikin besok", [RecapFocus.DISIAPKAN, RecapFocus.KEMBALI]),
+            # the pickup groups already hold the orders to prepare, so DISIAPKAN is dropped next to AMBIL
+            ("yang ambil dan perlu disiapkan hari ini", [RecapFocus.AMBIL]),
+            # an agenda is what to prepare and what comes back (K3)
+            ("berikan saya agenda untuk hari ini", [RecapFocus.DISIAPKAN, RecapFocus.KEMBALI]),
+            # a late word wins alone, also next to pickup and return words
+            ("yg ambil kemarin tapi telat balikin", [RecapFocus.TERLAMBAT]),
+        ],
+    )
+    def test_beberapa_fokus(self, question, focuses):
+        assert extract_recap_focuses(question) == focuses
+
+
+class TestPesananMasuk:
+    """K5: "masuk" asks for the orders created on the date, checked first and alone."""
+
+    @pytest.mark.parametrize(
+        "question",
+        [
+            "ada berapa pesanan yang masuk hari ini?",
+            "pesanan masuk kemarin siapa aja",
+            "pesanan yang masuk dan yang ambil hari ini",
+            "yang masuk tapi telat",
+        ],
+    )
+    def test_masuk(self, question):
+        assert extract_recap_focuses(question) == [RecapFocus.MASUK]
+
+
+class TestTanggalTidakDisebut:
+    """K4: a pickup question without any day word asks for the day; other recap questions keep today."""
+
+    def run(self, question: str):
+        return extract_args(question, AssistantFunction.REKAP_HARIAN, ITEMS, TODAY, FakeMatcher())
+
+    @pytest.mark.parametrize(
+        "question",
+        ["siapa yang akan mengambil sewaan?", "yg ambil siapa aja", "daftar pengambilan"],
+    )
+    def test_ambil_tanpa_hari(self, question):
+        args = self.run(question)
+        assert args.date_missing is True
+        assert args.recap_focuses == [RecapFocus.AMBIL]
+
+    @pytest.mark.parametrize(
+        "question",
+        [
+            "siapa yang akan mengambil sewaan hari ini",
+            "yang ambil sekarang siapa",
+            "yg ambil skrg",
+            "yang ambil tadi siapa",
+            "yang ambil nanti siapa",
+            "siapa yang ambil besok",
+            "siapa yang ambil lusa",
+            "yang ambil tgl 5 siapa",
+            "yg ngambil kemarin siapa",
+            # other recap questions without a day keep today
+            "rekap",
+            "yg balikin siapa",
+            "yang perlu disiapin apa aja",
+            "jadwal ambil dan kembali",
+            "ada berapa pesanan yang masuk?",
+        ],
+    )
+    def test_hari_disebut_atau_bukan_ambil(self, question):
+        assert self.run(question).date_missing is False
 
 
 class TestRentangTidakJelas:
@@ -304,6 +397,17 @@ class TestNama:
             ("Gilang yg udah balik apa aja", "Gilang"),
             ("Ayu ngambil alat tgl brp", "Ayu"),
             ("Salsabila pernah pesen?", "Salsabila"),
+            # self-reference before the name is skipped; the next lead phrase gives the name
+            ("pesanan saya atas nama pria solo apakah sudah siap?", "pria solo"),
+            ("aku mau cek pesanan atas nama Dimas", "Dimas"),
+            ("pesanan gue atas nama Rani Saputri", "Rani Saputri"),
+            # generic item and filler words end the name (option 2 and the vocabulary gap)
+            ("pesanan atas nama Pria Soloo alatnya ready semua?", "Pria Soloo"),
+            ("pesanan atas nama pria alatnya ready semua?", "pria"),
+            ("pesanan atas nama Rafi Ahmad barangnya apa saja", "Rafi Ahmad"),
+            ("pesanan atas nama Rudi semua ready ga", "Rudi"),
+            ("pesanan atas nama Rudi saja", "Rudi"),
+            ("pesanan atas nama Rudi habis belum", "Rudi"),
         ],
     )
     def test_nama(self, question, name):
@@ -375,6 +479,41 @@ class TestSegmen:
     @pytest.mark.parametrize("filler", ["mau", "di", "dari", "bisa"])
     def test_kata_pengisi_bukan_nama_alat(self, filler):
         assert _split_segments(f"{filler} hammock {filler}") == ["hammock"]
+
+
+class TestElipsis:
+    """K7: a segment that is only a size after a segment with a size repeats that item (E1-E3);
+    a bare day number next to a date phrase is not an item (S40c)."""
+
+    @pytest.mark.parametrize(
+        ("question", "segments"),
+        [
+            # E1, E2, E3
+            ("stok tenda 4 orang ada ga, kalau yang 6 orang?", ["tenda 4 orang", "tenda 6 orang"]),
+            ("tenda 4 orang sama yang 6 orang", ["tenda 4 orang", "tenda 6 orang"]),
+            ("tenda 4 orang sama 6 orang", ["tenda 4 orang", "tenda 6 orang"]),
+            ("tenda 4 org sama 6 org", ["tenda 4 org", "tenda 6 org"]),
+            ("tenda 4p sama 6p", ["tenda 4p", "tenda 6p"]),
+            ("tenda kap 4 orang sama kap 6 orang", ["tenda kap 4 orang", "tenda kap 6 orang"]),
+            # the unit stays glued as typed (S40a)
+            ("carrier 60L sama 45L", ["carrier 60l", "carrier 45l"]),
+            ("carrier 60L ada ga, kalau yang 45L?", ["carrier 60l", "carrier 45l"]),
+            ("carrier enam puluh liter sama empat puluh lima liter", ["carrier 60l", "carrier 45l"]),
+            # guards (S40b, S40d and the two plain questions)
+            ("tenda 4 orang sama 2 matras", ["tenda 4 orang", "2 matras"]),
+            ("tenda sama flysheet ada ga", ["tenda", "flysheet"]),
+            ("tenda 4 orang ada ga", ["tenda 4 orang"]),
+            ("tenda sama yang 6 orang", ["tenda", "6 orang"]),
+            # date residue (S40c)
+            ("stok tenda 4 orang tgl 20 sama 21", ["tenda 4 orang"]),
+            ("stok tenda 4 orang tanggal 20 dan 21", ["tenda 4 orang"]),
+        ],
+    )
+    def test_segmen_elipsis(self, question, segments):
+        assert _split_segments(question) == segments
+
+    def test_angka_saja_tanpa_tanggal_tetap_segmen(self):
+        assert _split_segments("tenda dome sama 2") == ["tenda dome", "2"]
 
 
 class TestAngkaKata:
@@ -493,23 +632,23 @@ class TestCocokkan:
 
     def test_yakin_satu_id(self):
         result = self.match([("TND-01", 0.97), ("TND-02", 0.5)])
-        assert result == ItemMatch(raw_name="x", item_ids=["TND-01"])
+        assert result == ItemMatch(raw_name="x", jenis=ItemKind.KATALOG, item_ids=["TND-01"])
 
     def test_ragu_maksimal_tiga_kandidat(self):
         result = self.match([("TND-01", 0.6), ("TND-02", 0.4), ("FLY-01", 0.15), ("MSK-01", 0.12)])
-        assert result == ItemMatch(raw_name="x", item_ids=["TND-01", "TND-02", "FLY-01"])
+        assert result == ItemMatch(raw_name="x", jenis=ItemKind.KATALOG, item_ids=["TND-01", "TND-02", "FLY-01"])
 
     def test_ragu_buang_kandidat_kecil(self):
         result = self.match([("TND-01", 0.5), ("TND-02", 0.05)])
-        assert result == ItemMatch(raw_name="x", item_ids=["TND-01"])
+        assert result == ItemMatch(raw_name="x", jenis=ItemKind.KATALOG, item_ids=["TND-01"])
 
     def test_tidak_ketemu_kandidat_lemah_sekategori(self):
         ranked = [("MSK-01", 0.25), ("TDR-01", 0.2), ("MSK-02", 0.15), ("MSK-03", WEAK_MIN / 2)]
-        assert self.match(ranked) == ItemMatch(raw_name="x", weak_candidates=["MSK-01", "MSK-02"])
+        assert self.match(ranked) == ItemMatch(raw_name="x", jenis=ItemKind.TIDAK_DIKENAL, weak_candidates=["MSK-01", "MSK-02"])
 
     @pytest.mark.parametrize("ranked", [[], [("MSK-01", WEAK_MIN / 2)]])
     def test_tidak_ketemu_tanpa_kandidat(self, ranked):
-        assert self.match(ranked) == ItemMatch(raw_name="x")
+        assert self.match(ranked) == ItemMatch(raw_name="x", jenis=ItemKind.TIDAK_DIKENAL)
 
 
 SPELLING_CATALOG = [
@@ -645,7 +784,7 @@ class TestRangkaian:
 
     def test_rekap_tanpa_fokus(self):
         args = self.run("rekap besok", AssistantFunction.REKAP_HARIAN)
-        assert (args.date_from, args.recap_focus) == (december(3), None)
+        assert (args.date_from, args.recap_focuses) == (december(3), [])
 
     def test_rekap_hanya_tanggal(self):
         args = self.run("rekap sejak oktober", AssistantFunction.REKAP_HARIAN)
@@ -689,10 +828,11 @@ class TestKondisiStok:
 
         assert [(m.raw_name, m.item_ids) for m in args.items] == [(raw_name, item_ids)]
 
-    def test_alat_tak_dikenal_tetap_disebut_untuk_ditanyakan_balik(self):
+    def test_alat_tak_dikenal_tanpa_kandidat_jadi_semua_alat(self):
         args = self.run("golok ada yang rusak")
 
-        assert [(m.raw_name, m.item_ids) for m in args.items] == [("golok", [])]
+        assert args.items == []
+        assert args.stock_scope is not None and args.stock_scope.item_ids is None
 
     @pytest.mark.parametrize(
         ("question", "conditions"),
@@ -722,3 +862,196 @@ class TestKondisiStok:
     )
     def test_teks_alat(self, question, text):
         assert _condition_item_text(question) == text
+
+
+class TestJenisSebutan:
+    """H1: every item mention gets one kind, decided where mentions are made (`_match_segment`)."""
+
+    SNAPSHOT = json.loads(Path("data/catalog/catalog_snapshot.json").read_text())["items"]
+
+    @pytest.mark.parametrize(
+        ("question", "raw_name", "jenis"),
+        [
+            ("alat ready ga", "alat", ItemKind.UMUM),
+            ("ada berapa alat di toko ini", "alat toko", ItemKind.UMUM),  # S01, no false match to Alat Kukus
+            ("barangnya apa saja", "barangnya", ItemKind.UMUM),
+            ("semua alat ready?", "semua alat", ItemKind.UMUM),
+            ("drone ada ga", "drone", ItemKind.TIDAK_DIKENAL),  # S11, S23
+            ("stok sb ada?", "sb", ItemKind.KATALOG),
+            ("kompor portable ada ga", "kompor portable", ItemKind.KATALOG),
+        ],
+    )
+    def test_jenis(self, question, raw_name, jenis):
+        (mention,) = extract_items(question, self.SNAPSHOT, get_ranker())
+        assert (mention.raw_name, mention.jenis) == (raw_name, jenis)
+
+    def test_kata_umum_tidak_membawa_id_cocok_palsu(self):
+        (mention,) = extract_items("alat ready ga", self.SNAPSHOT, get_ranker())
+        assert mention.item_ids == [] and mention.weak_candidates == []
+
+
+class TestInvarianJenis:
+    """`ItemMatch` keeps item ids if and only if the mention names catalog items."""
+
+    @pytest.mark.parametrize(
+        "kwargs",
+        [
+            {"jenis": ItemKind.KATALOG, "item_ids": ["TND-01"]},
+            {"jenis": ItemKind.UMUM},
+            {"jenis": ItemKind.TIDAK_DIKENAL},
+            {"jenis": ItemKind.TIDAK_DIKENAL, "weak_candidates": ["CAR-01"]},
+        ],
+    )
+    def test_sah(self, kwargs):
+        ItemMatch(raw_name="x", **kwargs)
+
+    @pytest.mark.parametrize(
+        "kwargs",
+        [
+            {"jenis": ItemKind.UMUM, "item_ids": ["MSK-08"]},  # a generic word carrying a false match
+            {"jenis": ItemKind.TIDAK_DIKENAL, "item_ids": ["TND-01"]},
+            {"jenis": ItemKind.KATALOG},  # a catalog mention without ids
+            {},  # the kind is required
+        ],
+    )
+    def test_ditolak(self, kwargs):
+        with pytest.raises(ValidationError):
+            ItemMatch(raw_name="x", **kwargs)
+
+
+class TestCakupanStok:
+    """All-items stock questions (S01-S05, S02a-S02c): the filter, the group, and the scope."""
+
+    SNAPSHOT = json.loads(Path("data/catalog/catalog_snapshot.json").read_text())["items"]
+    TODAY = date(2026, 12, 15)
+
+    @pytest.mark.parametrize(
+        ("question", "expected"),
+        [
+            ("barang yang hampir habis apa aja", StockFilter.MENIPIS),  # "hampir habis" is low, not out
+            ("list barang dengan stok menipis", StockFilter.MENIPIS),
+            ("barang habis stok?", StockFilter.HABIS),
+            ("alat yang kosong apa saja", StockFilter.HABIS),
+            ("stok alat yang tersedia hari ini apa saja?", StockFilter.TERSEDIA),
+            ("ada berapa alat di toko ini?", StockFilter.SEMUA),
+        ],
+    )
+    def test_saringan(self, question, expected):
+        assert stock_filter(question) == expected
+
+    def test_keluarga_nama_diawali_frasa(self):
+        assert name_family("sleeping bag", self.SNAPSHOT) == ["TDR-01", "TDR-02"]
+        assert name_family("", self.SNAPSHOT) == []
+        assert name_family("drone", self.SNAPSHOT) == []
+
+    def test_grup_kategori(self):
+        label, ids = item_group("tenda", self.SNAPSHOT)
+        assert label == "kategori Tenda"
+        assert len(ids) == 7
+        # "tenda" is in their names, but their category is another one
+        names = {item["item_id"]: item["name"] for item in self.SNAPSHOT}
+        assert not any("Lampu Lentera" in names[i] or "Flysheet" in names[i] for i in ids)
+
+    def test_grup_bagian_kategori(self):
+        label, ids = item_group("masak", self.SNAPSHOT)
+        assert label == "kategori Masak & Makan"
+        assert len(ids) == 11
+
+    def test_grup_keluarga_nama_bukan_kategori(self):
+        assert item_group("sleeping bag", self.SNAPSHOT) == ('"sleeping bag"', ["TDR-01", "TDR-02"])  # no mattress
+
+    def test_bukan_grup(self):
+        assert item_group("drone", self.SNAPSHOT) is None
+
+    @pytest.mark.parametrize(
+        ("question", "filter_", "group", "count"),
+        [
+            ("ada berapa alat di toko ini?", StockFilter.SEMUA, None, None),
+            ("stok alat yang tersedia hari ini apa saja?", StockFilter.TERSEDIA, None, None),
+            ("Barang apa saya yang habis stok", StockFilter.HABIS, None, None),
+            ("barang habis stok?", StockFilter.HABIS, None, None),
+            ("list barang dengan stok menipis", StockFilter.MENIPIS, None, None),
+            ("tenda yang tersedia hari ini apa saja", StockFilter.TERSEDIA, "kategori Tenda", 7),
+            ("stok alat masak yang tersedia hari ini apa saja", StockFilter.TERSEDIA, "kategori Masak & Makan", 11),
+            ("sleeping bag yang tersedia hari ini apa saja", StockFilter.TERSEDIA, '"sleeping bag"', 2),
+        ],
+    )
+    def test_cakupan(self, question, filter_, group, count):
+        args = extract_args(question, AssistantFunction.CARI_STOK, [CatalogItem(**i) for i in self.SNAPSHOT],
+                            self.TODAY, get_ranker())
+        assert args.stock_scope is not None
+        assert args.stock_scope.filter == filter_
+        assert args.stock_scope.group == group
+        assert (len(args.stock_scope.item_ids) if args.stock_scope.item_ids else None) == count
+        assert args.items == []  # a false match ("alat masak" -> one item) is not answered
+
+    @pytest.mark.parametrize("question", ["tenda ada?", "kompor portable ada ga", "drone ada ga", "stok sb ada?"])
+    def test_pertanyaan_alat_biasa_tanpa_cakupan(self, question):
+        args = extract_args(question, AssistantFunction.CARI_STOK, [CatalogItem(**i) for i in self.SNAPSHOT],
+                            self.TODAY, get_ranker())
+        assert args.stock_scope is None
+        assert args.items
+
+    def test_tanpa_sebutan_tanpa_cakupan(self):
+        assert extract_stock_scope("ada?", [], self.SNAPSHOT) is None
+
+
+class TestCakupanKondisi:
+    """Condition questions over every item or one group (S06, S07): `extract_condition_scope`."""
+
+    SNAPSHOT = json.loads(Path("data/catalog/catalog_snapshot.json").read_text())["items"]
+    TODAY = date(2026, 12, 15)
+
+    def args(self, question):
+        return extract_args(question, AssistantFunction.KONDISI_STOK, [CatalogItem(**i) for i in self.SNAPSHOT],
+                            self.TODAY, get_ranker())
+
+    @pytest.mark.parametrize(
+        "question",
+        [
+            "Barang apa saja yang sedang berstatus Cuci dan berapa jumlah unitnya?",  # S06
+            "Alat apa saja yang sedang kotor, dicuci, rusak, atau diperbaiki sekarang?",  # S07
+            "barang yang rusak apa aja dan jumlahnya berapa",
+            "kondisi alat gimana",
+        ],
+    )
+    def test_semua_alat(self, question):
+        args = self.args(question)
+        assert args.stock_scope == StockScope(filter=StockFilter.SEMUA)
+        assert args.items == []
+
+    def test_kondisi_tetap_terbaca(self):
+        assert self.args("Barang apa saja yang sedang berstatus Cuci dan berapa jumlah unitnya?").conditions == [
+            StockCondition.DICUCI
+        ]
+
+    @pytest.mark.parametrize(
+        ("question", "group", "count"),
+        [
+            ("tenda apa aja yang rusak?", "kategori Tenda", 7),
+            ("sleeping bag apa saja yang lagi dicuci", '"sleeping bag"', 2),
+            ("alat masak apa aja yg kotor", "kategori Masak & Makan", 11),
+        ],
+    )
+    def test_kelompok(self, question, group, count):
+        args = self.args(question)
+        assert args.stock_scope.group == group
+        assert len(args.stock_scope.item_ids) == count
+        assert args.stock_scope.filter == StockFilter.SEMUA
+        assert args.items == []
+
+    @pytest.mark.parametrize("question", ["kondisi carrier gimana", "tenda borneo ada yang rusak?"])
+    def test_alat_disebut_tanpa_penanda_daftar_tetap_alat_itu(self, question):
+        args = self.args(question)
+        assert args.stock_scope is None
+        assert args.items and all(m.item_ids for m in args.items)
+
+    def test_sebutan_dengan_kandidat_lemah_tanpa_cakupan(self):
+        weak = ItemMatch(raw_name="tendaa", jenis=ItemKind.TIDAK_DIKENAL, weak_candidates=["TND-01"])
+        assert extract_condition_scope("tendaa yang rusak?", [weak], self.SNAPSHOT) is None
+
+    def test_sebutan_tidak_dikenal_tanpa_kandidat_jadi_semua_alat(self):
+        unknown = ItemMatch(raw_name="berstatus", jenis=ItemKind.TIDAK_DIKENAL)
+        assert extract_condition_scope("apa saja yang berstatus cuci", [unknown], self.SNAPSHOT) == StockScope(
+            filter=StockFilter.SEMUA
+        )

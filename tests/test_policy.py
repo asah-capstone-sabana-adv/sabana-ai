@@ -7,9 +7,12 @@ import pytest
 from app.schemas.assistant import AssistantFunction
 from app.schemas.assistant_internal import (
     AssistantArgs,
+    ItemKind,
     ItemMatch,
     OrderStatus,
     StockCondition,
+    StockFilter,
+    StockScope,
 )
 from app.services.policy import (
     PolicyOutcome,
@@ -31,8 +34,10 @@ NAMES = {
 }
 
 
-def mention(raw_name: str, *item_ids: str, weak: tuple[str, ...] = ()) -> ItemMatch:
-    return ItemMatch(raw_name=raw_name, item_ids=list(item_ids), weak_candidates=list(weak))
+def mention(raw_name: str, *item_ids: str, weak: tuple[str, ...] = (), jenis: ItemKind | None = None) -> ItemMatch:
+    """A catalog mention when ids are given, otherwise an unknown one, unless `jenis` says otherwise."""
+    kind = jenis or (ItemKind.KATALOG if item_ids else ItemKind.TIDAK_DIKENAL)
+    return ItemMatch(raw_name=raw_name, jenis=kind, item_ids=list(item_ids), weak_candidates=list(weak))
 
 
 def check(function: AssistantFunction, **fields) -> PolicyResult:
@@ -113,6 +118,16 @@ class TestRentang:
         assert (result.outcome, result.reason) == (PolicyOutcome.CLARIFY, PolicyReason.DATE_RANGE_MULTI_DAY)
         assert buttons(result) == [("Hari ini", "rekap hari ini"), ("Besok", "rekap besok")]
 
+    def test_tanpa_hari_ditanya_dengan_tombol_tanggal(self):
+        """K4: a pickup question that named no day asks for it, with day buttons."""
+        result = check(REKAP, date_missing=True)
+        assert (result.outcome, result.reason) == (PolicyOutcome.CLARIFY, PolicyReason.DATE_MISSING)
+        assert buttons(result) == [
+            ("Hari ini", "siapa yang ambil hari ini"),
+            ("Besok", "siapa yang ambil besok"),
+            ("Lusa", "siapa yang ambil lusa"),
+        ]
+
     @pytest.mark.parametrize(
         "fields",
         [
@@ -137,21 +152,74 @@ class TestTanpaAlat:
         assert result.options == []
 
 
+class TestStokSemuaAlat:
+    """An all-items stock question (`stock_scope`) names no item and is not asked back for one."""
+
+    SCOPE = StockScope(filter=StockFilter.HABIS)
+
+    def test_tanpa_alat_lanjut(self):
+        result = check(STOK, stock_scope=self.SCOPE)
+        assert (result.outcome, result.reason) == (PolicyOutcome.PROCEED, PolicyReason.OK)
+        assert result.args.stock_scope == self.SCOPE
+
+    def test_kata_umum_saja_lanjut(self):
+        result = check(STOK, stock_scope=self.SCOPE, items=[mention("barang", jenis=ItemKind.UMUM)])
+        assert (result.outcome, result.reason) == (PolicyOutcome.PROCEED, PolicyReason.OK)
+
+    def test_kelompok_lanjut(self):
+        group = StockScope(filter=StockFilter.TERSEDIA, group="kategori Kompor", item_ids=["MSK-01", "MSK-02"])
+        result = check(STOK, stock_scope=group)
+        assert result.outcome == PolicyOutcome.PROCEED
+        assert result.args.stock_scope == group
+
+    def test_tanggal_tetap_diperiksa(self):
+        result = check(STOK, stock_scope=self.SCOPE, date_from=days(-1), date_to=days(-1))
+        assert (result.outcome, result.reason) == (PolicyOutcome.CLARIFY, PolicyReason.STOCK_DATE_UNAVAILABLE)
+
+    def test_rentang_tanggal_dirapikan(self):
+        result = check(STOK, stock_scope=self.SCOPE, date_from=days(9), date_to=days(7))
+        assert result.outcome == PolicyOutcome.PROCEED
+        assert (result.args.date_from, result.args.date_to) == (days(7), days(9))
+
+    def test_tanpa_cakupan_tetap_ditanya_alatnya(self):
+        result = check(STOK, items=[mention("barang", jenis=ItemKind.UMUM)])
+        assert (result.outcome, result.reason) == (PolicyOutcome.CLARIFY, PolicyReason.NO_ITEMS)
+
+
 class TestAlatTidakKetemu:
     def test_tidak_ada_tanpa_tombol(self):
         result = check(STOK, items=[mention("golok")])
         assert (result.outcome, result.reason) == (PolicyOutcome.CLARIFY, PolicyReason.ITEM_NOT_FOUND)
         assert result.options == []
 
-    def test_tombol_untuk_alat_yang_ketemu(self):
+    # S40a: found items are answered, the missing ones are named instead of asked back
+    def test_alat_yang_ketemu_dijawab_yang_lain_disebut(self):
         result = check(STOK, items=[mention("tenda", "TND-01", "TND-03"), mention("golok")])
-        assert result.reason == PolicyReason.ITEM_NOT_FOUND
-        assert buttons(result) == [("Cek tenda saja", "stok tenda")]
+        assert (result.outcome, result.reason) == (PolicyOutcome.PROCEED, PolicyReason.OK)
+        assert [m.raw_name for m in result.args.items] == ["tenda"]
+        assert [m.raw_name for m in result.not_found] == ["golok"]
+        assert result.options == []
 
-    def test_dua_alat_ketemu_satu_tombol(self):
+    def test_dua_alat_ketemu_satu_tidak(self):
         items = [mention("tenda", "TND-01"), mention("golok"), mention("sb", "TDR-01")]
         result = check(STOK, items=items)
-        assert buttons(result) == [("Cek tenda, sb saja", "stok tenda, sb")]
+        assert result.outcome == PolicyOutcome.PROCEED
+        assert [m.raw_name for m in result.args.items] == ["tenda", "sb"]
+        assert [m.raw_name for m in result.not_found] == ["golok"]
+
+    def test_kandidat_lemah_yang_tidak_ketemu_jadi_tombol(self):
+        items = [mention("tenda", "TND-01"), mention("kompor gas", weak=("MSK-01", "MSK-02", "MSK-03"))]
+        result = check(STOK, items=items)
+        assert result.outcome == PolicyOutcome.PROCEED
+        assert buttons(result) == [
+            ("Kompor Portable", "stok Kompor Portable"),
+            ("Kompor Windproof", "stok Kompor Windproof"),
+        ]
+
+    def test_tidak_ada_yang_ketemu_tetap_ditanya_balik(self):
+        result = check(STOK, items=[mention("drone")])
+        assert (result.outcome, result.reason) == (PolicyOutcome.CLARIFY, PolicyReason.ITEM_NOT_FOUND)
+        assert result.not_found == []
 
     def test_ragu_beri_dua_alat_serupa(self):
         result = check(STOK, items=[mention("kompor gas", weak=("MSK-01", "MSK-02", "MSK-03"))])
@@ -288,11 +356,13 @@ class TestKondisiStok:
 
         assert (result.outcome, result.reason) == (PolicyOutcome.PROCEED, PolicyReason.OK)
 
-    def test_alat_tak_dikenal_ditanyakan_balik_dengan_tombol_kondisi(self):
+    def test_alat_tak_dikenal_di_samping_alat_dikenal_disebut(self):
+        """S40a: the known item is answered, the unknown one is named."""
         result = check(self.FUNCTION, items=[mention("kompor", "MSK-01"), mention("golok")])
 
-        assert (result.outcome, result.reason) == (PolicyOutcome.CLARIFY, PolicyReason.ITEM_NOT_FOUND)
-        assert buttons(result) == [("Cek kompor saja", "kondisi alat kompor")]
+        assert (result.outcome, result.reason) == (PolicyOutcome.PROCEED, PolicyReason.OK)
+        assert [m.raw_name for m in result.args.items] == ["kompor"]
+        assert [m.raw_name for m in result.not_found] == ["golok"]
 
     def test_alat_ragu_diberi_tombol_kandidat(self):
         result = check(self.FUNCTION, items=[mention("kompor", weak=("MSK-01", "MSK-02"))])

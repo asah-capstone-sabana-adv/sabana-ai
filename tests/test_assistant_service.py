@@ -8,6 +8,7 @@ from app.intent.router import RouteResult
 from app.schemas.assistant import AssistantFunction
 from app.schemas.assistant_internal import (
     AssistantArgs,
+    ItemKind,
     ItemMatch,
     OrderStatus,
     RecapFocus,
@@ -18,6 +19,7 @@ from app.services.assistant import (
     clarify_text,
     router_options,
     summarize_args,
+    with_not_found,
     with_unchecked,
 )
 from app.services.policy import PolicyOutcome, PolicyReason, PolicyResult
@@ -29,16 +31,16 @@ def route(*top: tuple[str, float]) -> RouteResult:
 
 class TestSummarizeArgs:
     def test_alat_tidak_ditemukan_tanpa_kunci(self):
-        assert summarize_args(AssistantArgs(items=[ItemMatch(raw_name="golok")])) == {}
+        assert summarize_args(AssistantArgs(items=[ItemMatch(raw_name="golok", jenis=ItemKind.TIDAK_DIKENAL)])) == {}
         
     def test_kosong_tanpa_kunci(self):
         assert summarize_args(AssistantArgs()) == {}
 
     def test_alat_diratakan(self):
         args = AssistantArgs(items=[
-            ItemMatch(raw_name="tenda", item_ids=["TND-01", "TND-03"]),
-            ItemMatch(raw_name="sb", item_ids=["TDR-01"]),
-            ItemMatch(raw_name="golok"),
+            ItemMatch(raw_name="tenda", jenis=ItemKind.KATALOG, item_ids=["TND-01", "TND-03"]),
+            ItemMatch(raw_name="sb", jenis=ItemKind.KATALOG, item_ids=["TDR-01"]),
+            ItemMatch(raw_name="golok", jenis=ItemKind.TIDAK_DIKENAL),
         ])
 
         assert summarize_args(args) == {"item_ids": ["TND-01", "TND-03", "TDR-01"]}
@@ -55,9 +57,9 @@ class TestSummarizeArgs:
         }
 
     def test_fokus_rekap(self):
-        args = AssistantArgs(date_from=date(2026, 12, 3), date_to=date(2026, 12, 3), recap_focus=RecapFocus.TERLAMBAT)
+        args = AssistantArgs(date_from=date(2026, 12, 3), date_to=date(2026, 12, 3), recap_focuses=[RecapFocus.TERLAMBAT])
 
-        assert summarize_args(args) == {"date_from": "2026-12-03", "date_to": "2026-12-03", "recap_focus": "terlambat"}
+        assert summarize_args(args) == {"date_from": "2026-12-03", "date_to": "2026-12-03", "recap_focuses": ["terlambat"]}
 
     def test_kondisi(self):
         args = AssistantArgs(conditions=[StockCondition.KOTOR, StockCondition.RUSAK])
@@ -133,8 +135,37 @@ class TestKalimat:
         assert expected in clarify_text(checked)
 
     def test_alat_tidak_ada_disebut_apa_adanya(self):
-        args = AssistantArgs(items=[ItemMatch(raw_name="golok")])
+        args = AssistantArgs(items=[ItemMatch(raw_name="golok", jenis=ItemKind.TIDAK_DIKENAL)])
         checked = PolicyResult(PolicyOutcome.CLARIFY, PolicyReason.ITEM_NOT_FOUND, args)
 
         assert clarify_text(checked) == "Golok tidak ada di katalog."
         assert AssistantFunction.CARI_STOK
+
+
+class TestTidakKetemu:
+    """S40a: missing mentions next to found ones are named after the answer."""
+
+    CATALOG = (
+        {"item_id": "CR-1", "name": "Carrier 60L", "category": "Carrier"},
+        {"item_id": "CR-2", "name": "Carrier Rei 70L - 85L", "category": "Carrier"},
+    )
+
+    def body(self):
+        from app.schemas.assistant import AskRequest
+
+        return AskRequest(question="x", catalog_version="2026-12-02T00:00:00Z", catalog=list(self.CATALOG))
+
+    def checked(self, *missing: ItemMatch) -> PolicyResult:
+        return PolicyResult(PolicyOutcome.PROCEED, PolicyReason.OK, AssistantArgs(), not_found=list(missing))
+
+    def test_tanpa_yang_hilang_teks_tetap(self):
+        assert with_not_found("Stok ada.", self.checked(), self.body()) == "Stok ada."
+
+    def test_tanpa_kandidat(self):
+        text = with_not_found("Stok ada.", self.checked(ItemMatch(raw_name="golok", jenis=ItemKind.TIDAK_DIKENAL)), self.body())
+        assert text == "Stok ada. Golok tidak ada di katalog."
+
+    def test_dengan_kandidat_lemah(self):
+        missing = ItemMatch(raw_name="carrier 45l", jenis=ItemKind.TIDAK_DIKENAL, weak_candidates=["CR-2"])
+        text = with_not_found("Carrier 60L: 3 unit ready.", self.checked(missing), self.body())
+        assert text == "Carrier 60L: 3 unit ready. Carrier 45l tidak ada di katalog. Yang mirip: Carrier Rei 70L - 85L."

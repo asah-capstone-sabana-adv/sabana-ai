@@ -15,9 +15,10 @@ import asyncio
 import logging
 import re
 import time
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from enum import StrEnum
 from urllib.parse import quote
+from zoneinfo import ZoneInfo
 
 import httpx
 from pydantic import BaseModel, ConfigDict, ValidationError
@@ -40,6 +41,7 @@ from app.schemas.assistant_internal import (
 # httpx logs full request URLs at INFO level, and `q` may hold a customer name.
 logging.getLogger("httpx").setLevel(logging.WARNING)
 
+WIB = ZoneInfo("Asia/Jakarta")
 TIMEOUT_S = 3.0
 PAGE_LIMIT = 100
 MAX_PAGES = 5
@@ -182,6 +184,16 @@ def to_item_stock(item: _FsItem) -> ItemStock:
         rusak=item.stok_rusak,
         diperbaiki=item.stok_diperbaiki,
     )
+
+
+def _as_utc(moment: datetime) -> datetime:
+    """`moment` with UTC set when FS sent it without a time zone."""
+    return moment if moment.tzinfo is not None else moment.replace(tzinfo=UTC)
+
+
+def _wib_date(moment: datetime) -> date:
+    """The WIB calendar date of an FS timestamp."""
+    return _as_utc(moment).astimezone(WIB).date()
 
 
 def to_order_result(order: _FsOrder, today: date) -> OrderResult:
@@ -481,6 +493,50 @@ class FsClient:
         """
         items = await self._get_all_pages("/items", _FsItemPage, {"is_active": "true"}, token)
         return [to_item_stock(item) for item in items]
+
+    async def get_all_stock(
+        self, token: str, today: date, date_from: date | None = None, date_to: date | None = None
+    ) -> list[StockResult]:
+        """Stock of every active catalog item, for all-items questions ("barang apa yang habis?").
+
+        Reads the item list and the DIAMBIL and DISIAPKAN orders together. Without dates `ready` is
+        the usual `compute_ready`; with a range (both `today` or later) `ready` is the lowest number
+        of units free on any day of it, as in `get_stock_on`.
+        """
+        items, taken, preparing = await asyncio.gather(
+            self._get_all_pages("/items", _FsItemPage, {"is_active": "true"}, token),
+            self._get_all_orders({"status": OrderStatus.DIAMBIL.value, "include_details": "true"}, token),
+            self._get_all_orders({"status": OrderStatus.DISIAPKAN.value, "include_details": "true"}, token),
+        )
+        days = []
+        if date_from is not None and date_to is not None:
+            days = [date_from + timedelta(days=offset) for offset in range((date_to - date_from).days + 1)]
+        results = []
+        for item in items:
+            disewa = _units_of(taken, item.item_id)
+            disiapkan = _units_of(preparing, item.item_id)
+            ready = compute_ready(item.stok_tersedia, disewa, disiapkan)
+            if days:
+                peak = max(booked_on(taken + preparing, item.item_id, day, today) for day in days)
+                ready = max(0, item.stok_tersedia - peak)
+            results.append(StockResult(
+                item_id=item.item_id, name=item.name, ready=ready, disiapkan=disiapkan, disewa=disewa,
+                kotor=item.stok_kotor, dicuci=item.stok_dicuci, rusak=item.stok_rusak,
+                diperbaiki=item.stok_diperbaiki, total=item.total_stok,
+            ))
+        return results
+
+    async def get_orders_created_on(self, day: date, token: str, today: date) -> list[OrderResult]:
+        """Orders whose `created_at` falls on `day` in WIB, oldest first (K5).
+
+        FS cannot filter on the creation date, so every page of GET /orders is read and filtered
+        here; more than MAX_PAGES pages raises FsError(INCOMPLETE). Orders without `created_at`
+        are left out. A `created_at` without a time zone is read as UTC, like the FS timestamps.
+        """
+        orders = await self._get_all_orders({"include_details": "true"}, token)
+        created = [order for order in orders if order.created_at is not None and _wib_date(order.created_at) == day]
+        created.sort(key=lambda order: _as_utc(order.created_at))
+        return [to_order_result(order, today) for order in created]
 
     async def _get_item(self, item_id: str, token: str) -> _FsItem | None:
         payload = await self._get(f"/items/{quote(item_id, safe='')}", "/items/{id}", token)

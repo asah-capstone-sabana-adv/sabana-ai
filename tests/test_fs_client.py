@@ -930,3 +930,147 @@ class TestStokPerKondisi:
 
         with pytest.raises(FsError):
             await fs.client.get_item_stocks(TOKEN)
+
+
+def all_stock_routes(taken=(), preparing=(), items=None) -> dict:
+    """Items TND-03 (8 units on the shelf) and SB-01 (3 units), plus the DIAMBIL and DISIAPKAN orders."""
+    if items is None:
+        items = [item_json("TND-03"), item_json("SB-01", total_stok=5, stok_tersedia=3)]
+    return {
+        "/items": items_page(items),
+        "/orders?DIAMBIL&1": orders_page(list(taken)),
+        "/orders?DISIAPKAN&1": orders_page(list(preparing)),
+    }
+
+
+class TestStokSemuaAlat:
+    """`get_all_stock`: every active item, for all-items stock questions. TODAY is 2026-12-05."""
+
+    @pytest.mark.asyncio
+    async def test_ready_tiap_alat_dikurangi_disewa_dan_disiapkan(self):
+        fs = FakeFs(all_stock_routes(
+            taken=[holding("TND-03", 2), holding("SB-01", 1)],
+            preparing=[holding("TND-03", 1, "DISIAPKAN")],
+        ))
+
+        stocks = await fs.client.get_all_stock(TOKEN, TODAY)
+
+        assert [(s.item_id, s.ready, s.disewa, s.disiapkan, s.total) for s in stocks] == [
+            ("TND-03", 5, 2, 1, 12), ("SB-01", 2, 1, 0, 5),
+        ]
+        assert (stocks[0].kotor, stocks[0].dicuci, stocks[0].rusak, stocks[0].diperbaiki) == (1, 1, 1, 1)
+
+    @pytest.mark.asyncio
+    async def test_ready_tidak_negatif(self):
+        fs = FakeFs(all_stock_routes(taken=[holding("SB-01", 9)]))
+
+        stocks = await fs.client.get_all_stock(TOKEN, TODAY)
+
+        assert [s.ready for s in stocks] == [8, 0]
+
+    @pytest.mark.asyncio
+    async def test_tiga_sumber_dengan_parameternya(self):
+        fs = FakeFs(all_stock_routes())
+
+        await fs.client.get_all_stock(TOKEN, TODAY)
+
+        assert sorted(fs.paths) == ["/items", "/orders", "/orders"]
+        params = {request.url.path.removeprefix("/api/v1"): dict(request.url.params) for request in fs.requests}
+        assert params["/items"] == {"is_active": "true", "page": "1", "limit": "100"}
+        sent = [dict(request.url.params) for request in fs.requests if request.url.path.endswith("/orders")]
+        assert sorted(p["status"] for p in sent) == ["DIAMBIL", "DISIAPKAN"]
+        assert all(p["include_details"] == "true" for p in sent)
+
+    @pytest.mark.asyncio
+    async def test_rentang_memakai_hari_terpadat(self):
+        preparing = [
+            booking_json("TND-03", 3, "2026-12-12", "2026-12-13"),
+            booking_json("TND-03", 6, "2026-12-14", "2026-12-14"),
+            booking_json("SB-01", 1, "2026-12-20", "2026-12-21"),
+        ]
+        fs = FakeFs(all_stock_routes(preparing=preparing))
+
+        stocks = await fs.client.get_all_stock(TOKEN, TODAY, date(2026, 12, 12), date(2026, 12, 14))
+
+        assert [(s.item_id, s.ready) for s in stocks] == [("TND-03", 2), ("SB-01", 3)]
+
+    @pytest.mark.asyncio
+    async def test_rentang_menghitung_pesanan_telat(self):
+        taken = [booking_json("SB-01", 2, "2026-12-01", "2026-12-03", status="DIAMBIL")]
+        fs = FakeFs(all_stock_routes(taken=taken))
+
+        stocks = await fs.client.get_all_stock(TOKEN, TODAY, date(2026, 12, 13), date(2026, 12, 13))
+
+        assert [(s.item_id, s.ready) for s in stocks] == [("TND-03", 8), ("SB-01", 1)]
+
+    @pytest.mark.asyncio
+    async def test_daftar_kosong_hasil_sah(self):
+        assert await FakeFs(all_stock_routes(items=[])).client.get_all_stock(TOKEN, TODAY) == []
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("route", ["/items", "/orders?DIAMBIL&1", "/orders?DISIAPKAN&1"])
+    async def test_satu_sumber_gagal_seluruhnya_galat(self, route):
+        fs = FakeFs({**all_stock_routes(), route: httpx.Response(503)})
+
+        with pytest.raises(FsError) as caught:
+            await fs.client.get_all_stock(TOKEN, TODAY)
+
+        assert caught.value.kind == FsErrorKind.UNAVAILABLE
+
+    @pytest.mark.asyncio
+    async def test_hasil_tanpa_data_pribadi(self):
+        fs = FakeFs(all_stock_routes(taken=[holding("TND-03", 1)]))
+
+        stocks = await fs.client.get_all_stock(TOKEN, TODAY)
+
+        dumped = "".join(s.model_dump_json() for s in stocks)
+        assert [text for text in SENSITIVE if text in dumped] == []
+
+
+class TestPesananMasuk:
+    """K5: orders created on a day, filtered here by `created_at` in WIB."""
+
+    @pytest.mark.asyncio
+    async def test_saring_tanggal_dibuat_wib_urut_terlama(self):
+        orders = [
+            order_json(id="ORD-SORE", created_at="2026-12-05T09:00:00.000Z"),  # 16:00 WIB, 5 Des
+            order_json(id="ORD-PAGI", created_at="2026-12-04T17:30:00.000Z"),  # 00:30 WIB, 5 Des
+            order_json(id="ORD-KEMARIN", created_at="2026-12-04T16:59:00.000Z"),  # 23:59 WIB, 4 Des
+            order_json(id="ORD-BESOK", created_at="2026-12-05T17:00:00.000Z"),  # 00:00 WIB, 6 Des
+            order_json(id="ORD-TANPA", created_at=None),
+        ]
+        fs = FakeFs({"/orders?&1": orders_page(orders)})
+
+        result = await fs.client.get_orders_created_on(TODAY, TOKEN, TODAY)
+
+        assert [order.order_id for order in result] == ["ORD-PAGI", "ORD-SORE"]
+        assert all("Pratiwi" not in order.customer_short for order in result)
+        assert "status" not in fs.requests[0].url.params
+
+    @pytest.mark.asyncio
+    async def test_semua_halaman_dibaca(self):
+        fs = FakeFs({
+            "/orders?&1": orders_page([order_json(id="ORD-1", created_at="2026-12-05T01:00:00Z")], total_pages=2),
+            "/orders?&2": orders_page([order_json(id="ORD-2", created_at="2026-12-05T02:00:00Z")], total_pages=2),
+        })
+
+        result = await fs.client.get_orders_created_on(TODAY, TOKEN, TODAY)
+
+        assert [order.order_id for order in result] == ["ORD-1", "ORD-2"]
+
+    @pytest.mark.asyncio
+    async def test_tanpa_zona_waktu_dibaca_utc(self):
+        fs = FakeFs({"/orders?&1": orders_page([order_json(id="ORD-1", created_at="2026-12-04T18:00:00")])})
+
+        result = await fs.client.get_orders_created_on(TODAY, TOKEN, TODAY)
+
+        assert [order.order_id for order in result] == ["ORD-1"]
+
+    @pytest.mark.asyncio
+    async def test_terlalu_banyak_halaman_galat(self):
+        fs = FakeFs({"/orders?&1": orders_page([], total_pages=25)})
+
+        with pytest.raises(FsError) as caught:
+            await fs.client.get_orders_created_on(TODAY, TOKEN, TODAY)
+
+        assert caught.value.kind == FsErrorKind.INCOMPLETE

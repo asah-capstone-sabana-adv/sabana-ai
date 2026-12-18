@@ -9,3 +9,5 @@ __pycache__
 logs/
 *.log
 research/predictions/*.jsonl
+# Claude Code local state (agent worktrees, settings)
+.claude/
