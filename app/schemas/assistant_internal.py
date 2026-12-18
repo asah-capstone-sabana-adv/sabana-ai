@@ -122,7 +122,7 @@ class AssistantArgs(BaseModel):
         default_factory=list, description="cari_stok and info_alat; kondisi_stok when an item is named."
     )
     stock_scope: StockScope | None = Field(
-        default=None, description="cari_stok: an all-items question; `items` is then empty."
+        default=None, description="cari_stok and kondisi_stok: an all-items or group question; `items` is then empty."
     )
     date_from: date | None = Field(default=None, description="rekap_harian.")
     date_to: date | None = None
