@@ -182,8 +182,11 @@ def extract_args(
             date_unclear=dates.unclear,
         )
     if function == AssistantFunction.KONDISI_STOK:
+        items = extract_items(_condition_item_text(question), entries, matcher)
+        scope = extract_condition_scope(question, items, entries)
         return AssistantArgs(
-            items=extract_items(_condition_item_text(question), entries, matcher),
+            items=[] if scope else items,
+            stock_scope=scope,
             conditions=stock_conditions(question) or list(StockCondition),
         )
     if function == AssistantFunction.REKAP_HARIAN:
@@ -275,7 +278,8 @@ def item_group(phrase: str, catalog: list[dict]) -> tuple[str, list[str]] | None
 LIST_CUE = re.compile(r"\b(?:apa (?:saja|aja)|list|daftar|(?:yang|yg) tersedia)\b")
 
 def extract_stock_scope(question: str, mentions: list[ItemMatch], catalog: list[dict]) -> StockScope | None:
-    """___"""
+    """The stock scope the question asks about: a filter (HABIS, TERSEDIA, MENIPIS, SEMUA) 
+    and optionally a group of items (label and item ids). None when the question does not ask about stock."""
     if not mentions:
         return None
     if all(mention.jenis == ItemKind.UMUM for mention in mentions):
@@ -290,6 +294,23 @@ def extract_stock_scope(question: str, mentions: list[ItemMatch], catalog: list[
     label, item_ids = group
     return StockScope(filter=stock_filter(question), group=label, item_ids=item_ids)
 
+def extract_condition_scope(question: str, mentions: list[ItemMatch], catalog: list[dict]) -> StockScope | None:
+    """The condition scope when the question asks about the condition of items in a whole
+    e.g: "tenda apa aja yang rusak?" or "alat apa aja yang sedang disiapkan?" returns a StockScope with the group of items and filter SEMUA."""
+    if any(mention.jenis == ItemKind.KATALOG for mention in mentions):
+        if not LIST_CUE.search(question.lower()):
+            return None
+        words = [word for segment in _split_segments(_condition_item_text(question)) for word in segment.split()]
+        rest = [word for word in words if word not in GENERIC_WORDS]
+        group = item_group(" ".join(rest), catalog)
+        if group is None:
+            return None
+        label, item_ids = group
+        return StockScope(filter=StockFilter.SEMUA, group=label, item_ids=item_ids)
+    if any(mention.weak_candidates for mention in mentions):
+        return None
+    return StockScope(filter=StockFilter.SEMUA)
+        
 # Order code, status, and customer name (cari_pesanan)
 def extract_order_code(question: str) -> str | None:
     """The first order code in the question as "ORD-YYYYMM-N" with N as typed, or None."""

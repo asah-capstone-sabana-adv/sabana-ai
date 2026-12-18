@@ -567,7 +567,7 @@ class TestKondisiStok:
             ("Tenda Borneo 4", "dicuci 2 unit"), ("SB Polar", "dicuci 1 unit"),
         ]
         assert (data["data"]["total_rows"], data["data"]["truncated"]) == (2, False)
-        assert data["meta"]["args"] == {"conditions": ["dicuci"]}
+        assert data["meta"]["args"] == {"conditions": ["dicuci"], "stock_scope": "semua"}
         assert data["meta"]["router_confidence"] is None
         assert AskResponse.model_validate(data)
         assert fs.paths() == ["/items"]
@@ -592,7 +592,7 @@ class TestKondisiStok:
         serve(condition_fs())
         data = ask("kondisi alat gimana").json()
 
-        assert data["meta"]["args"] == {"conditions": ["kotor", "dicuci", "rusak", "diperbaiki"]}
+        assert data["meta"]["args"] == {"conditions": ["kotor", "dicuci", "rusak", "diperbaiki"], "stock_scope": "semua"}
         assert data["answer"] == (
             "Ada 1 alat kotor: SB Polar (4 unit). "
             "Ada 2 alat sedang dicuci: Tenda Borneo 4 (2 unit), SB Polar (1 unit). "
@@ -609,7 +609,7 @@ class TestKondisiStok:
         serve(condition_fs())
         data = ask("ada yang kotor atau rusak?").json()
 
-        assert data["meta"]["args"] == {"conditions": ["kotor", "rusak"]}
+        assert data["meta"]["args"] == {"conditions": ["kotor", "rusak"], "stock_scope": "semua"}
         assert data["answer"] == "Ada 1 alat kotor: SB Polar (4 unit). Ada 1 alat rusak: SB Polar (2 unit)."
 
     def test_kosong_jawaban_sah(self, serve):
@@ -626,14 +626,16 @@ class TestKondisiStok:
 
         assert [r["label"] for r in data["data"]["rows"]] == [f"Kompor {n}" for n in (7, 6, 5, 4, 3)]
         assert (data["data"]["total_rows"], data["data"]["truncated"]) == (7, True)
-        assert data["answer"].startswith("Ada 7 alat rusak: Kompor 7 (7 unit)")
+        assert data["answer"] == "Ada 7 alat rusak, total 28 unit. Untuk melihat rincian lengkap, buka menu Stok Alat."
 
-    def test_alat_tak_dikenal_ditanyakan_balik(self, serve):
+    def test_alat_tak_dikenal_tanpa_kandidat_dijawab_semua_alat(self, serve):
+        # A word with no catalog match and no weak candidate reads like a filler word ("berstatus"),
+        # so the question is answered over every item (S06); an item outside the catalog is
+        # answered the same way, without a notice (accepted limit).
         serve(condition_fs())
         data = ask("golok ada yang rusak ga?").json()
 
-        assert (data["status"], data["meta"]["function"]) == ("clarify", "kondisi_stok")
-        assert data["data"] is None
+        assert (data["status"], data["meta"]["function"]) == ("answered", "kondisi_stok")
 
     def test_tanpa_llm_walau_menyala(self, serve, monkeypatch):
         called = []

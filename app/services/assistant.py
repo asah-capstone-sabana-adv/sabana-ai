@@ -805,18 +805,24 @@ async def reply_stock_condition(
 ) -> Reply:
     """The active items with units in `checked.args.conditions`, template only (no `Reply.facts`).
 
-    Reads the item list of FS only. When the question named items, only those are listed;
+    Reads the item list of FS only. When the question named items, only those are listed; a group
+    scope (`checked.args.stock_scope`, "tenda apa aja yang rusak") lists the items of the group;
     `with_not_found` names the mentions missing from the catalog, `with_unchecked` the mentions that
     were over the five-item limit.
     """
     stocks = await deps.fs.get_item_stocks(token)
     item_ids = list(dict.fromkeys(item_id for mention in checked.args.items for item_id in mention.item_ids))
+    scope = checked.args.stock_scope
     asked: list[str] = []
     if item_ids:
         names = {item.item_id: item.name for item in body.catalog} | {item.item_id: item.name for item in stocks}
         asked = [names[item_id] for item_id in item_ids if item_id in names]
         stocks = [item for item in stocks if item.item_id in item_ids]
-    text, card = answer.answer_stock_condition(stocks, checked.args.conditions, as_of=as_of, asked=asked)
+    elif scope is not None and scope.item_ids is not None:
+        stocks = [item for item in stocks if item.item_id in scope.item_ids]
+    text, card = answer.answer_stock_condition(
+        stocks, checked.args.conditions, as_of=as_of, asked=asked, group=scope.group if scope else None
+    )
     text = with_unchecked(with_not_found(text, checked, body), checked.unchecked_items)
     return Reply(text=text, card=card, options=checked.options)
 

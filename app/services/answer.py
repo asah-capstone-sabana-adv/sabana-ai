@@ -728,26 +728,28 @@ def _join_or(words: list[str]) -> str:
     return ", ".join(words[:-1]) + f", atau {words[-1]}"
 
 
-def _condition_sentence(condition: StockCondition, items: list[ItemStock]) -> str:
+def _condition_sentence(condition: StockCondition, items: list[ItemStock], subject: str = "alat") -> str:
     """"Ada 3 alat sedang dicuci: Tenda Borneo 4 (2 unit), SB Polar (1 unit)." for the items with
-    units in `condition`, most units first (equal counts by name). At most `MAX_ITEMS` items are
-    named; the rest are counted in "dan 2 lainnya".
+    units in `condition`, most units first (equal counts by name). More than `MAX_LISTED` items are
+    only counted: "Ada 12 alat sedang dicuci, total 18 unit." `subject` names a group ("alat
+    kategori Tenda").
     """
     counted = sorted(
         ((item.name, _units_in(item, condition)) for item in items if _units_in(item, condition) > 0),
         key=lambda pair: (-pair[1], pair[0]),
     )
-    named = ", ".join(f"{name} ({units} unit)" for name, units in counted[:MAX_ITEMS])
-    if len(counted) > MAX_ITEMS:
-        named += f", dan {len(counted) - MAX_ITEMS} lainnya"
-    return f"Ada {len(counted)} alat {_CONDITION_STATES[condition]}: {named}."
+    head = f"Ada {len(counted)} {subject} {_CONDITION_STATES[condition]}"
+    if len(counted) > MAX_LISTED:
+        return f"{head}, total {sum(units for _, units in counted)} unit."
+    return f"{head}: " + ", ".join(f"{name} ({units} unit)" for name, units in counted) + "."
 
 
-def _no_condition_sentence(conditions: list[StockCondition], asked: list[str]) -> str:
+def _no_condition_sentence(conditions: list[StockCondition], asked: list[str], subject: str = "alat") -> str:
     """"Tidak ada alat yang sedang dicuci." for conditions without units; "Tidak ada unit Tenda Borneo 4
     yang kotor atau rusak." when the question named items.
     """
-    subject = f"unit {_join_names(asked)}" if asked else "alat"
+    if asked:
+        subject = f"unit {_join_names(asked)}"
     states = [_CONDITION_STATES[condition] for condition in conditions]
     return f"Tidak ada {subject} yang {_join_or(states)}."
 
@@ -757,13 +759,16 @@ def answer_stock_condition(
     conditions: list[StockCondition],
     as_of: datetime,
     asked: list[str] | None = None,
+    group: str | None = None,
 ) -> tuple[str, DataCard]:
     """Answer and card for `kondisi_stok`: the items with units in `conditions`.
 
     `items` are the candidates, already filtered to the items the question named (all active items
     when it named none); `asked` holds the names of the items the question named, used only to word
-    the empty answer. The answer has one sentence per condition that has units, in the order of
-    `conditions`, then one sentence for the conditions without units. The card has one row per item
+    the empty answer; `group` names the group the question asked about ("kategori Tenda"). The
+    answer has one sentence per condition that has units, in the order of `conditions`, then one
+    sentence for the conditions without units. A condition with more than `MAX_LISTED` items is
+    only counted, and the answer ends with the stock menu hint. The card has one row per item
     with units in any of the conditions, most units first, label the item name and value the units
     per condition ("dicuci 2 unit"); `total_rows` counts every such item. An empty result is a valid
     answer, not an error.
@@ -771,9 +776,12 @@ def answer_stock_condition(
     function = AssistantFunction.KONDISI_STOK
     found = [c for c in conditions if any(_units_in(item, c) > 0 for item in items)]
     missing = [c for c in conditions if c not in found]
-    sentences = [_condition_sentence(c, items) for c in found]
+    subject = f"alat {group}" if group else "alat"
+    sentences = [_condition_sentence(c, items, subject) for c in found]
     if missing:
-        sentences.append(_no_condition_sentence(missing, asked or []))
+        sentences.append(_no_condition_sentence(missing, asked or [], subject))
+    if any(sum(_units_in(item, c) > 0 for item in items) > MAX_LISTED for c in found):
+        sentences.append(STOCK_MENU_HINT)
 
     listed = sorted(
         ((item, sum(_units_in(item, c) for c in conditions)) for item in items),

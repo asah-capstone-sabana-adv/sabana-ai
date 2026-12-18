@@ -33,6 +33,7 @@ from app.schemas.assistant_internal import (
 from app.schemas.extract import CatalogItem
 from app.services.alternatives import Alternative, recommend_alternatives
 from app.services.answer import (
+    STOCK_MENU_HINT,
     ClarifyReason,
     alternative_rows,
     answer_alternatives,
@@ -1166,8 +1167,34 @@ class TestKondisiStok:
         assert [r.label for r in card.rows] == ["Alat 8", "Alat 7", "Alat 6", "Alat 5", "Alat 4"]
         assert card.rows[0].value == "rusak 8 unit"
         assert (card.total_rows, card.truncated) == (8, True)
-        assert answer.startswith("Ada 8 alat rusak: Alat 8 (8 unit), Alat 7 (7 unit)")
-        assert answer.endswith("Alat 4 (4 unit), dan 3 lainnya.")
+        assert answer == "Ada 8 alat rusak, total 36 unit. " + STOCK_MENU_HINT
+
+    def test_tepat_lima_alat_masih_disebut(self):
+        items = [item_stock(f"Alat {n}", rusak=1) for n in range(1, 6)]
+        answer, _ = answer_stock_condition(items, [RUSAK], AS_OF)
+
+        assert answer == ("Ada 5 alat rusak: Alat 1 (1 unit), Alat 2 (1 unit), Alat 3 (1 unit), "
+                          "Alat 4 (1 unit), Alat 5 (1 unit).")
+
+    def test_ringkasan_per_kondisi_satu_petunjuk_menu(self):
+        items = [item_stock(f"Alat {n}", kotor=1, dicuci=2 if n < 3 else 0) for n in range(1, 8)]
+        answer, _ = answer_stock_condition(items, list(StockCondition), AS_OF)
+
+        assert answer == (
+            "Ada 7 alat kotor, total 7 unit. "
+            "Ada 2 alat sedang dicuci: Alat 1 (2 unit), Alat 2 (2 unit). "
+            "Tidak ada alat yang rusak atau sedang diperbaiki. " + STOCK_MENU_HINT
+        )
+
+    def test_kelompok_disebut_di_jawaban(self):
+        answer, _ = answer_stock_condition([item_stock(rusak=1)], [RUSAK], AS_OF, group="kategori Tenda")
+
+        assert answer == "Ada 1 alat kategori Tenda rusak: Tenda Borneo 4 (1 unit)."
+
+    def test_kelompok_kosong(self):
+        answer, _ = answer_stock_condition([item_stock()], [DICUCI], AS_OF, group="kategori Tenda")
+
+        assert answer == "Tidak ada alat kategori Tenda yang sedang dicuci."
 
     def test_tepat_lima_tidak_dipotong(self):
         items = [item_stock(f"Alat {n}", kotor=n) for n in range(1, 6)]

@@ -20,6 +20,7 @@ from app.schemas.assistant_internal import (
     RecapFocus,
     StockCondition,
     StockFilter,
+    StockScope,
 )
 from app.schemas.extract import CatalogItem
 from app.services.arguments import (
@@ -32,6 +33,7 @@ from app.services.arguments import (
     _numbers_to_digits,
     _split_segments,
     extract_args,
+    extract_condition_scope,
     extract_customer_name,
     extract_dates,
     extract_items,
@@ -826,10 +828,11 @@ class TestKondisiStok:
 
         assert [(m.raw_name, m.item_ids) for m in args.items] == [(raw_name, item_ids)]
 
-    def test_alat_tak_dikenal_tetap_disebut_untuk_ditanyakan_balik(self):
+    def test_alat_tak_dikenal_tanpa_kandidat_jadi_semua_alat(self):
         args = self.run("golok ada yang rusak")
 
-        assert [(m.raw_name, m.item_ids) for m in args.items] == [("golok", [])]
+        assert args.items == []
+        assert args.stock_scope is not None and args.stock_scope.item_ids is None
 
     @pytest.mark.parametrize(
         ("question", "conditions"),
@@ -991,3 +994,64 @@ class TestCakupanStok:
 
     def test_tanpa_sebutan_tanpa_cakupan(self):
         assert extract_stock_scope("ada?", [], self.SNAPSHOT) is None
+
+
+class TestCakupanKondisi:
+    """Condition questions over every item or one group (S06, S07): `extract_condition_scope`."""
+
+    SNAPSHOT = json.loads(Path("data/catalog/catalog_snapshot.json").read_text())["items"]
+    TODAY = date(2026, 12, 15)
+
+    def args(self, question):
+        return extract_args(question, AssistantFunction.KONDISI_STOK, [CatalogItem(**i) for i in self.SNAPSHOT],
+                            self.TODAY, get_ranker())
+
+    @pytest.mark.parametrize(
+        "question",
+        [
+            "Barang apa saja yang sedang berstatus Cuci dan berapa jumlah unitnya?",  # S06
+            "Alat apa saja yang sedang kotor, dicuci, rusak, atau diperbaiki sekarang?",  # S07
+            "barang yang rusak apa aja dan jumlahnya berapa",
+            "kondisi alat gimana",
+        ],
+    )
+    def test_semua_alat(self, question):
+        args = self.args(question)
+        assert args.stock_scope == StockScope(filter=StockFilter.SEMUA)
+        assert args.items == []
+
+    def test_kondisi_tetap_terbaca(self):
+        assert self.args("Barang apa saja yang sedang berstatus Cuci dan berapa jumlah unitnya?").conditions == [
+            StockCondition.DICUCI
+        ]
+
+    @pytest.mark.parametrize(
+        ("question", "group", "count"),
+        [
+            ("tenda apa aja yang rusak?", "kategori Tenda", 7),
+            ("sleeping bag apa saja yang lagi dicuci", '"sleeping bag"', 2),
+            ("alat masak apa aja yg kotor", "kategori Masak & Makan", 11),
+        ],
+    )
+    def test_kelompok(self, question, group, count):
+        args = self.args(question)
+        assert args.stock_scope.group == group
+        assert len(args.stock_scope.item_ids) == count
+        assert args.stock_scope.filter == StockFilter.SEMUA
+        assert args.items == []
+
+    @pytest.mark.parametrize("question", ["kondisi carrier gimana", "tenda borneo ada yang rusak?"])
+    def test_alat_disebut_tanpa_penanda_daftar_tetap_alat_itu(self, question):
+        args = self.args(question)
+        assert args.stock_scope is None
+        assert args.items and all(m.item_ids for m in args.items)
+
+    def test_sebutan_dengan_kandidat_lemah_tanpa_cakupan(self):
+        weak = ItemMatch(raw_name="tendaa", jenis=ItemKind.TIDAK_DIKENAL, weak_candidates=["TND-01"])
+        assert extract_condition_scope("tendaa yang rusak?", [weak], self.SNAPSHOT) is None
+
+    def test_sebutan_tidak_dikenal_tanpa_kandidat_jadi_semua_alat(self):
+        unknown = ItemMatch(raw_name="berstatus", jenis=ItemKind.TIDAK_DIKENAL)
+        assert extract_condition_scope("apa saja yang berstatus cuci", [unknown], self.SNAPSHOT) == StockScope(
+            filter=StockFilter.SEMUA
+        )
