@@ -31,8 +31,11 @@ from app.schemas.assistant_internal import (
     StockScope,
 )
 from app.schemas.extract import CatalogItem
+from app.services.alternatives import Alternative, recommend_alternatives
 from app.services.answer import (
     ClarifyReason,
+    alternative_rows,
+    answer_alternatives,
     answer_anomalies,
     answer_briefing,
     answer_clarify,
@@ -1178,3 +1181,71 @@ class TestKondisiStok:
         _, card = answer_stock_condition(items, [RUSAK], AS_OF)
 
         assert [r.label for r in card.rows] == ["A"]
+
+
+def alternative(name, ready, *reasons) -> Alternative:
+    return Alternative(item_id=name, name=name, ready=ready, reasons=("jenis sama", *reasons))
+
+
+class TestAlternatif:
+    def test_satu_kalimat_untuk_semua_alternatif(self):
+        answer = answer_alternatives([
+            alternative("Tenda Borneo 4", 3, "kapasitas sama"),
+            alternative("Tenda Java 6", 2, "kapasitas lebih besar"),
+        ])
+
+        assert answer == "Alternatif: Tenda Borneo 4 tersedia 3 unit, Tenda Java 6 tersedia 2 unit."
+        assert sentence_count(answer) == 1
+
+    def test_satu_alternatif(self):
+        answer = answer_alternatives([alternative("Tenda Borneo 4", 1, "kapasitas sama")])
+
+        assert answer == "Alternatif: Tenda Borneo 4 tersedia 1 unit."
+
+    def test_kapasitas_lebih_kecil_disebut_jujur(self):
+        answer = answer_alternatives([
+            alternative("Tenda Borneo 4", 3, "kapasitas sama"),
+            alternative("Tenda Monodome 2", 1, "kapasitas lebih kecil"),
+        ])
+
+        assert answer == (
+            "Alternatif: Tenda Borneo 4 tersedia 3 unit, "
+            "Tenda Monodome 2 tersedia 1 unit (kapasitas lebih kecil)."
+        )
+
+    def test_tanpa_alternatif_kosong(self):
+        assert answer_alternatives([]) == ""
+        assert alternative_rows([]) == []
+
+    def test_baris_kartu(self):
+        rows = alternative_rows([
+            alternative("Tenda Borneo 4", 3, "kapasitas sama", "lebih murah"),
+            alternative("Tenda Java 6", 2),
+        ])
+
+        assert [(r.label, r.value) for r in rows] == [
+            (
+                "Alternatif: Tenda Borneo 4",
+                "tersedia 3 unit \u00b7 kapasitas sama \u00b7 lebih murah",
+            ),
+            ("Alternatif: Tenda Java 6", "tersedia 2 unit"),
+        ]
+
+    def test_dari_recommend_alternatives(self):
+        requested = CatalogItem(item_id="TND-03", name="Tenda Malano 4.1", category="Tenda",
+                                capacity="4-5 Orang", price_per_day=72000)
+        small = CatalogItem(item_id="TND-05", name="Tenda Monodome 2", category="Tenda",
+                            capacity="2 Orang", price_per_day=20000)
+        same = CatalogItem(item_id="TND-04", name="Tenda Borneo 4", category="Tenda",
+                           capacity="4-5 Orang", price_per_day=40000)
+
+        catalog = [requested, small, same]
+        found = recommend_alternatives(requested, catalog, {"TND-04": 3, "TND-05": 1})
+
+        assert answer_alternatives(found) == (
+            "Alternatif: Tenda Borneo 4 tersedia 3 unit, "
+            "Tenda Monodome 2 tersedia 1 unit (kapasitas lebih kecil)."
+        )
+        assert [r.label for r in alternative_rows(found)] == [
+            "Alternatif: Tenda Borneo 4", "Alternatif: Tenda Monodome 2",
+        ]
