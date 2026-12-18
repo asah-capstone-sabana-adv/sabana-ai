@@ -29,7 +29,7 @@ from app.schemas.assistant_internal import (
     RecapFocus,
     StockCondition,
     StockFilter,
-    StockScope
+    StockScope,
 )
 from app.schemas.extract import CatalogItem
 from app.services.rule_parser import _MONTHS as MONTHS

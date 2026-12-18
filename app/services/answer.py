@@ -795,8 +795,10 @@ _SAME_KIND = "jenis sama"
 _SMALLER_CAPACITY = "kapasitas lebih kecil"
 
 
-def answer_alternatives(alternatives: list[Alternative]) -> str:
-    """One sentence offering the alternatives, or "" when there are none.
+def answer_alternatives(alternatives: list[Alternative], for_name: str | None = None) -> str:
+    """One sentence offering the alternatives, or "" when there are none. With `for_name` the
+    sentence says which item they replace ("Alternatif untuk Tenda Kapasitas 4: ..."), for an
+    answer that offers alternatives for more than one item.
 
     "Alternatif: Tenda Borneo 4 tersedia 3 unit, Tenda Monodome 2 tersedia 1 unit (kapasitas
     lebih kecil)." A smaller capacity is said so, because the customer may not fit. The units
@@ -810,7 +812,8 @@ def answer_alternatives(alternatives: list[Alternative]) -> str:
         if _SMALLER_CAPACITY in alternative.reasons:
             part += f" ({_SMALLER_CAPACITY})"
         parts.append(part)
-    return "Alternatif: " + ", ".join(parts) + "."
+    head = f"Alternatif untuk {for_name}" if for_name else "Alternatif"
+    return f"{head}: " + ", ".join(parts) + "."
 
 
 def alternative_rows(alternatives: list[Alternative]) -> list[DataRow]:

@@ -1202,6 +1202,11 @@ class TestAlternatif:
 
         assert answer == "Alternatif: Tenda Borneo 4 tersedia 1 unit."
 
+    def test_nama_alat_yang_digantikan(self):
+        answer = answer_alternatives([alternative("Tenda Borneo 4", 1, "kapasitas sama")], for_name="Tenda Kapasitas 4")
+
+        assert answer == "Alternatif untuk Tenda Kapasitas 4: Tenda Borneo 4 tersedia 1 unit."
+
     def test_kapasitas_lebih_kecil_disebut_jujur(self):
         answer = answer_alternatives([
             alternative("Tenda Borneo 4", 3, "kapasitas sama"),

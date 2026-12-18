@@ -28,6 +28,7 @@ from app.schemas.assistant import (
     AskResponse,
     AssistantFunction,
     AssistantStatus,
+    CatalogItem,
     DataCard,
     Option,
 )
@@ -41,6 +42,7 @@ from app.schemas.assistant_internal import (
     RecapResult,
 )
 from app.services import answer
+from app.services.alternatives import recommend_alternatives
 from app.services.anomalies import find_anomalies
 from app.services.answer import ClarifyReason
 from app.services.answer_llm import compose_llm_answer
@@ -118,6 +120,9 @@ GREETING_OPTIONS = (
 THANKS_TEXT = "Senang bisa membantu. Kalau ada yang mau dicek lagi, tanya saja."
 LEADING_WORDS = re.compile(r"^(?:(?:cek|stok|stock|harga|sewa|pesanan)\b\s*)+", re.IGNORECASE)
 
+MAX_SHORT_ITEMS = 2 # maximum number of items that are short in stock to be searched for other alternatives
+MAX_ALTERNATIVES_PER_ITEM = 3 # maximum number of alternative items to suggest for each item that is short in stock
+ALTERNATIVES_TIMEOUT_S = 2.0 # maximum time to wait for alternative items search before returning the original stock information
 
 @dataclass(frozen=True)
 class AssistantDeps:
@@ -620,11 +625,16 @@ async def reply_stock(
     if args.date_from is not None and (args.date_from, args.date_to) != (today, today):
         on_date = await deps.fs.get_stock_on(item_ids, args.date_from, args.date_to, token=token, today=today)
         text, card = answer.answer_stock_on_date(args.items, on_date, as_of=as_of)
+        short = [(item_id, 0) for item_id, units in on_date.items() if units.available == 0]
+        dates = (args.date_from, args.date_to)
     else:
         stock = await deps.fs.get_stock(item_ids, token=token)
         text, card = answer.answer_stock(args.items, stock, as_of=as_of)
+        short = [(item_id, 0) for item_id, units in stock.items() if units.ready == 0]
+        dates = (None, None)
     text = with_unchecked(with_not_found(text, checked, body), checked.unchecked_items)
-    return Reply(text=text, card=card, options=checked.options)
+    extra = await _alternatives_for(short, body.catalog, token, deps, today, *dates)
+    return Reply(text=text, card=card, options=checked.options, extra=extra)
 
 
 async def reply_stock_all(
@@ -679,8 +689,42 @@ async def reply_orders_created(
     text, card = answer.answer_orders_created(orders, day, as_of=as_of)
     return Reply(text=text, card=card)
 
+async def _alternatives_for(
+        short: list[tuple[str, int]],
+        catalog: list[CatalogItem],
+        token: str,
+        deps: AssistantDeps,
+        today: date,
+        date_from: date | None = None,
+        date_to: date | None = None,
+) -> str:
+    """The alternative items for the short ones, phrased by the template. The short items are
+    sorted by their shortage, and only the first MAX_SHORT_ITEMS are searched for alternatives.
+    The search is limited to MAX_ALTERNATIVES_PER_ITEM per item, and the whole search is limited
+    to ALTERNATIVES_TIMEOUT_S seconds. The result is a paragraph of alternatives, or an empty
+    string when none were found or the search timed out."""
+    by_id = {item.item_id: item for item in catalog}
+    chosen = sorted(short, key=lambda pair: pair[1], reverse=True)[:MAX_SHORT_ITEMS]
+    chosen = [(item_id, units) for item_id, units in chosen if item_id in by_id]
+    if not chosen:
+        return ""
+    try:
+        async with asyncio.timeout(ALTERNATIVES_TIMEOUT_S):
+            stocks = await deps.fs.get_all_stock(token, today, date_from, date_to)
+    except (TimeoutError, FsError):
+        return ""
+    ready = {stock.item_id: stock.ready for stock in stocks}
+    sentences = []
+    for item_id, __ in chosen:
+        picks = recommend_alternatives(by_id[item_id], catalog, ready, limit=MAX_ALTERNATIVES_PER_ITEM)
+        sentence = answer.answer_alternatives(picks, for_name=by_id[item_id].name)
+        if sentence:
+            sentences.append(sentence)
+    return " ".join(sentences)
+
+
 async def _order_readiness(
-    result: OrderSearchResult, token: str, deps: AssistantDeps, today: date
+    result: OrderSearchResult, token: str, deps: AssistantDeps, today: date, catalog: list[CatalogItem]
 ) -> tuple[str, list[Option]] | None:
     """Paragraph and buttons on whether the found order's items are ready (R1a-R3); None when no
     active order was found. Only a DIAJUKAN order reads stock, over its rental dates from today on."""
@@ -689,15 +733,23 @@ async def _order_readiness(
         return None
     kind = readiness_kind(pick.main)
     items: list[ItemReadiness] = []
+    short: list[tuple[str, int]] = []
+    start = max(pick.main.pickup_date, today)
     if kind == ReadinessKind.CHECK:
         item_ids = sorted({line.item_id for line in pick.main.lines if line.item_id})[:MAX_ITEMS]
         stocks = {}
         if item_ids and pick.main.return_date >= today:
-            start = max(pick.main.pickup_date, today)
+            # start = max(pick.main.pickup_date, today)
             stocks = await deps.fs.get_stock_on(item_ids, start, pick.main.return_date, token=token, today=today)
         items = order_readiness(pick.main, stocks)
+        short = [(item.item_id, item.needed - item.available) for item in items 
+                 if item.item_id and item.available is not None and item.needed > item.available]
     options = [Option(label=o.order_id, query=f"{o.order_id} alatnya ready ga") for o in pick.others]
-    return answer.answer_readiness(pick.main, kind, items, pick.others), options
+    paragraph = answer.answer_readiness(pick.main, kind, items, pick.others)
+    alternatives = await _alternatives_for(short, catalog, token, deps, today, start, pick.main.return_date)
+    if alternatives:
+        paragraph = f"{paragraph} {alternatives}" 
+    return paragraph, options
 
 async def reply_orders(
     checked: PolicyResult, body: AskRequest, token: str, deps: AssistantDeps, today: date, as_of: datetime,
@@ -720,7 +772,7 @@ async def reply_orders(
     text, card = answer.answer_orders(result, as_of=as_of)
     paragraph, options = "", []
     if readiness is not None:
-        chain = await _order_readiness(result, token, deps, today)
+        chain = await _order_readiness(result, token, deps, today, body.catalog)
         if chain is not None:
             paragraph, options = chain
     extra = "\n\n".join(p for p in (notice, paragraph) if p)
