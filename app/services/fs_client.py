@@ -45,6 +45,8 @@ WIB = ZoneInfo("Asia/Jakarta")
 TIMEOUT_S = 3.0
 PAGE_LIMIT = 100
 MAX_PAGES = 5
+# Orders created on a day: FS cannot filter on the creation date, so the whole list is read.
+CREATED_ON_MAX_PAGES = 20
 MAX_ITEMS = 5
 SHOWN_ORDERS = 5
 PENDING_WINDOW_DAYS = 14  # DIAJUKAN and DISIAPKAN orders older than this are not read
@@ -530,10 +532,10 @@ class FsClient:
         """Orders whose `created_at` falls on `day` in WIB, oldest first (K5).
 
         FS cannot filter on the creation date, so every page of GET /orders is read and filtered
-        here; more than MAX_PAGES pages raises FsError(INCOMPLETE). Orders without `created_at`
+        here; more than CREATED_ON_MAX_PAGES pages raises FsError(INCOMPLETE). Orders without `created_at`
         are left out. A `created_at` without a time zone is read as UTC, like the FS timestamps.
         """
-        orders = await self._get_all_orders({"include_details": "true"}, token)
+        orders = await self._get_all_orders({"include_details": "true"}, token, max_pages=CREATED_ON_MAX_PAGES)
         created = [order for order in orders if order.created_at is not None and _wib_date(order.created_at) == day]
         created.sort(key=lambda order: _as_utc(order.created_at))
         return [to_order_result(order, today) for order in created]
@@ -555,25 +557,28 @@ class FsClient:
         return _parse(model, payload)
 
     async def _get_all_pages[Page: (_FsOrderPage, _FsItemPage)](
-        self, path: str, model: type[Page], params: dict, token: str
+        self, path: str, model: type[Page], params: dict, token: str, max_pages: int = MAX_PAGES
     ) -> list:
         """Every page of one FS list route; a partial list is never returned.
 
-        A list longer than MAX_PAGES raises FsError(INCOMPLETE) as soon as FS reports its size.
+        A list longer than `max_pages` raises FsError(INCOMPLETE) as soon as FS reports its size;
+        the route and the page count are logged.
         """
         rows: list = []
-        for number in range(1, MAX_PAGES + 1):
+        for number in range(1, max_pages + 1):
             page = await self._get_page(path, model, {**params, "page": number, "limit": PAGE_LIMIT}, token)
-            if page.pagination.total_pages > MAX_PAGES:
+            if page.pagination.total_pages > max_pages:
+                logger.warning("fs list too long: route={} total_pages={} max_pages={}",
+                               path, page.pagination.total_pages, max_pages)
                 break
             rows.extend(page.data)
             if number >= page.pagination.total_pages:
                 return rows
         raise FsError(FsErrorKind.INCOMPLETE)
 
-    async def _get_all_orders(self, params: dict, token: str) -> list[_FsOrder]:
+    async def _get_all_orders(self, params: dict, token: str, max_pages: int = MAX_PAGES) -> list[_FsOrder]:
         """Every page of GET /orders."""
-        return await self._get_all_pages("/orders", _FsOrderPage, params, token)
+        return await self._get_all_pages("/orders", _FsOrderPage, params, token, max_pages)
 
     async def _get_active_orders(self, params: dict, token: str) -> list[_FsOrder]:
         """Every active order matching `params`; FS takes one status per call."""
