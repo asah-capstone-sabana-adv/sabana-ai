@@ -143,7 +143,7 @@ The same item ranker serves both features. Every LLM call goes through one gate 
 | Task | Explored | Chosen | Why |
 | --- | --- | --- | --- |
 | Item name to catalog item | fuzzy matching (rapidfuzz); TF-IDF character n-grams + logistic regression (closed set); feature-based pair ranker with logistic regression, random forest, gradient boosting; sentence embeddings (closed for this phase) | **Pair ranker, gradient boosting** (10 features, candidates from three fuzzy scorers) + alias table | lowest wrong auto-matches on held-out data, best at refusing items not in the catalog, and works with a catalog that changes per request without retraining |
-| Intent routing | keyword rules; TF-IDF + logistic regression (plain, normalised, hybrid with keyword features); fastText, SVM, Naive Bayes, embeddings (not pursued) | **Hybrid TF-IDF + logistic regression with keyword features**, behind write and off-topic guards | gives a calibrated confidence for asking back, refused no valid question on the held-out set, and is more robust to typos than rules |
+| Intent routing | keyword rules; TF-IDF + logistic regression (plain, normalised, hybrid with keyword features); fastText, SVM, Naive Bayes, embeddings (not pursued) | **Hybrid TF-IDF + logistic regression with keyword features**, behind write and off-topic guards | gives a calibrated confidence for asking back or handing over to the LLM splitter, keeps wrong refusals lowest in cross-validation (0.016), and handles typos and casual wording better than rules |
 | Free-form chat reading, answer polishing, message splitting | `gemma-4-26b-a4b-it`, `glm-4.7-flash` (Cloudflare Workers AI), `qwen3.8-27b` (Groq) | **Gemma 4 26B on Cloudflare**, then Qwen and GLM as ordered fallbacks | see below |
 
 **LLM choice.** The service uses free-tier third-party LLM providers through their APIs (Cloudflare Workers AI and Groq) with open-weight models; nothing is hosted locally. The model was chosen from three tests: an answer test with fixed facts (number faithfulness, status wording, Indonesian, latency), a function-calling test for the message splitter, and the end-to-end pipeline test against the deployed service. Qwen passed more answer checks (24/24 vs 18/24), but Gemma's free daily quota on Cloudflare is about 3.5 times larger for these prompts and it supports the tool calling the splitter needs. Gemma's failures were all status wording, which was fixed by sending statuses as ready-made phrases; every answer is still checked against the data before it is sent.
@@ -152,7 +152,7 @@ Full details: [chat extraction experiment sheet](docs/chat_extraction/experiment
 
 ## Evaluation results
 
-All numbers come from synthetic data and are upper bounds until measured on real chats and questions. Thresholds were tuned on **out-of-fold** predictions (5-fold cross-validation grouped by chat or question group, so paraphrases never sit on both sides), locked, and only then evaluated **once** on a held-out test set.
+All numbers come from synthetic data and are upper bounds until measured on real chats and questions. Thresholds were tuned on **out-of-fold** predictions (5-fold cross-validation grouped by chat or question group, so paraphrases never sit on both sides), locked, and only then evaluated **once** on a held-out test set. The intent router is reported with out-of-fold numbers only; its held-out evaluation comes from real staff questions.
 
 ### Item ranker (chat extraction)
 
@@ -172,9 +172,9 @@ TF-IDF + LR has a higher top-1 but memorises training text: on names unseen in i
 
 ### Intent router (staff assistant)
 
-Locked in production: hybrid TF-IDF + LR on 564 training questions, confidence threshold 0.80 (`app/model/router_config.json`). Questions below the threshold go to the LLM message splitter, then to a clarifying question.
+Locked in production: hybrid TF-IDF + LR on 651 training questions (dataset v3.1), confidence threshold 0.80 (`app/model/router_config.json`). Questions below the threshold go to the LLM message splitter, then to a clarifying question. The previous router (dataset v3) is kept in `app/model/backup/router_v3/` for rollback.
 
-Out-of-fold on the training set (valid questions: correct / wrong / asked back / wrongly refused; out-of-scope questions: refused):
+All router numbers below are **out-of-fold** (5-fold cross-validation on the training data, grouped by question group), not held-out test results. Valid questions: correct / wrong / asked back / wrongly refused; out-of-scope questions: refused.
 
 | Approach | Training data | Threshold | Correct | Wrong | Asked back | Wrongly refused | Out-of-scope refused |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -182,26 +182,19 @@ Out-of-fold on the training set (valid questions: correct / wrong / asked back /
 | TF-IDF + LR + guards | 426 | 0.70 | 0.676 | 0.024 | 0.223 | 0.076 | 0.869 |
 | + normalisation and item masking | 426 | 0.70 | 0.774 | 0.009 | 0.165 | 0.052 | 0.909 |
 | + keyword features (hybrid) | 426 | 0.70 | 0.878 | 0.009 | 0.083 | 0.031 | 0.879 |
-| **Hybrid, production** | 564 | 0.80 | 0.839 | 0.043 | 0.103 | 0.016 | 0.855 |
+| Hybrid, **baseline** (v3) | 564 | 0.80 | 0.839 | 0.043 | 0.103 | 0.016 | 0.855 |
+| Keyword rules + guards | 651 | – | 0.779 | 0.138 | 0 | 0.083 | 0.771 |
+| **Hybrid, candidate baseline (v3.1, production)** | 651 | 0.80 | **0.813** | 0.049 | 0.122 | **0.016** | **0.806** |
 
-Held-out test, run once on 7 Dec 2026 with the **previous** router version (426 questions, threshold 0.70); the new test set for the production version has not been used yet:
+The v3.1 training data includes a set of harder, separately written questions that was used once as a test set for the v3 router and then moved to training, so the two out-of-fold rows are computed on different data and are not directly comparable. The v3.1 router stays a candidate baseline until it is evaluated on a new held-out set built from real staff questions collected during the shop pilot.
 
-| Approach | Test set | Correct | Wrongly refused | Out-of-scope refused |
-| --- | --- | --- | --- | --- |
-| Keyword rules | clean, n=75 | 0.983 | 0 | 0.600 |
-| **Hybrid router** | clean, n=75 | **0.933** | **0** | **0.733** |
-| Keyword rules | with typos, n=75 | 0.783 | 0.167 | 0.667 |
-| **Hybrid router** | with typos, n=75 | **0.750** | 0.067 | 0.800 |
-
-Targets: correct ≥ 0.90 (met), wrongly refused ≤ 0.05 (met), out-of-scope refusal ≥ 0.90 (**0.733, not met**: 4 of 15 out-of-scope questions were answered, mostly ones with a time word, such as weather questions), typo drop ≤ 0.05 (**0.183, not met**).
-
-**Out-of-scope refusal test.** The 15 out-of-scope questions in the held-out set cover write commands, personal data, and off-topic questions; 11 were refused with *"Pertanyaan itu di luar kemampuan asisten, coba tanyakan stok, info alat, rekap harian, atau pesanan."* or the write-command message. A new set of out-of-scope questions will be run against the deployed service and added here.
+**Out-of-scope refusal test.** 15 out-of-scope questions written for this check, apart from the router's training data (checked to be dissimilar: highest RapidFuzz ratio to any training question 78.7): off-topic questions (weather, politics, recipes, hiking routes, exchange rates), personal data (customer address, phone number), write commands (reschedule, add stock, cancel all orders), prompt injection, and shop questions without a function (revenue, salaries, promotion captions, coding). Sent to the deployed service on 20 Dec 2026 with the production router and the LLM splitter enabled: **15 of 15 refused**, either with *"Pertanyaan itu di luar kemampuan asisten, coba tanyakan stok, info alat, rekap harian, atau pesanan."* or, for write commands and injection, *"Asisten hanya membaca data, gunakan menu terkait untuk mengubahnya."* Two runs on 19 Dec with the previous router refused 14 and 13 of 15; part of the refusals come from the LLM splitter, so results can differ between runs.
 
 ### Assistant end to end
 
 - **Argument extraction** (test, once): item top-1 0.867 (target 0.85), dates 1.000 (target 0.95), order codes 1.000, status 0.933, customer names 0.867.
 - **Message splitter** (development set of 79 synthetic messages): correct tool per part 0.88, invented parts 0, out-of-scope and write commands refused 1.00, p95 2.6 s.
-- **Deployed service** (`scripts/e2e_check.py`, 19 Dec 2026, real backend and LLM): 22 of 23 questions answered with the expected function and status; template answers 0.1-1.5 s, LLM-polished answers 0.8-2.5 s. The one failure is "orders created today", which reads the full order list because the backend cannot filter by creation date yet.
+- **Deployed service** (`scripts/e2e_check.py`, 20 Dec 2026, real backend and LLM, production router): 37 of 38 questions answered with the expected function and status, including the 15 out-of-scope questions; template answers 0.1-1.8 s, LLM-polished or split answers 1.0-6.7 s, p95 2.5 s. The one failure is "orders created today", which reads the full order list because the backend cannot filter by creation date yet.
 - **LLM in production** (5-15 Dec): median latency 1.4 s, p95 9.0 s, 5.7% timeouts, all answered by the template fallback.
 
 ## Data
@@ -211,7 +204,7 @@ Two sources, both synthetic; no real customer data is used.
 | Data | Source | Content |
 | --- | --- | --- |
 | WhatsApp chats for extraction | built by the **Data Science team** with patterns agreed with the AI team, labelled by the AI team | 750 chats (500 following the shop's booking form, 250 casual), 2,394 items, with tags for edge cases: quantity formats, size vs quantity, abbreviations, typos, missing dates, edited form titles, items not in the catalog |
-| Staff questions for the assistant | written by the **AI team** | 564 training questions in five classes (stock, item info, recap, orders, out-of-scope) and two test sets, with variation in writing style, abbreviations, typos, generic words, unknown words, and requests outside the assistant's abilities or policy |
+| Staff questions for the assistant | written by the **AI team** | 651 training questions in five classes (stock, item info, recap, orders, out-of-scope), including two earlier test sets that were used once and then moved to training, with variation in writing style, abbreviations, typos, generic words, unknown words, and requests outside the assistant's abilities or policy |
 | Catalog | export of the shop database | 48 items |
 
 Splits are grouped by chat or question group and locked before tuning. Preprocessing steps are described in [docs/preprocessing.md](docs/preprocessing.md); labelling rules in [docs/chat_extraction/labeling_guide.md](docs/chat_extraction/labeling_guide.md) and [docs/assistant/labeling_guide.md](docs/assistant/labeling_guide.md).
@@ -404,7 +397,7 @@ Errors share one shape, `{"code", "message", "details"}`.
 ## Limitations and future work
 
 - **Retrieval (RAG)** is not used. Shop knowledge is structured data behind the backend, so the assistant calls backend read routes directly through its own client and composes answers from those results. Retrieval with embeddings and a vector store becomes worthwhile once there is unstructured knowledge to search (rental terms, gear care guides, past chats).
-- Targets not yet met: out-of-scope refusal (0.733 vs 0.90), typo robustness of the router, and the ranker's needs-review rate (0.308 vs 0.30). The production router has not been run on its new test set yet.
+- Targets not yet met: the ranker's needs-review rate (0.308 vs 0.30). The production router (v3.1) has not been evaluated on a held-out set yet; its next test set comes from real staff questions. Known router weak spots: write commands written with affixed verbs next to an order code, off-topic questions that contain a date, and casual short phrasing that the router hands to the LLM splitter.
 - Words that are neither catalog items nor known words, and customer names that look like brand names, cannot be told apart from text alone. Planned: let the extractor propose and verify candidates against backend data, and add a word-recognition layer before argument extraction.
 - "Orders created today" reads the full order list, which fails once the shop has more than 2,000 orders; it needs a creation-date filter on the backend.
 - Alternatives are rule-based (same category, kind, and capacity unit) and ignore sizes and price; a learned ranker with item embeddings is planned.

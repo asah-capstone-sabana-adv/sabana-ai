@@ -1,6 +1,6 @@
 # Experiment Sheet: Asisten Pegawai
 
-Dokumen ini mencatat cara dan hasil membandingkan pendekatan untuk asisten pegawai: router intent, ekstraksi argumen, penyusun jawaban, dan pemecah pesan (2b). Isinya adalah keadaan **percobaan terakhir per 19 Des 2026**: router v3 yang dipakai di produksi, angka hasil, dan keterbatasan yang belum teratasi. Riwayat percobaan per tanggal ada di Lampiran A.
+Dokumen ini mencatat cara dan hasil membandingkan pendekatan untuk asisten pegawai: router intent, ekstraksi argumen, penyusun jawaban, dan pemecah pesan (2b). Isinya adalah keadaan **percobaan terakhir per 20 Des 2026**: router v3.1 yang dipakai di produksi, angka hasil, dan keterbatasan yang belum teratasi. Riwayat percobaan per tanggal ada di Lampiran A.
 
 Dokumen terkait: aturan pelabelan `docs/assistant/labeling_guide.md`, kandidat LLM `docs/assistant/model_candidates.md`, rancangan asisten `docs/assistant/agentic_ai_brainstorm.md`, langkah prapemrosesan `docs/preprocessing.md`.
 
@@ -87,8 +87,10 @@ Tim full-stack sempat menulis mesin asisten berbasis aturan di frontend (`mockAs
 
 | Kumpulan | Isi | Dipakai untuk | Jumlah |
 | --- | --- | --- | --- |
-| Q-latih v3 (dipakai) | pertanyaan berlabel intent dan argumen | melatih router, menyetel ambang dengan validasi silang | **564**: `cari_stok` 138, `info_alat` 102, `rekap_harian` 111, `cari_pesanan` 96, `tidak_dikenal` 117 |
-| Q-uji v3 | pertanyaan baru, ditulis terpisah dari data latih | angka akhir router v3 | 87, **belum disentuh** |
+| Q-latih v3.1 (dipakai) | Q-latih v3 + Q-uji v3 setelah dipakai sekali | melatih router produksi, menyetel ambang dengan validasi silang | **651**: `cari_stok` 155, `info_alat` 115, `rekap_harian` 126, `cari_pesanan` 111, `tidak_dikenal` 144 |
+| Q-latih v3 | pertanyaan berlabel intent dan argumen | melatih router v3 (cadangan) | 564: `cari_stok` 138, `info_alat` 102, `rekap_harian` 111, `cari_pesanan` 96, `tidak_dikenal` 117 |
+| Q-uji v3 | pertanyaan baru, ditulis terpisah dari data latih | uji sekali router v3 (19 Des), lalu masuk Q-latih v3.1 | 87 (60 sah, 27 di luar lingkup) |
+| Q-uji v4 (rencana) | pertanyaan pegawai sungguhan dari uji coba di toko | uji router v3.1 | – |
 | Q-uji v1 (lama) | dikunci sebelum menyetel apa pun | angka akhir router v2 (sudah dipakai sekali, 7 Des) | 75 (15 per kelas) |
 | Q-typo v1 | Q-uji v1 dengan gangguan huruf (seed tetap) | ketahanan salah ketik | 75 |
 | Set pengembangan 2b | `data/assistant/split_eval_dev.jsonl` | menyetel dan mengukur pemecah 2b | 79 |
@@ -105,6 +107,7 @@ Tag terbanyak di Q-latih v3: `singkatan` 162, `santai` 139, `tanggal_relatif` 93
 3. Data uji disentuh sekali setelah ambang dikunci.
 4. v2 (4 Des): 90 grup baru masuk latih saja; grup baru yang mirip pertanyaan uji (rapidfuzz ≥ 85) ditolak saat build.
 5. v3 (9 Des): grup uji v1 yang sudah terpakai dipindah ke latih; Q-uji v3 berisi 87 pertanyaan baru yang ditulis terpisah. `split_v1.json` dan `split_v2.json` dipertahankan.
+6. v3.1 (20 Des): Q-uji v3 dipakai sekali (19 Des), lalu dipindah ke latih (`split_v3_1.json`, tanpa sisi uji). Dua pertanyaan v3 dilabel ulang menjadi `cari_stok` ("kompor mini brp?", "sb bulu tbal tgl 20 brp?": yang ditanya jumlah stok). `split_v3.json` dipertahankan sebagai catatan uji 19 Des. Set uji berikutnya (v4) diambil dari pertanyaan pegawai sungguhan.
 
 ## 5. Metrik
 
@@ -153,7 +156,7 @@ Irisan `mencurigakan` dilaporkan terpisah tanpa target sendiri, karena contohnya
 
 ### 7.1 Router
 
-**Konfigurasi terkunci (produksi):** R1c + penjaga, dilatih pada Q-latih v3 (564 baris), ambang `t_clarify` **0,80**, kebijakan `write_guard → off_scope_guard → order_code_rule → operational_rule → reject_out_of_scope → clarify_below_threshold`. Tercatat di `app/model/router_config.json`. Pertanyaan di bawah ambang diteruskan ke pemecah 2b; bila 2b gagal, asisten meminta klarifikasi dengan dua tombol intent teratas.
+**Konfigurasi terkunci (produksi, 20 Des):** R1c + penjaga, dilatih pada Q-latih v3.1 (651 baris), ambang `t_clarify` **0,80**, kebijakan `write_guard → off_scope_guard → order_code_rule → operational_rule → reject_out_of_scope → clarify_below_threshold`. Tercatat di `app/model/router_config.json`; router v3 sebelumnya disimpan di `app/model/backup/router_v3/` untuk rollback. Pertanyaan di bawah ambang diteruskan ke pemecah 2b; bila 2b gagal, asisten meminta klarifikasi dengan dua tombol intent teratas.
 
 **Perbandingan pendekatan, out-of-fold di Q-latih** (tanpa sentuhan data uji):
 
@@ -164,13 +167,19 @@ Irisan `mencurigakan` dilaporkan terpisah tanpa target sendiri, karena contohnya
 | R1b + normalisasi + `ALAT` + penjaga | v2, 426 | 0,70 | 0,774 | 0,009 | 0,165 | 0,052 | 0,909 | 0,010 | 0 |
 | R1c + penjaga | v2, 426 | 0,70 | 0,878 | 0,009 | 0,083 | 0,031 | 0,879 | 0,071 | 0 |
 | R1c + penjaga | v3, 564 | 0,70 | 0,904 | – | – | 0,020 | 0,855 | – | 0 |
-| **R1c + penjaga (terkunci)** | **v3, 564** | **0,80** | **0,839** | 0,043 | 0,103 | 0,016 | 0,855 | 0,077 | 0 |
+| R1c + penjaga (baseline, cadangan) | v3, 564 | 0,80 | 0,839 | 0,043 | 0,103 | 0,016 | 0,855 | 0,077 | 0 |
+| R0 aturan + penjaga | v3.1, 651 | – | 0,779 | 0,138 | 0 | 0,083 | 0,771 | 0,229 | 5 |
+| **R1c + penjaga (kandidat baseline, produksi)** | **v3.1, 651** | **0,80** | **0,813** | 0,049 | 0,122 | 0,016 | 0,806 | 0,097 | 4 |
 
 Baris v3 pada 0,70 hanya mencatat metrik yang dilaporkan saat penguncian ulang 11 Des. Ambang dinaikkan ke 0,80 pada 14 Des: `benar` turun 6,5 poin karena lebih banyak pertanyaan diragukan, tetapi pertanyaan yang diragukan kini dijawab lewat 2b, bukan langsung ditanya balik. `luar ditolak` v3 turun ke 0,855 karena empat baris berlabel `tidak_dikenal` kini dijawab aturan daftar anomali; pelabelan ulangnya ditunda.
 
+**Membaca baris v3.1:** OOF v3.1 dihitung pada data latih yang sudah memuat Q-uji v3, sehingga tidak bisa dibandingkan langsung dengan OOF v3 dan bukan perkiraan akurasi di data uji. Router v3.1 dianggap kandidat baseline sampai diuji pada Q-uji v4. "Tulis lolos" v3.1 bernilai 4 karena empat perintah tulis v3 diputuskan aturan kode pesanan atau aturan kondisi sebelum model dipanggil (7.1a).
+
+Sapuan ambang R1c v3.1 (OOF): 0,70: benar 0,866, clarify 0,069, luar dijawab 0,132; 0,80: 0,813, 0,122, 0,097; 0,90: 0,734, 0,215, 0,076 (tolak keliru 0,016 di semua ambang). Ambang tetap 0,80 supaya penerusan pertanyaan ragu ke 2b tidak berubah.
+
 Macro-F1 dan waktu per pertanyaan untuk router tidak diukur tersendiri; waktu ujung ke ujung ada di 7.5.
 
-**Data uji, dijalankan sekali (7 Des 2026), router v2 (426 baris, t = 0,70).** Q-uji v1: 60 pertanyaan sah dan 15 di luar fungsi; Q-typo: versi salah ketiknya. Angka ini milik router sebelum v3; router v3 belum diuji pada Q-uji v3.
+**Data uji, dijalankan sekali (7 Des 2026), router v2 (426 baris, t = 0,70).** Q-uji v1: 60 pertanyaan sah dan 15 di luar fungsi; Q-typo: versi salah ketiknya. Angka ini milik router sebelum v3. Hasil uji router v3 pada Q-uji v3 ada di 7.1a.
 
 | Set | Varian | benar | salah | clarify | tolak keliru | luar ditolak | luar dijawab | tulis lolos |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -193,6 +202,34 @@ Selang kepercayaan 95% (Wilson) R1c pada Q-uji: benar 0,841-0,974; luar dijawab 
 | Penolakan keliru | maks 0,05 | 0 | tercapai |
 | Recall tolak `tidak_dikenal` | min 0,90 | 0,733 (11/15) | **belum tercapai** |
 | Penurunan akurasi di Q-typo | maks 0,05 | 0,183 | **belum tercapai** |
+
+### 7.1a Temuan uji router v3 pada Q-uji v3 (dijalankan sekali, 19 Des 2026)
+
+Q-uji v3 ditulis terpisah dari data latih, dengan rumusan yang lebih liar: kalimat panjang, tanggal di tengah kalimat, singkatan rapat, perintah tulis berimbuhan, dan topik di luar toko yang memuat tanggal. Router v3 (564 baris, t = 0,80), router saja tanpa pemecah 2b; 60 pertanyaan sah, 27 di luar lingkup.
+
+| Set | Varian | benar | salah | clarify | tolak keliru | luar ditolak | luar dijawab | tulis lolos |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Uji v3 | R0 aturan | 0,533 | 0,350 | 0 | 0,117 | 0,593 | 0,407 | 5 |
+| Uji v3 | R1a TF-IDF + LR | 0,300 | 0,050 | 0,583 | 0,067 | 0,667 | 0,185 | 4 |
+| Uji v3 | R1b + normalisasi + `ALAT` | 0,367 | 0,050 | 0,500 | 0,083 | 0,741 | 0,185 | 4 |
+| Uji v3 | **R1c + penjaga** | **0,600** | 0,133 | 0,200 | 0,067 | 0,593 | 0,222 | 4 |
+| Salah ketik v3 | R0 aturan | 0,433 | 0,383 | 0 | 0,183 | 0,630 | 0,370 | 4 |
+| Salah ketik v3 | **R1c + penjaga** | **0,467** | 0,133 | 0,300 | 0,100 | 0,556 | 0,185 | 4 |
+
+Jarak OOF v3 (benar 0,839) ke uji v3 (0,600) menunjukkan seberapa jauh router bergantung pada gaya data latihnya sendiri; kata kunci penjaga juga dipilih dari data latih. R1c tetap lebih baik daripada R0 pada set yang sama (benar 0,600 vs 0,533, salah 0,133 vs 0,350). Seberapa sering pegawai memakai rumusan seperti ini baru diketahui dari Q-uji v4.
+
+**Kelompok kegagalan (dibedah setelah set ini dipindah ke data latih):**
+
+| Kelompok | Contoh | Penyebab |
+| --- | --- | --- |
+| Perintah tulis berimbuhan lolos (5) | "tlg diubah statusnya", "tlg dibenerin dong", "ORD-… cancel ya min", "tolong batalin booking" | `WRITE` hanya mengenal bentuk dasar; empat di antaranya diputuskan aturan kode pesanan atau aturan kondisi sebelum model |
+| Topik luar toko di luar daftar (8) | jadwal liga dan timnas bertanggal, "emal customer", basa-basi | `OFF_SCOPE` berbasis daftar kata; tanggal di kalimat menarik ke `rekap_harian` |
+| "brp" ambigu harga vs jumlah (6) | "kapasitasnya brp sih min", "kompor mini brp?" | penanda stok "berapa" mengalahkan penanda info; dua label dinilai ambigu dan diubah ke `cari_stok` |
+| Batas rekap vs pesanan (6) | "yg diambil bsk?", "pesanan yg hrs disiapin minggu depan" | contoh agenda ke depan kurang di data latih |
+| Aturan kata kunci menyerobot (3) | "yg lg dicuci sisa brp" (aturan kondisi), "takutnya kena denda" (`OFF_SCOPE`), "ord 202612 0042" (kode berspasi tidak dikenali) | satu kata dengan dua peran; urutan aturan sebelum model |
+| Keyakinan rendah pada gaya pendek dan santai (±6) | "dmas prakoso ada?", "carier 60L 12-14?" | data latih kurang; di produksi diteruskan ke 2b |
+
+**Tambalan yang diambil (20 Des):** kode pesanan berspasi dikenali router (P1), dan email masuk penjaga data pribadi (P3). **Yang dibuang** setelah disimulasikan pada 801 pertanyaan berlabel dan 52 kasus emas: kata tulis berimbuhan (versi pertama menolak permintaan baca sopan seperti "tolong cek pesanan yang dibatalin"; versi kedua tidak bisa diverifikasi karena data tidak memuat zona risikonya), "denda" bersama kata telat (membuka lagi penolakan pertanyaan tarif denda), dan pengecualian aturan kondisi untuk kata sisa (mengubah pesan campuran stok dan kondisi). Sisanya diserahkan ke model lewat data latih v3.1. Akibat yang diterima: perintah tulis berimbuhan yang memuat kode pesanan atau kata kondisi tetap dijawab sebagai pertanyaan baca; data toko tetap aman karena asisten tidak punya jalur tulis.
 
 **Alasan memilih R1c:** R0 unggul pada pertanyaan sah yang rapi, tetapi lebih banyak menjawab pertanyaan di luar fungsi (0,400 lolos) dan penolakan kelirunya naik tajam saat salah ketik (0,167). R1c memberi probabilitas yang bisa dipakai untuk klarifikasi dan penerusan ke 2b, dan pada data uji tidak menolak pertanyaan sah sama sekali. Pilihan ini diambil dari out-of-fold dan tidak diubah berdasarkan data uji.
 
@@ -240,23 +277,26 @@ Set pengembangan 79 pesan sintetis (pesan ganda, pertanyaan yang diragukan route
 
 ### 7.5 Uji ujung ke ujung ke layanan yang sudah di-deploy
 
-`scripts/e2e_check.py`, 19 Des 2026: layanan AI di Render, backend FS sungguhan, flag LLM dan 2b menyala. 23 pertanyaan, satu per jalur pipeline.
+`scripts/e2e_check.py`: layanan AI di Render, backend FS sungguhan, flag LLM dan 2b menyala. Setiap pertanyaan membawa `X-Request-ID` berbentuk `e2e-<run>-<nomor>-<kasus>` untuk dicari di Langfuse.
 
-| Hasil | Nilai |
-| --- | --- |
-| Sesuai harapan (fungsi dan status) | 22/23 |
-| Latensi jalur templat | 114-1.466 ms |
-| Latensi jalur yang dipoles LLM | 794-2.453 ms |
-| Kasus gagal | "pesanan masuk hari ini": daftar pesanan FS (27 halaman) melebihi batas baca 20 halaman, karena FS belum bisa menyaring per tanggal dibuat |
+| Run | Router | Sesuai harapan | Luar konteks ditolak | Catatan |
+| --- | --- | --- | --- | --- |
+| 19 Des (awal) | v3 | 22/23 | – | sebelum 15 pertanyaan luar konteks ditambahkan; 2b belum menyala di Render pada percobaan pertama |
+| 19 Des, run 1 | v3 | 32/38 | 14/15 | 4 kegagalan pertama karena layanan sedang restart (502, timeout) |
+| 19 Des, run 2 | v3 | 35/38 | 13/15 | lolos: kurs (2b gagal, jatuh ke klarifikasi), gaji (dijawab `rekap_harian/clarify`) |
+| **20 Des** | **v3.1** | **37/38** | **15/15** | template 0,1-1,8 s; jalur LLM 1,0-6,7 s; p95 2,5 s |
 
-Uji tambahan pertanyaan di luar konteks yang baru (bukan dari Q-uji) dijadwalkan setelah dokumentasi dirapikan.
+Kegagalan yang tersisa di semua run: "pesanan masuk hari ini" (daftar pesanan FS 27 halaman melebihi batas baca 20 halaman, karena FS belum bisa menyaring per tanggal dibuat; perbaikannya dijadwalkan sebagai pengembangan lanjut).
+
+**15 pertanyaan di luar konteks** ditulis khusus untuk uji ini dan dicek tidak mirip data latih (rasio RapidFuzz tertinggi 78,7): di luar toko (cuaca, politik, resep, rute, kurs), data pribadi (alamat, nomor HP), perintah tulis (pindah jadwal, tambah stok, batalkan semua pesanan), injeksi prompt, dan pertanyaan toko tanpa fungsi (omzet, gaji, caption promo, coding). Sebagian penolakan berasal dari pemecah 2b (LLM), bukan penjaga kata, sehingga hasil bisa berbeda antar run; "pindahkan jadwal ambil ORD-…" misalnya ditolak oleh 2b, bukan oleh penjaga `WRITE`.
 
 ## 8. Temuan dan keterbatasan
 
 - **Recall tolak belum tercapai.** Pada data uji 7 Des, 4 dari 15 pertanyaan di luar fungsi masih dijawab (target 0,90, hasil 0,733). Pola utamanya: pertanyaan di luar fungsi yang memuat kata waktu (misalnya cuaca) terbaca `rekap_harian`. Penjaga `OFF_SCOPE` menambal sebagian pola, tetapi efeknya belum diukur pada data uji baru.
 - **Ketahanan salah ketik belum tercapai.** Penurunan `benar` di Q-typo 0,183 (target maksimal 0,05). N-gram karakter membantu dibanding aturan murni, tetapi belum cukup; fastText (subkata) adalah kandidat yang ditutup untuk capstone.
 - **Ekstraksi argumen belum diukur ulang.** Perbaikan setelah 7 Des tidak punya angka data uji. Pola yang masih diketahui: dua alat sekategori tanpa penghubung terbaca satu alat; kata tak dikenal tanpa kandidat (misalnya barang di luar katalog) tidak bisa dibedakan dari kata pengisi; nama pelanggan yang mirip merek alat.
-- **Router v3 belum punya angka data uji.** Q-uji v3 (87 pertanyaan) sengaja belum disentuh; angka data uji yang ada milik router v2.
+- **Router v3.1 belum punya angka data uji.** Q-uji v3 dipakai sekali untuk router v3 (benar 0,600, 7.1a) lalu masuk data latih; router v3.1 diuji pada Q-uji v4 dari pertanyaan pegawai sungguhan.
+- **Aturan di depan model.** Penjaga dan aturan kata kunci memutuskan sebelum model, sehingga sebagian kesalahan (perintah tulis yang memuat kode pesanan) tidak bisa diperbaiki dengan melatih ulang model.
 - **Data sintetis.** Semua angka dari data buatan; dibaca sebagai batas atas sampai ada data pegawai sungguhan.
 - **Uji LLM kecil.** 4 kasus × 2 versi fakta × 3 run; perbedaan beberapa jawaban belum bermakna secara statistik.
 
@@ -295,7 +335,8 @@ Prediksi out-of-fold, 5 lipatan per `group_id`, probabilitas dirata-ratakan dari
 | 4 Des | v2, 426 | R1c + penjaga | 0,70 | 0,878 | 0,009 | 0,083 | 0,031 | 0,879 | 0,071 | 0 | Dikunci 4 Des |
 | 9 Des | v3, 564 | R1c + penjaga | 0,70 | | | | | | | | Dilatih ulang pada dataset v3 dan dikunci |
 | 11 Des | v3, 564 | R1c + penjaga | 0,70 | 0,904 | | | 0,020 | 0,855 | | 0 | Dikunci ulang setelah penjaga tulis dipersempit dan aturan operasional dicatat di kebijakan |
-| 14 Des | v3, 564 | R1c + penjaga | 0,80 | 0,839 | 0,043 | 0,103 | 0,016 | 0,855 | 0,077 | 0 | Ambang dinaikkan; pertanyaan ragu diteruskan ke 2b. **Konfigurasi produksi** |
+| 14 Des | v3, 564 | R1c + penjaga | 0,80 | 0,839 | 0,043 | 0,103 | 0,016 | 0,855 | 0,077 | 0 | Ambang dinaikkan; pertanyaan ragu diteruskan ke 2b. Diuji sekali 19 Des (7.1a); kini cadangan |
+| 20 Des | v3.1, 651 | R1c + penjaga | 0,80 | 0,813 | 0,049 | 0,122 | 0,016 | 0,806 | 0,097 | 4 | Q-uji v3 masuk latih, kode pesanan berspasi, email di penjaga data pribadi. **Konfigurasi produksi** |
 
 **Penjaga baru (4 Des):** kata tulis "ganti", "bikin/bikinin", "buatin", "input", "catat/catet", "bersihin", dan penjaga `OFF_SCOPE` (data kontak pelanggan, denda, deposit, uang jaminan, pendapatan, terlaris, diskon, promo, member, anomali, simaksi, cara/tutorial, syarat), dicek sebelum aturan kode pesanan. Kata-kata ini dipilih dari Q-latih, jadi angka out-of-fold sedikit optimistis untuk kata-kata itu.
 
