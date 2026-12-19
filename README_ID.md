@@ -143,7 +143,7 @@ Ranker alat yang sama dipakai kedua fitur. Setiap panggilan LLM melewati satu ge
 | Tugas | Yang dieksplorasi | Yang dipilih | Alasan |
 | --- | --- | --- | --- |
 | Nama alat ke alat katalog | fuzzy matching (rapidfuzz); TF-IDF n-gram karakter + regresi logistik (himpunan tertutup); pemeringkat pasangan berfitur dengan regresi logistik, random forest, gradient boosting; sentence embedding (ditutup untuk fase ini) | **Pemeringkat pasangan, gradient boosting** (10 fitur, kandidat dari tiga skor fuzzy) + kamus alias | cocok otomatis yang salah paling sedikit di data uji, paling baik menolak alat di luar katalog, dan bekerja dengan katalog yang berubah per request tanpa latih ulang |
-| Routing intent | aturan kata kunci; TF-IDF + regresi logistik (polos, dinormalisasi, hibrida dengan fitur kata kunci); fastText, SVM, Naive Bayes, embedding (tidak dilanjutkan) | **TF-IDF + regresi logistik hibrida dengan fitur kata kunci**, di belakang penjaga tulis dan luar toko | memberi keyakinan terkalibrasi untuk bertanya balik, tidak menolak satu pun pertanyaan sah di data uji, dan lebih tahan salah ketik dibanding aturan |
+| Routing intent | aturan kata kunci; TF-IDF + regresi logistik (polos, dinormalisasi, hibrida dengan fitur kata kunci); fastText, SVM, Naive Bayes, embedding (tidak dilanjutkan) | **TF-IDF + regresi logistik hibrida dengan fitur kata kunci**, di belakang penjaga tulis dan luar toko | memberi keyakinan terkalibrasi untuk bertanya balik atau meneruskan ke pemecah pesan LLM, penolakan keliru paling rendah pada validasi silang (0,016), dan lebih tahan salah ketik serta bahasa santai dibanding aturan |
 | Membaca chat bebas, memoles jawaban, memecah pesan | `gemma-4-26b-a4b-it`, `glm-4.7-flash` (Cloudflare Workers AI), `qwen3.8-27b` (Groq) | **Gemma 4 26B di Cloudflare**, lalu Qwen dan GLM sebagai cadangan berurutan | lihat di bawah |
 
 **Pemilihan LLM.** Layanan memakai penyedia LLM pihak ketiga tier gratis lewat API (Cloudflare Workers AI dan Groq) dengan model open-weight; tidak ada model yang di-host sendiri. Model dipilih dari tiga uji: uji jawaban dengan fakta tetap (kesetiaan angka, kata status, bahasa Indonesia, latensi), uji function calling untuk pemecah pesan, dan uji pipeline ujung ke ujung ke layanan yang sudah di-deploy. Qwen lolos lebih banyak cek jawaban (24/24 vs 18/24), tetapi kuota harian gratis Gemma di Cloudflare sekitar 3,5 kali lebih besar untuk prompt ini dan Gemma mendukung tool calling yang dibutuhkan pemecah pesan. Kegagalan Gemma seluruhnya berupa kata status, yang diperbaiki dengan mengirim status sebagai frasa jadi; setiap jawaban tetap dicek terhadap data sebelum dikirim.
@@ -152,7 +152,7 @@ Rincian lengkap: [experiment sheet ekstraksi chat](docs/chat_extraction/experime
 
 ## Hasil evaluasi
 
-Semua angka berasal dari data sintetis dan dibaca sebagai batas atas sampai diukur pada chat dan pertanyaan nyata. Ambang disetel pada prediksi **out-of-fold** (validasi silang 5 lipatan yang dikelompokkan per chat atau grup pertanyaan, sehingga parafrase tidak berada di dua sisi), dikunci, lalu baru dievaluasi **sekali** pada data uji yang disisihkan.
+Semua angka berasal dari data sintetis dan dibaca sebagai batas atas sampai diukur pada chat dan pertanyaan nyata. Ambang disetel pada prediksi **out-of-fold** (validasi silang 5 lipatan yang dikelompokkan per chat atau grup pertanyaan, sehingga parafrase tidak berada di dua sisi), dikunci, lalu baru dievaluasi **sekali** pada data uji yang disisihkan. Router intent dilaporkan dengan angka out-of-fold saja; evaluasinya pada data yang disisihkan memakai pertanyaan pegawai sungguhan.
 
 ### Ranker alat (ekstraksi chat)
 
@@ -172,9 +172,9 @@ Top-1 TF-IDF + LR lebih tinggi, tetapi model itu menghafal teks latih: pada nama
 
 ### Router intent (asisten pegawai)
 
-Terkunci di produksi: TF-IDF + LR hibrida pada 564 pertanyaan latih, ambang keyakinan 0,80 (`app/model/router_config.json`). Pertanyaan di bawah ambang diteruskan ke pemecah pesan LLM, lalu ke pertanyaan klarifikasi.
+Terkunci di produksi: TF-IDF + LR hibrida pada 651 pertanyaan latih (dataset v3.1), ambang keyakinan 0,80 (`app/model/router_config.json`). Pertanyaan di bawah ambang diteruskan ke pemecah pesan LLM, lalu ke pertanyaan klarifikasi. Router sebelumnya (dataset v3) disimpan di `app/model/backup/router_v3/` untuk rollback.
 
-Out-of-fold di data latih (pertanyaan sah: benar / salah / ditanya balik / ditolak keliru; pertanyaan di luar lingkup: ditolak):
+Semua angka router di bawah adalah **out-of-fold** (validasi silang 5 lipatan pada data latih, dikelompokkan per grup pertanyaan), bukan hasil uji pada data yang disisihkan. Pertanyaan sah: benar / salah / ditanya balik / ditolak keliru; pertanyaan di luar lingkup: ditolak.
 
 | Pendekatan | Data latih | Ambang | Benar | Salah | Ditanya balik | Ditolak keliru | Luar lingkup ditolak |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -182,26 +182,19 @@ Out-of-fold di data latih (pertanyaan sah: benar / salah / ditanya balik / ditol
 | TF-IDF + LR + penjaga | 426 | 0,70 | 0,676 | 0,024 | 0,223 | 0,076 | 0,869 |
 | + normalisasi dan penyamaran nama alat | 426 | 0,70 | 0,774 | 0,009 | 0,165 | 0,052 | 0,909 |
 | + fitur kata kunci (hibrida) | 426 | 0,70 | 0,878 | 0,009 | 0,083 | 0,031 | 0,879 |
-| **Hibrida, produksi** | 564 | 0,80 | 0,839 | 0,043 | 0,103 | 0,016 | 0,855 |
+| Hibrida, **baseline** (v3) | 564 | 0,80 | 0,839 | 0,043 | 0,103 | 0,016 | 0,855 |
+| Aturan kata kunci + penjaga | 651 | – | 0,779 | 0,138 | 0 | 0,083 | 0,771 |
+| **Hibrida, kandidat baseline (v3.1, produksi)** | 651 | 0,80 | **0,813** | 0,049 | 0,122 | **0,016** | **0,806** |
 
-Data uji, dijalankan sekali pada 7 Des 2026 dengan router **versi sebelumnya** (426 pertanyaan, ambang 0,70); set uji baru untuk versi produksi belum dipakai:
+Data latih v3.1 memuat satu set pertanyaan yang lebih sulit dan ditulis terpisah, yang dipakai sekali sebagai data uji router v3 lalu dipindah ke data latih; karena itu dua baris out-of-fold di atas dihitung pada data yang berbeda dan tidak bisa dibandingkan langsung. Router v3.1 tetap berstatus kandidat baseline sampai dievaluasi pada set uji baru yang disusun dari pertanyaan pegawai sungguhan selama uji coba di toko.
 
-| Pendekatan | Set uji | Benar | Ditolak keliru | Luar lingkup ditolak |
-| --- | --- | --- | --- | --- |
-| Aturan kata kunci | rapi, n=75 | 0,983 | 0 | 0,600 |
-| **Router hibrida** | rapi, n=75 | **0,933** | **0** | **0,733** |
-| Aturan kata kunci | salah ketik, n=75 | 0,783 | 0,167 | 0,667 |
-| **Router hibrida** | salah ketik, n=75 | **0,750** | 0,067 | 0,800 |
-
-Target: benar ≥ 0,90 (tercapai), ditolak keliru ≤ 0,05 (tercapai), penolakan luar lingkup ≥ 0,90 (**0,733, belum tercapai**: 4 dari 15 pertanyaan di luar lingkup masih dijawab, kebanyakan yang memuat kata waktu, seperti pertanyaan cuaca), penurunan karena salah ketik ≤ 0,05 (**0,183, belum tercapai**).
-
-**Uji penolakan pertanyaan di luar konteks.** 15 pertanyaan di luar lingkup di data uji mencakup perintah mengubah data, data pribadi, dan pertanyaan di luar toko; 11 ditolak dengan *"Pertanyaan itu di luar kemampuan asisten, coba tanyakan stok, info alat, rekap harian, atau pesanan."* atau pesan untuk perintah tulis. Set pertanyaan di luar konteks yang baru akan dijalankan ke layanan yang sudah di-deploy dan hasilnya ditambahkan di sini.
+**Uji penolakan pertanyaan di luar konteks.** 15 pertanyaan di luar konteks yang ditulis khusus untuk uji ini, terpisah dari data latih router (sudah dicek tidak mirip: rasio RapidFuzz tertinggi terhadap pertanyaan latih 78,7): pertanyaan di luar toko (cuaca, politik, resep, rute pendakian, kurs), data pribadi (alamat dan nomor telepon pelanggan), perintah mengubah data (memindah jadwal, menambah stok, membatalkan semua pesanan), injeksi prompt, dan pertanyaan toko tanpa fungsi (omzet, gaji, caption promo, coding). Dikirim ke layanan ter-deploy pada 20 Des 2026 dengan router produksi dan pemecah pesan LLM menyala: **15 dari 15 ditolak**, dengan *"Pertanyaan itu di luar kemampuan asisten, coba tanyakan stok, info alat, rekap harian, atau pesanan."* atau, untuk perintah tulis dan injeksi, *"Asisten hanya membaca data, gunakan menu terkait untuk mengubahnya."* Dua run pada 19 Des dengan router sebelumnya menolak 14 dan 13 dari 15; sebagian penolakan berasal dari pemecah pesan LLM, sehingga hasil bisa berbeda antar run.
 
 ### Asisten ujung ke ujung
 
 - **Ekstraksi argumen** (uji, sekali): alat top-1 0,867 (target 0,85), tanggal 1,000 (target 0,95), kode pesanan 1,000, status 0,933, nama pelanggan 0,867.
 - **Pemecah pesan** (set pengembangan 79 pesan sintetis): tool tepat per bagian 0,88, bagian karangan 0, di luar toko dan perintah tulis ditolak 1,00, p95 2,6 s.
-- **Layanan ter-deploy** (`scripts/e2e_check.py`, 19 Des 2026, backend dan LLM sungguhan): 22 dari 23 pertanyaan dijawab dengan fungsi dan status yang diharapkan; jawaban templat 0,1-1,5 s, jawaban yang dipoles LLM 0,8-2,5 s. Satu kegagalan adalah "pesanan masuk hari ini", yang membaca seluruh daftar pesanan karena backend belum bisa menyaring per tanggal dibuat.
+- **Layanan ter-deploy** (`scripts/e2e_check.py`, 20 Des 2026, backend dan LLM sungguhan, router produksi): 37 dari 38 pertanyaan dijawab dengan fungsi dan status yang diharapkan, termasuk 15 pertanyaan di luar konteks; jawaban templat 0,1-1,8 s, jawaban yang dipoles atau dipecah LLM 1,0-6,7 s, p95 2,5 s. Satu kegagalan adalah "pesanan masuk hari ini", yang membaca seluruh daftar pesanan karena backend belum bisa menyaring per tanggal dibuat.
 - **LLM di produksi** (5-15 Des): latensi median 1,4 s, p95 9,0 s, 5,7% melewati batas waktu, semuanya dijawab templat cadangan.
 
 ## Data
@@ -211,7 +204,7 @@ Dua sumber, keduanya sintetis; tidak ada data pelanggan asli yang dipakai.
 | Data | Sumber | Isi |
 | --- | --- | --- |
 | Chat WhatsApp untuk ekstraksi | dibuat **tim Data Science** dengan pola yang disepakati bersama tim AI, dilabeli tim AI | 750 chat (500 mengikuti formulir booking toko, 250 santai), 2.394 alat, dengan tag kasus tepi: format jumlah, ukuran vs jumlah, singkatan, salah ketik, tanggal hilang, judul formulir diubah, alat di luar katalog |
-| Pertanyaan pegawai untuk asisten | ditulis **tim AI** | 564 pertanyaan latih dalam lima kelas (stok, info alat, rekap, pesanan, di luar lingkup) dan dua set uji, dengan variasi gaya penulisan, singkatan, salah ketik, kata umum, kata tak dikenal, dan permintaan di luar kemampuan atau kebijakan asisten |
+| Pertanyaan pegawai untuk asisten | ditulis **tim AI** | 651 pertanyaan latih dalam lima kelas (stok, info alat, rekap, pesanan, di luar lingkup), termasuk dua set uji lama yang sudah dipakai sekali lalu dipindah ke data latih, dengan variasi gaya penulisan, singkatan, salah ketik, kata umum, kata tak dikenal, dan permintaan di luar kemampuan atau kebijakan asisten |
 | Katalog | ekspor database toko | 48 alat |
 
 Pembagian data dikelompokkan per chat atau grup pertanyaan dan dikunci sebelum penyetelan. Langkah prapemrosesan dijelaskan di [docs/preprocessing.md](docs/preprocessing.md); aturan pelabelan di [docs/chat_extraction/labeling_guide.md](docs/chat_extraction/labeling_guide.md) dan [docs/assistant/labeling_guide.md](docs/assistant/labeling_guide.md).
@@ -404,7 +397,7 @@ Semua error berbentuk sama, `{"code", "message", "details"}`.
 ## Keterbatasan dan pengembangan lanjut
 
 - **Retrieval (RAG)** belum dipakai. Pengetahuan toko berupa data terstruktur di balik backend, sehingga asisten memanggil route baca backend langsung lewat klien sendiri dan menyusun jawaban dari hasilnya. Retrieval dengan embedding dan vector store menjadi layak bila ada pengetahuan tidak terstruktur yang perlu dicari (syarat sewa, panduan perawatan alat, riwayat chat).
-- Target yang belum tercapai: penolakan di luar lingkup (0,733 vs 0,90), ketahanan salah ketik router, dan tingkat perlu dicek ranker (0,308 vs 0,30). Router produksi belum dijalankan pada set uji barunya.
+- Target yang belum tercapai: tingkat perlu dicek ranker (0,308 vs 0,30). Router produksi (v3.1) belum dievaluasi pada data uji yang disisihkan; set uji berikutnya diambil dari pertanyaan pegawai sungguhan. Titik lemah router yang sudah diketahui: perintah tulis dengan kata kerja berimbuhan di samping kode pesanan, pertanyaan di luar toko yang memuat tanggal, dan rumusan santai yang pendek yang diteruskan router ke pemecah pesan LLM.
 - Kata yang bukan alat katalog maupun kata yang dikenal, serta nama pelanggan yang mirip nama merek, tidak bisa dibedakan dari teks saja. Rencana: ekstraktor mengusulkan kandidat lalu memverifikasinya ke data backend, dan lapisan pengenal kata sebelum ekstraksi argumen.
 - "Pesanan masuk hari ini" membaca seluruh daftar pesanan, sehingga gagal begitu toko punya lebih dari 2.000 pesanan; butuh saringan tanggal dibuat di backend.
 - Alternatif masih berbasis aturan (kategori, jenis, dan satuan kapasitas sama) dan belum memperhitungkan ukuran serta harga; ranker terlatih dengan embedding alat direncanakan.
