@@ -15,7 +15,7 @@
       "base_url": "https://api.groq.com/openai/v1",
       "extra_body": {"reasoning_effort": "none"},
       "limits": {"rpm": 30, "tpm": 8000, "rpd": 1000, "tpd": 200000},
-      "tools": false
+      "tools": true
     },
     {
       "provider": "cloudflare",
