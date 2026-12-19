@@ -6,6 +6,10 @@ services:
     container_name: sabana-ai-service
     ports:
       - "8001:8001"
+    # Every variable in .env (LLM keys, FS_BASE_URL, feature flags, Langfuse) reaches the service.
+    env_file:
+      - .env
     environment:
-      AI_API_KEY=${AI_API_KEY:?Error: AI_API_KEY environment variable is not set}
+      # Fails fast at `docker compose up` when the key is missing from .env and the shell.
+      AI_API_KEY: ${AI_API_KEY:?AI_API_KEY is not set; copy .env.example to .env and fill it in}
     restart: unless-stopped

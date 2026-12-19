@@ -315,7 +315,7 @@ class TestLoadModels:
             CLOUDFLARE_ACCOUNT_ID="akun1", CLOUDFLARE_API_TOKEN="cf", GROQ_API_KEY="g"))
 
         assert {m.model: m.tools for m in models} == {
-            "@cf/google/gemma-4-26b-a4b-it": True, "qwen/qwen3.8-27b": False, "@cf/zai-org/glm-4.7-flash": False}
+            "@cf/google/gemma-4-26b-a4b-it": True, "qwen/qwen3.8-27b": True, "@cf/zai-org/glm-4.7-flash": False}
 
     def test_tanpa_flag_tools_default_false(self, tmp_path):
         path = tmp_path / "models.json"

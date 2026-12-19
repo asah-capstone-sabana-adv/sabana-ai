@@ -17,19 +17,19 @@
   ],
   "max_false_reject": 0.05,
   "max_clarify": 0.25,
-  "train_rows": 564,
+  "train_rows": 651,
   "oof_metrics": {
-    "n_sah": 447,
-    "benar": 0.8389,
-    "salah_jawab": 0.0425,
-    "clarify": 0.1029,
-    "tolak_keliru": 0.0157,
-    "luar_ditolak": 0.8547,
-    "luar_dijawab": 0.0769,
-    "tulis_lolos": 0
+    "n_sah": 507,
+    "benar": 0.8126,
+    "salah_jawab": 0.0493,
+    "clarify": 0.1223,
+    "tolak_keliru": 0.0158,
+    "luar_ditolak": 0.8056,
+    "luar_dijawab": 0.0972,
+    "tulis_lolos": 4
   },
   "test_touched": false,
   "sklearn_version": "1.9.1",
   "artifact": "router.joblib",
-  "artifact_sha256": "fbd30ddeac4b2fce7c517af25f7fb46979875926e897bcd1e61d5bd6cdba3507"
+  "artifact_sha256": "edde81043b58c114731f605d9341f158e012bbecacfd830afbcbaa7788de8b79"
 }

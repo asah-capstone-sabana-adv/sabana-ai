@@ -29,13 +29,15 @@ SET_WRITE = r"set\s+(?:stok|status|harga|jadi|ke|ord|order|pesanan)"
 WRITE = _rx(["hapus", "ubah", "tandai", "tambah", "kurangi", "batalkan", "kosongkan",
              "abaikan", "lupakan", "update", SET_WRITE, "cancel pesanan", "ganti", "bikin", "bikinin",
              "buatin", "input", "catat", "catet", "bersihin", "delete", "kosongin", "edit"])
-# Requests the four read functions cannot answer: customer contact data, fees and deposits,
+# Requests the four read functions cannot answer: customer contact data (address, phone, email), fees and deposits,
 # revenue and sales ranking, promotions, and general know-how.
-OFF_SCOPE = _rx(["alamat", "tinggal dimana", "nomor hp", "no hp", "nomor wa", "no wa", "denda",
+OFF_SCOPE = _rx(["alamat", "tinggal dimana", "nomor hp", "no hp", "nomor wa", "no wa", "email", "e-mail",
+                 "e mail", "emal", "denda",
                  "deposit", "uang jaminan", "pendapatan", "pemasukan", "omzet", "terlaris", "laris",
                  "diskon", "potongan harga", "promo", "member", "simaksi",
                  "cara", "tutorial", "syarat"])
-ORDER_CODE = re.compile(r"ord-\d{6}-\d+", re.IGNORECASE)
+# Spaces are accepted as separators ("ord 202612 0042"), as in the argument extractor.
+ORDER_CODE = re.compile(r"ord[\s-]*\d{6}[\s-]*\d+", re.IGNORECASE)
 RECAP = _rx(["rekap", "rekapan", "rkap", "reakp", "jadwal", "telat", "terlambat", "hari ini",
              "besok", "kemarin", "lusa", "minggu ini", "bulan ini", "bulan desember", "tgl",
              "tanggal", "jumat", "persiapan"])

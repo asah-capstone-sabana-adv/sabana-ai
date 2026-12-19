@@ -13,7 +13,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 DATA = ROOT / "data" / "assistant"
 CATALOG = ROOT / "data" / "catalog" / "catalog_snapshot.json"
-SPLIT_FILE = DATA / "split_v3.json"
+# v3.1: the v3 test set (used once, 19 Dec 2026) is training data; the next test set is v4.
+SPLIT_FILE = DATA / "split_v3_1.json"
 ALAT_WORDS_FILE = ROOT / "app" / "model" / "router_alat_words.json"
 REJECT_TAGS = {"mencurigakan", "perintah_tulis"}
 
