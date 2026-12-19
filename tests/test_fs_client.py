@@ -18,6 +18,7 @@ import pytest
 from app.logger import logger
 from app.schemas.assistant_internal import OrderStatus
 from app.services.fs_client import (
+    CREATED_ON_MAX_PAGES,
     FsClient,
     FsError,
     FsErrorKind,
@@ -1067,8 +1068,23 @@ class TestPesananMasuk:
         assert [order.order_id for order in result] == ["ORD-1"]
 
     @pytest.mark.asyncio
+    async def test_lebih_dari_lima_halaman_tetap_dibaca(self):
+        """Unlike the other order lists, the whole list is read up to CREATED_ON_MAX_PAGES pages."""
+        pages = CREATED_ON_MAX_PAGES
+        fs = FakeFs({
+            f"/orders?&{n}": orders_page([order_json(id=f"ORD-{n}", created_at="2026-12-05T01:00:00Z")],
+                                         total_pages=pages)
+            for n in range(1, pages + 1)
+        })
+
+        result = await fs.client.get_orders_created_on(TODAY, TOKEN, TODAY)
+
+        assert len(result) == pages
+        assert len(fs.requests) == pages
+
+    @pytest.mark.asyncio
     async def test_terlalu_banyak_halaman_galat(self):
-        fs = FakeFs({"/orders?&1": orders_page([], total_pages=25)})
+        fs = FakeFs({"/orders?&1": orders_page([], total_pages=CREATED_ON_MAX_PAGES + 1)})
 
         with pytest.raises(FsError) as caught:
             await fs.client.get_orders_created_on(TODAY, TOKEN, TODAY)
