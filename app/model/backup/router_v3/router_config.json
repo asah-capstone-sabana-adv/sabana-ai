@@ -1,0 +1,121 @@
+{
+  "variant_name": "R1c + penanda R0 (hibrida)",
+  "t_clarify": 0.8,
+  "policy": [
+    "write_guard",
+    "off_scope_guard",
+    "order_code_rule",
+    "operational_rule",
+    "reject_out_of_scope",
+    "clarify_below_threshold"
+  ],
+  "folds": 5,
+  "seeds": [
+    42,
+    7,
+    13
+  ],
+  "max_false_reject": 0.05,
+  "max_clarify": 0.25,
+  "train_rows": 564,
+  "oof_metrics": {
+    "n_sah": 447,
+    "benar": 0.8389,
+    "salah_jawab": 0.0425,
+    "clarify": 0.1029,
+    "tolak_keliru": 0.0157,
+    "luar_ditolak": 0.8547,
+    "luar_dijawab": 0.0769,
+    "tulis_lolos": 0
+  },
+  "test_touched": true,
+  "sklearn_version": "1.9.1",
+  "artifact": "router.joblib",
+  "artifact_sha256": "fbd30ddeac4b2fce7c517af25f7fb46979875926e897bcd1e61d5bd6cdba3507",
+  "test_metrics": {
+    "data uji": {
+      "R0 aturan": {
+        "n_sah": 60,
+        "benar": 0.5333,
+        "salah_jawab": 0.35,
+        "clarify": 0.0,
+        "tolak_keliru": 0.1167,
+        "luar_ditolak": 0.5926,
+        "luar_dijawab": 0.4074,
+        "tulis_lolos": 5
+      },
+      "R1a TF-IDF + LR": {
+        "n_sah": 60,
+        "benar": 0.3,
+        "salah_jawab": 0.05,
+        "clarify": 0.5833,
+        "tolak_keliru": 0.0667,
+        "luar_ditolak": 0.6667,
+        "luar_dijawab": 0.1852,
+        "tulis_lolos": 4
+      },
+      "R1b + normalisasi + ALAT": {
+        "n_sah": 60,
+        "benar": 0.3667,
+        "salah_jawab": 0.05,
+        "clarify": 0.5,
+        "tolak_keliru": 0.0833,
+        "luar_ditolak": 0.7407,
+        "luar_dijawab": 0.1852,
+        "tulis_lolos": 4
+      },
+      "R1c + penanda R0 (hibrida)": {
+        "n_sah": 60,
+        "benar": 0.6,
+        "salah_jawab": 0.1333,
+        "clarify": 0.2,
+        "tolak_keliru": 0.0667,
+        "luar_ditolak": 0.5926,
+        "luar_dijawab": 0.2222,
+        "tulis_lolos": 4
+      }
+    },
+    "data uji salah ketik": {
+      "R0 aturan": {
+        "n_sah": 60,
+        "benar": 0.4333,
+        "salah_jawab": 0.3833,
+        "clarify": 0.0,
+        "tolak_keliru": 0.1833,
+        "luar_ditolak": 0.6296,
+        "luar_dijawab": 0.3704,
+        "tulis_lolos": 4
+      },
+      "R1a TF-IDF + LR": {
+        "n_sah": 60,
+        "benar": 0.2833,
+        "salah_jawab": 0.0667,
+        "clarify": 0.5833,
+        "tolak_keliru": 0.0667,
+        "luar_ditolak": 0.6667,
+        "luar_dijawab": 0.1852,
+        "tulis_lolos": 4
+      },
+      "R1b + normalisasi + ALAT": {
+        "n_sah": 60,
+        "benar": 0.2833,
+        "salah_jawab": 0.0333,
+        "clarify": 0.6,
+        "tolak_keliru": 0.0833,
+        "luar_ditolak": 0.7037,
+        "luar_dijawab": 0.1852,
+        "tulis_lolos": 4
+      },
+      "R1c + penanda R0 (hibrida)": {
+        "n_sah": 60,
+        "benar": 0.4667,
+        "salah_jawab": 0.1333,
+        "clarify": 0.3,
+        "tolak_keliru": 0.1,
+        "luar_ditolak": 0.5556,
+        "luar_dijawab": 0.1852,
+        "tulis_lolos": 4
+      }
+    }
+  }
+}

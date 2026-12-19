@@ -18,9 +18,16 @@ test side is the v3 test set only. Earlier splits: split_v1.json and split_v2.js
 record of the split behind the 2026-12-07 test run. A second guard rejects training questions that
 repeat or resemble a v3 test question.
 
+Dataset v3.1 (20 Dec 2026): the v3 test set was used once on 19 Dec and moves to training, so
+split_v3_1 puts every group, built and v3 test, on the training side and has no test side. Two v3
+questions were relabelled before the move ("kompor mini brp?" and "sb bulu tbal tgl 20 brp?" ask for
+stock). split_v3.json is still written as the record of the 19 Dec test run; the next test set
+(v4) comes from real staff questions.
+
 Outputs, under data/assistant/:
     questions.jsonl            every question with its label, built groups first, then the v3 test set
     split_v3.json              all built groups for training; the v3 test groups for testing
+    split_v3_1.json            every group for training (v3.1); no test side
     questions_test_typo.jsonl  v3 test questions with one letter-level perturbation
 
 Run: uv run python -m scripts.build_assistant_questions [--sample PATH]
@@ -464,6 +471,10 @@ def main():
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     write_jsonl(OUT_DIR / "questions.jsonl", records + test_rows)
     (OUT_DIR / "split_v3.json").write_text(json.dumps(split, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    split_v3_1 = {"seed": split["seed"], "train": split["train"] + split["test"], "test": []}
+    (OUT_DIR / "split_v3_1.json").write_text(
+        json.dumps(split_v3_1, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
     typo = make_typo_set(test_rows, split)
     if args.sample:
         write_sample(args.sample, records)
